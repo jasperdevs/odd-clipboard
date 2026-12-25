@@ -112,13 +112,13 @@ internal sealed class EditWindow : Window
         {
             if (Save())
                 Close();
-        }, does: _target is null, tip: HotkeyFormatter.Shown("Ctrl+S"));
-        _paste = WindowParts.Answer("Paste", Paste, does: true, tip: HotkeyFormatter.Shown("Ctrl+Enter"));
+        }, does: _target is null || _isSnippet, tip: HotkeyFormatter.Shown("Ctrl+S"));
+        _paste = WindowParts.Answer("Paste", Paste, does: !_isSnippet, tip: HotkeyFormatter.Shown("Ctrl+Enter"));
         _insert = WindowParts.Answer("Insert", OpenBlanks);
         _insert.Visibility = _isSnippet ? Visibility.Visible : Visibility.Collapsed;
         _insert.Margin = new Thickness(8, 0, 0, 0);
         var left = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, Children = { _change, _insert } };
-        Put(_target is null ? WindowParts.Footer(left, WindowParts.Answer("Cancel", Close), _save) : WindowParts.Footer(left, _save, _paste), 3);
+        Put(_target is null ? WindowParts.Footer(left, WindowParts.Answer("Cancel", Close), _save) : _isSnippet ? WindowParts.Footer(left, _paste, _save) : WindowParts.Footer(left, _save, _paste), 3);
         Content = layout;
         Parts.Read(this);
         UiScale.ApplyToWindow(this, layout, scaleWindowBounds: true);
@@ -138,7 +138,9 @@ internal sealed class EditWindow : Window
         PreviewKeyDown += (_, e) =>
         {
             bool control = Keyboard.Modifiers == ModifierKeys.Control;
-            if (e.Key == Key.Escape)
+            if (e.Key == Key.Escape && _menu is { IsOpen: true } menu)
+                menu.IsOpen = false;
+            else if (e.Key == Key.Escape)
                 Close();
             else if (e.Key == Key.S && control)
             {
@@ -159,6 +161,7 @@ internal sealed class EditWindow : Window
         Closed += (_, _) => _running.RestSoon();
     }
 
+    private System.Windows.Controls.ContextMenu? _menu;
     private readonly TextBlock _hint;
     private bool _isTold;
 
@@ -190,7 +193,7 @@ internal sealed class EditWindow : Window
     /// <summary>What can stand in a snippet, by what it is and not by how it is written.</summary>
     private void OpenBlanks()
     {
-        var menu = Parts.Menu();
+        var menu = _menu = Parts.Menu();
         foreach (var (name, blank) in ((string, string)[])[("Date", "{date}"), ("Time", "{time}"), ("The date in a week", "{date+7}"), ("What is on the clipboard", "{clipboard}"), ("A question", "{ask:" + Parts.T("Name") + "}")])
             menu.Items.Add(Parts.Item(name, () =>
             {
@@ -214,7 +217,7 @@ internal sealed class EditWindow : Window
 
     private void OpenChanges()
     {
-        var menu = Parts.Menu();
+        var menu = _menu = Parts.Menu();
         string text = _text.SelectionLength > 0 ? _text.SelectedText : _text.Text;
         foreach (var change in Transforms.All)
         {

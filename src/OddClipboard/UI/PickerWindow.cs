@@ -36,7 +36,10 @@ internal sealed partial class PickerWindow : BareWindow
     private const double FullWidth = 440, FullHeight = 540;
 
     /// <summary>With the preview it is this much wider.</summary>
-    private const double PreviewShare = 1.8;
+    private const double PreviewShare = 0.8, PreviewWidth = FullWidth * PreviewShare;
+
+    /// <summary>All filters have room in it.</summary>
+    private const double LeastWidth = 384;
 
     /// <summary>Rows are made when they come into view, this many at a time. The first ones fill the window.</summary>
     private const int FirstPage = 12, NextPage = 30;
@@ -50,6 +53,7 @@ internal sealed partial class PickerWindow : BareWindow
     private readonly Running _running;
     private readonly Wpf.Ui.Controls.TextBox _search = new() { Height = 36, FontSize = Sizes.Text, ClearButtonEnabled = false, VerticalContentAlignment = VerticalAlignment.Center, Padding = new Thickness(8, 4, 8, 4) };
     private readonly ListBox _list = new() { BorderThickness = new Thickness(0), Background = Brushes.Transparent, SelectionMode = SelectionMode.Single, Focusable = false, Padding = new Thickness(0) };
+    private readonly Button _newSnippet = new();
     private readonly TextBlock _empty = Parts.Line("", wraps: true), _emptyMore = Parts.Line("", color: "TextFillColorSecondaryBrush", wraps: true);
     private readonly TextBlock _status = Parts.Line("", Sizes.SmallText, "TextFillColorSecondaryBrush");
     private readonly TextBlock _spoken = new() { FontSize = 1, Opacity = 0, IsHitTestVisible = false, Height = 1, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom };
@@ -79,7 +83,7 @@ internal sealed partial class PickerWindow : BareWindow
         Title = "OddClipboard";
         Width = FullWidth;
         Height = FullHeight;
-        MinWidth = 340;
+        MinWidth = LeastWidth;
         MinHeight = 300;
         ShowInTaskbar = false;
         Topmost = true;
@@ -178,6 +182,8 @@ internal sealed partial class PickerWindow : BareWindow
         _search.PlaceholderText = Parts.T("Search what you copied");
         _search.Icon = new Wpf.Ui.Controls.SymbolIcon(Wpf.Ui.Controls.SymbolRegular.Search16);
         AutomationProperties.SetName(_search, Parts.T("Search what you copied"));
+        // The menu key opens the menu of the chosen copy, and the box would add its own on top.
+        _search.ContextMenuOpening += (_, e) => e.Handled = _menu is not null;
         if (OperatingSystem.IsWindows())
             _search.FocusVisualStyle = null; // a black frame after a shortcut, and the blue line shows it already
         _search.TextChanged += (_, _) =>
@@ -239,9 +245,15 @@ internal sealed partial class PickerWindow : BareWindow
         _empty.FontWeight = FontWeights.SemiBold;
         _empty.TextAlignment = _emptyMore.TextAlignment = TextAlignment.Center;
         _emptyMore.Margin = new Thickness(0, 4, 0, 0);
+        _newSnippet.Content = Parts.T("New snippet");
+        _newSnippet.HorizontalAlignment = HorizontalAlignment.Center;
+        _newSnippet.Margin = new Thickness(0, 16, 0, 0);
+        _newSnippet.Visibility = Visibility.Collapsed;
+        _newSnippet.ToolTip = HotkeyFormatter.Shown("Ctrl+N");
+        _newSnippet.Click += (_, _) => NewSnippet();
         AutomationProperties.SetLiveSetting(_empty, AutomationLiveSetting.Polite);
         AutomationProperties.SetLiveSetting(_emptyMore, AutomationLiveSetting.Polite);
-        var empty = new StackPanel { MaxWidth = 300, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(32, 0, 32, 32), IsHitTestVisible = false, Children = { _empty, _emptyMore } };
+        var empty = new StackPanel { MaxWidth = 300, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(32, 0, 32, 32), Children = { _empty, _emptyMore, _newSnippet } };
         AutomationProperties.SetLiveSetting(_spoken, AutomationLiveSetting.Assertive);
         return new Grid { Children = { _list, empty, _spoken } };
     }
@@ -404,6 +416,8 @@ internal sealed partial class PickerWindow : BareWindow
             return;
         KeepSize();
         StopCycling();
+        if (_menu is { } menu)
+            menu.IsOpen = false;
         Hide();
         _preview.Clear();
         _version++;
@@ -422,12 +436,13 @@ internal sealed partial class PickerWindow : BareWindow
         var settings = _running.Settings.Current;
         bool large = settings.ShowPreview;
         _preview.Visibility = large ? Visibility.Visible : Visibility.Collapsed;
-        _previewRoom.Width = large ? new GridLength(PreviewShare - 1, GridUnitType.Star) : new GridLength(0);
+        _previewRoom.Width = large ? new GridLength(PreviewShare, GridUnitType.Star) : new GridLength(0);
         ((TextBlock)_large.Content!).SetResourceReference(TextBlock.ForegroundProperty, large ? "AccentTextFillColorPrimaryBrush" : "TextFillColorPrimaryBrush");
+        _large.SetResourceReference(BackgroundProperty, large ? "SubtleFillColorSecondaryBrush" : "SubtleFillColorTransparentBrush");
         AutomationProperties.SetHelpText(_large, large ? Parts.T("Selected") : "");
-        MinWidth = 340 * (large ? PreviewShare : 1) * scale;
+        MinWidth = (LeastWidth + (large ? PreviewWidth : 0)) * scale;
         MinHeight = 300 * scale;
-        Width = (settings.WindowWidth > 0 ? Math.Max(340, settings.WindowWidth) : FullWidth) * (large ? PreviewShare : 1) * scale;
+        Width = ((settings.WindowWidth > 0 ? Math.Max(LeastWidth, settings.WindowWidth) : FullWidth) + (large ? PreviewWidth : 0)) * scale;
         Height = (settings.WindowHeight > 0 ? Math.Max(300, settings.WindowHeight) : FullHeight) * scale;
     }
 
@@ -439,7 +454,7 @@ internal sealed partial class PickerWindow : BareWindow
     {
         if (_given.Width <= 0 || Math.Abs(ActualWidth - _given.Width) < 3 && Math.Abs(ActualHeight - _given.Height) < 3)
             return;
-        double scale = UiScale.Current, width = ActualWidth / scale / (_running.Settings.Current.ShowPreview ? PreviewShare : 1), height = ActualHeight / scale;
+        double scale = UiScale.Current, width = ActualWidth / scale - (_running.Settings.Current.ShowPreview ? PreviewWidth : 0), height = ActualHeight / scale;
         bool wider = Math.Abs(ActualWidth - _given.Width) >= 3, higher = Math.Abs(ActualHeight - _given.Height) >= 3;
         _given = new System.Windows.Size(ActualWidth, ActualHeight);
         _running.Settings.Change(all =>
@@ -704,12 +719,12 @@ internal sealed partial class PickerWindow : BareWindow
             does();
     }
 
-    private void Refresh(bool selectFirst = false, bool atOnce = false)
+    private void Refresh(bool selectFirst = false, bool atOnce = false, long? select = null)
     {
         int version = ++_version;
         var entries = _running.History.Entries;
         string query = _search.Text;
-        long? before = selectFirst ? null : Selected?.Id;
+        long? before = selectFirst ? null : select ?? Selected?.Id;
         // Typing searches the snippets too. Someone who looks for a word does not care which of the two it is.
         bool everything = query.Trim().Length > 0 && _filter == PickerFilter.All && !IsFiltered;
         bool pinnedFirst = _running.Settings.Current.PinnedFirst;
@@ -770,7 +785,7 @@ internal sealed partial class PickerWindow : BareWindow
             {
                 _ when IsFiltered => ("Nothing here yet", "The filter at the top right hides the rest."),
                 PickerFilter.All => ("No copies yet", "Copy something, and it shows up here."),
-                PickerFilter.Snippets => ("No snippets yet", "Select a copy and press Ctrl+S to make one, or add them in the settings."),
+                PickerFilter.Snippets => ("No snippets yet", "An address, a reply, or a signature. Ctrl+S makes one out of a copy."),
                 PickerFilter.Pinned => ("Nothing pinned yet", "Select a copy and press Ctrl+P. It stays until you unpin it."),
                 PickerFilter.Links => ("No links yet", "Links you copy show up here."),
                 PickerFilter.Pictures => ("No pictures yet", "Pictures and screenshots you copy show up here."),
@@ -781,6 +796,7 @@ internal sealed partial class PickerWindow : BareWindow
         _empty.Text = title.Length > 0 ? Parts.T(title) : "";
         _emptyMore.Text = more.Length > 0 ? Parts.T(more).Replace("Ctrl+P", HotkeyFormatter.Shown("Ctrl+P")).Replace("Ctrl+S", HotkeyFormatter.Shown("Ctrl+S")) : "";
         _emptyMore.Visibility = more.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _newSnippet.Visibility = title == "No snippets yet" ? Visibility.Visible : Visibility.Collapsed;
         ShowStatus();
         _searches = false;
         (var next, _afterSearch) = (_afterSearch, null);
@@ -981,6 +997,7 @@ internal sealed partial class PickerWindow : BareWindow
         e.Handled = true;
         switch (key)
         {
+            case Key.Escape when _menu is { } menu: menu.IsOpen = false; break;
             case Key.Escape when _marked.Count > 0: _marked.Clear(); ShowMarks(); break;
             case Key.Escape: Dismiss(); break;
             case Key.Enter when control: WhenFound(() => PasteSelected(EnterDoes.Copy)); break;
@@ -1009,7 +1026,7 @@ internal sealed partial class PickerWindow : BareWindow
             case Key.F2 when none: WhenFound(NameSelected); break;
             case Key.G when control: WhenFound(ShowAmongOthers); break;
             case Key.O when control: WhenFound(OpenSelected); break;
-            case Key.N when control: OpenEditor(new EditWindow(_running, null, "", _target, isSnippet: true)); break;
+            case Key.N when control: NewSnippet(); break;
             case Key.Up or Key.Down when held == ModifierKeys.Alt && Selected is { IsPinned: true } pinned:
                 _running.History.MovePinned(pinned.Id, key == Key.Up ? -1 : 1);
                 Refresh();

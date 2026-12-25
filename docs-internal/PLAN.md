@@ -16,11 +16,13 @@ What is done, what is next, and what was decided on the way. Kept current.
 | Website | Done: [jasperdevs.github.io/odd-clipboard](https://jasperdevs.github.io/odd-clipboard/) |
 | Two reviews by someone who did not build it | Done, all 24 and 11 findings fixed |
 | Speed measured, slowest parts in Rust | Done: [SPEED.md](SPEED.md) |
-| Release 0.1.0 | Next, see [releases](https://github.com/jasperdevs/odd-clipboard/releases) |
+| Compared with five other apps, and what was missing built | Done: [COMPARED.md](COMPARED.md) |
+| Release 0.1.0 | Waits for the owner |
 
 ## Decisions
 
-- **The first version has no sync, scripts or AI.** See RESEARCH.md.
+- **Sharing goes through a folder, not through a server.** Any folder that all computers have will do, and everything in it is
+  encrypted. No scripts and no AI in it, because the commands do that. See [COMPARED.md](COMPARED.md).
 - **Win+V on Windows.** People already know it. Setup says so, and OddClipboard gives it back when it closes.
 - **What looks like a secret** (card numbers, private keys, access keys) can still be pasted for ten minutes, but is never
   written to the disk. Never keeping it at all is a switch.

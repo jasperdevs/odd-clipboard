@@ -167,4 +167,15 @@ public class SearchTests
         // Far from the limit of what one notices, even on a slow machine.
         Assert.True(watch.ElapsedMilliseconds < 5 * 100, $"{watch.ElapsedMilliseconds / 5} ms");
     }
+
+    [Theory]
+    [InlineData("The kitchen invoice", "kichen", "kitchen")]
+    [InlineData("The kitchen invoice", "invocie", "invoice")]
+    [InlineData("Order 4711 and 4712", "4713", "")]
+    [InlineData("Meeting in room 4", "meetnig", "Meeting")]
+    [InlineData("a cat and a dog", "bat", "")]
+    [InlineData("Order 4711, then INV-22", "/inv-\\d+/", "INV-22")]
+    [InlineData("Café crème", "cafe", "Café")]
+    public void The_words_that_were_found_are_marked_also_with_a_typo(string text, string query, string marked) =>
+        Assert.Equal(marked, string.Join('|', TextRules.Places(text, query).Select(place => text.Substring(place.Start, place.Length))));
 }

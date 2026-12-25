@@ -34,7 +34,8 @@ public static partial class CommandLine
         Secrets = new("secrets", null, "also show what looks like a key or a card number"), Plain = new("plain", null, "without fonts and colors"),
         ChangeOption = new("change", "HOW", "change the text on its way, such as upper"),
         Fill = new("fill", "NAME=TEXT", "what goes into a blank of a snippet. Say it once for each") { CanRepeat = true }, Join = new("join", "HOW", "what is between them: line, empty-line, space, comma, tab, or nothing"),
-        Kind = new("kind", "KIND", "only text, link, color, picture, file, pinned, or snippet"), Limit = new("limit", "NUMBER", "at most this many");
+        Kind = new("kind", "KIND", "only text, link, color, picture, file, pinned, or snippet"), Limit = new("limit", "NUMBER", "at most this many"),
+        InGroup = new("group", "NAME", "only this group"), FromApp = new("app", "NAME", "only from this app"), Days = new("days", "NUMBER", "only from the last days, 1 is today");
 
     private static readonly Option Keys = new("keys", "KEYS", "the shortcut that pastes it, like Ctrl+Alt+A, or none");
 
@@ -43,9 +44,9 @@ public static partial class CommandLine
 
     public static IReadOnlyList<Command> All { get; } =
     [
-        new("list", "[NUMBER]", "Lists the newest copies, 20 if you don't say.", ["list", "list 5 --kind link", "list --json"],
-            [Kind, new("group", "NAME", "only this group"), new("app", "NAME", "only from this app"), Limit, Secrets, Json, Quiet], List),
-        new("search", "WORDS...", "Finds copies, also with typing mistakes and by the words in pictures.", ["search invoice", "search berlin adress --limit 3", "search --pattern \"INV-\\d+\""], [Kind, new("app", "NAME", "only from this app"), new("pattern", null, "the words are a regular expression"), Limit, Secrets, Json, Quiet], Search),
+        new("list", "[NUMBER]", "Lists the newest copies, 20 if you don't say.", ["list", "list 5 --kind link", "list --days 7 --app chrome", "list --json"],
+            [Kind, InGroup, FromApp, Days, Limit, Secrets, Json, Quiet], List),
+        new("search", "WORDS...", "Finds copies, also with typing mistakes and by the words in pictures.", ["search invoice", "search berlin adress --limit 3", "search --pattern \"INV-\\d+\""], [Kind, InGroup, FromApp, Days, new("pattern", null, "the words are a regular expression"), Limit, Secrets, Json, Quiet], Search),
         new("get", "COPY...", "Writes a copy to the output or into a file.", ["get newest", "get 42 -o picture.png", "get 41 42 --change trim"],
             [Output, Plain with { About = "only the words. That is how it is without --html" }, ChangeOption, new("words", null, "the words in a picture"), new("html", null, "the formatted text as HTML"), Secrets, Yes, Json, Quiet], Get),
         new("copy", "COPY...", "Puts a copy on the clipboard, or several put together.", ["copy 42", "copy 41 42 --plain", "copy Address"], [Plain, ChangeOption, Join, Fill, Json, Quiet], Copy),

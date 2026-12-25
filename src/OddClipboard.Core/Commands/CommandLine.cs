@@ -287,11 +287,19 @@ public static partial class CommandLine
         int count = call.Number("limit") ?? 20;
         if (call.Words.Count > 0 && !(int.TryParse(call.Words[0], NumberStyles.None, CultureInfo.InvariantCulture, out count) && count > 0))
             throw new CommandProblem($"How many? \"{call.Words[0]}\" is no number.", ExitCode.NotUnderstood);
+        bool snippets = call.Option("kind") is not null || call.Option("group") is not null;
+        return Print(call, call.Place.History(false).Entries.Where(entry => snippets || !entry.IsSnippet).Where(Asked(call)).Take(count));
+    }
+
+    /// <summary>The filters of the window: kind, group, app, and days.</summary>
+    private static Func<ClipEntry, bool> Asked(Call call)
+    {
         string? kind = call.Option("kind"), group = call.Option("group"), app = call.Option("app");
-        var entries = call.Place.History(false).Entries.Where(entry => kind is null ? group is not null || !entry.IsSnippet : IsKind(entry, kind))
-            .Where(entry => group is null || string.Equals(entry.Group, group, StringComparison.CurrentCultureIgnoreCase))
-            .Where(entry => app is null || entry.SourceApp?.Contains(app, StringComparison.OrdinalIgnoreCase) == true);
-        return Print(call, entries.Take(count));
+        var first = call.Number("days") is { } days ? DateTime.Now.Date.AddDays(1 - days) : DateTime.MinValue;
+        return entry => (kind is null || IsKind(entry, kind))
+            && (group is null || string.Equals(entry.Group, group, StringComparison.CurrentCultureIgnoreCase))
+            && (app is null || entry.SourceApp?.Contains(app, StringComparison.OrdinalIgnoreCase) == true)
+            && (first == DateTime.MinValue || !entry.IsSnippet && entry.Copied.ToLocalTime() >= first);
     }
 
     private static int Snippets(Call call) => Print(call, call.Place.History(false).Entries.Where(entry => entry.IsSnippet).OrderBy(entry => entry.Title ?? entry.Line, StringComparer.CurrentCultureIgnoreCase));
@@ -303,9 +311,7 @@ public static partial class CommandLine
         string words = string.Join(' ', call.Words);
         if (call.Has("pattern"))
             words = Searcher.PatternOf($"/{words}/") is null ? throw new CommandProblem($"\"{words}\" is no regular expression.", ExitCode.NotUnderstood) : $"/{words}/";
-        var found = Searcher.Find(call.Place.History(false).Entries, words).Select(hit => hit.Entry)
-            .Where(entry => call.Option("app") is not { } app || entry.SourceApp?.Contains(app, StringComparison.OrdinalIgnoreCase) == true)
-            .Where(entry => call.Option("kind") is not { } kind || IsKind(entry, kind)).Take(call.Number("limit") ?? 50).ToArray();
+        var found = Searcher.Find(call.Place.History(false).Entries, words).Select(hit => hit.Entry).Where(Asked(call)).Take(call.Number("limit") ?? 50).ToArray();
         Print(call, found);
         if (found.Length > 0)
             return ExitCode.Done;

@@ -68,6 +68,8 @@ internal static class EntryLook
                 parts.Add($"{entry.Width} × {entry.Height}");
             else if (entry.Kind == ClipKind.Files && entry.Text.AsSpan().Trim().Count('\n') is > 0 and var more)
                 parts.Add(Parts.Count(more + 1, "1 file", "{0} files"));
+            else if (entry.Kind == ClipKind.Text && entry.Text.Length >= History.SearchableLength - 1)
+                parts.Add(OddSnap.Helpers.FileSizes.Format(entry.Size)); // only the start of it is known here
             else if (entry.Kind == ClipKind.Text && entry.Text.AsSpan().Trim().Count('\n') is > 0 and var lines)
                 parts.Add(Parts.Count(lines + 1, "1 line", "{0} lines"));
             if (entry.IsSensitive)
@@ -97,12 +99,23 @@ internal static class EntryLook
     }
 
     /// <summary>"firefox.exe" and "org.mozilla.firefox" are names for computers.</summary>
+    private static readonly Dictionary<string, string> KnownAs = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["oddclipboard"] = "OddClipboard", ["oddsnap"] = "OddSnap", ["msedge"] = "Edge", ["winword"] = "Word", ["powerpnt"] = "PowerPoint", ["olk"] = "Outlook", ["onenote"] = "OneNote",
+        ["ms-teams"] = "Teams", ["code"] = "VS Code", ["devenv"] = "Visual Studio", ["windowsterminal"] = "Terminal", ["cmd"] = "Command Prompt", ["pwsh"] = "PowerShell", ["powershell"] = "PowerShell",
+        ["explorer"] = "File Explorer", ["snippingtool"] = "Snipping Tool", ["mspaint"] = "Paint", ["acrord32"] = "Acrobat Reader", ["soffice.bin"] = "LibreOffice", ["sublime_text"] = "Sublime Text",
+        ["idea64"] = "IntelliJ IDEA", ["pycharm64"] = "PyCharm", ["webstorm64"] = "WebStorm", ["rider64"] = "Rider", ["whatsapp.root"] = "WhatsApp", ["libreoffice-writer"] = "LibreOffice Writer",
+        ["gnome-terminal-server"] = "Terminal", ["org.gnome.nautilus"] = "Files", ["vlc"] = "VLC", ["gimp"] = "GIMP"
+    };
+
     internal static string AppName(string app)
     {
         var name = app.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? app[..^4] : app;
         if (name.Count(letter => letter == '.') >= 2 && !name.Contains(' '))
             name = name[(name.LastIndexOf('.') + 1)..];
         name = Path.GetFileName(name) is { Length: > 0 } last ? last : name;
+        if (KnownAs.GetValueOrDefault(name) is { } known)
+            return known;
         if (name.Length > 4 && name.All(char.IsUpper)) // OUTLOOK.EXE
             name = name[0] + name[1..].ToLowerInvariant();
         return name.Length > 0 && char.IsLower(name[0]) ? char.ToUpper(name[0], LocalizationService.CurrentCulture) + name[1..] : name;

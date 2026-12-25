@@ -4,7 +4,7 @@ Checked on December 25, 2026. The versions were Ditto 3.25.113, CopyQ 17.0.0, Ma
 
 How to read this:
 
-- "OddClipboard now" means commit 30ae942. "Being built" means it was already planned when this was written.
+- "Built" means it was missing when this was written first, and is there now.
 - How often people do something is a judgment. No maker publishes such numbers.
 - "+11" is the number of thumbs up on an issue. These numbers are small, so they only show a direction.
 - "No" means that the manual, the settings, and the news show no such thing.
@@ -13,50 +13,50 @@ How to read this:
 
 ## The table
 
-The first part has what is missing and not planned yet. The most missed is first.
+The first part is what was missing and nobody had planned. The most missed is first.
 
 | What people do weekly | Ditto | CopyQ | Maccy | Paste | Raycast | OddClipboard now | Verdict |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Keep pinned copies on top, in an own order (daily) | "Sticky" clips at the top or the end. Move up, down, to the top | Pins keep their row. Ctrl+Up and Ctrl+Down move them | Pins on top or at the bottom. Dragging sorts them since 2.8.0 | Drag inside a pinboard | Pins on top | Pins stay between the others by time. A filter shows only pins | Build. The largest gap |
-| Find a copy, then see what was copied around it (weekly) | Asked for since years (+10). "Go to Entry" is in the code, not in a release | ? | ? | Cmd+G, or "Show in" on right click | ? | No | Build. Cheap, and Ditto's most wanted search feature |
-| Hold the shortcut, tap again for the next copy, let go to take it (daily for some) | ? | Only with extra commands | On by default | No, as far as the manual says | No, as far as the manual says | A second press closes the window | Build. Fits Win+V very well |
-| Give any copy a name (weekly) | Alt+Enter, "Item Title" | Notes, with a plugin | Title of a pin | Cmd+R, or click the title | Cmd+E or Ctrl+E | Only snippets have a name | Build. Most useful for pictures |
-| Paste the copy before the last one, without a window (weekly) | Shortcuts for places 1 to 10, also global | Extra commands for the 2nd or nth | No | Only through the stack | "Paste Sequentially", each press takes the next older one | No | Build together with the paste stack |
-| Find by day or by device (weekly) | ? | ? | No | "Today", "last week", and the device, together with words | No date filter in the manual | No | Build the day with the other filters |
-| Open the link or the file with a key (weekly) | ? | ? | ? | Cmd+O | Cmd+O for links | In the menu, without a key. Files open only their folder | Build. Very small |
-| Write a new text into the list (weekly) | Ctrl+N | Ctrl+N | No | Cmd+N | Only as a snippet | Only in the settings or the terminal | Build. Very small |
-| Paste number 1 to 9 as plain text (weekly) | Can be set for places 1 to 10 | ? | Option+Shift+number | Shift+Cmd+number | ? | Ctrl+number pastes only the usual way | Build. Very small |
-| See why a copy was found (daily, but only looked at) | Shows the line with the word, says a release note | ? | Marks the letters, bold by default, or another way | ? | ? | No marks found in the code | Build. Small |
-| Keep the window open while filling in a form (weekly for some) | Ctrl+Space | "Always on top" | ? | The stack has its own small window | No | Closes after each paste | Build as a pin button |
-| Take the history to a new computer (once, but it decides) | Backup and restore of the database | Export and import, with a password if wanted | No | Through iCloud only | ? | Backs up settings, not copies | Build. The shared folder may cover it |
-| Bring the history from the old app (once) | Asked for, not there | ? | No | No | ? | No | Build for Ditto first. No app does it well |
-| Type the text key by key where pasting is blocked (weekly in IT) | Asked for (+7), and asked again twice | An extra command, only for encrypted texts on Linux | No | No | No | No | Build. Few need it, but they need it badly |
-| Paste changed in more ways (weekly) | About 15 ways, also + date, one line, and own scripts | Commands and scripts | Plain only | Plain, and Apple's writing tools | "Paste as..." for each format, and plain | 7 ways | Add sentence case, camelCase, and more. See below |
-| Delete the last minutes (monthly) | ? | ? | No | ? | Last 5, 15, 30 minutes, 1 or 24 hours | Only the last copy, or everything | Build. Cheap, and good for privacy |
-| Use copies in AI tools (new, unclear) | No | No | No | A local server, off switch, list of tools | AI can search, pin, and delete copies | Commands with JSON, no server | Later. The commands already do most of it |
-| Read or show a QR code (monthly) | Shows one from a text | Extra command | No | ? | Reads one from a picture | No | Later. Reading is the useful half |
-| Turn or edit a picture (monthly) | In an external editor | In an external editor, Ctrl+E | No | Turn it in the preview | No | No | Later. OddSnap's editor may help, not checked |
-| Compare two texts (weekly for programmers) | Ctrl+F2, opens a program such as WinMerge | Extra command | No | No | No | No | Later |
-| Lock a group (monthly) | Asked for (+2) | Password for everything, since 14.0 | No | Touch ID or password, since December 2026 | No | Encrypted on the disk, no lock | Later |
-| Copy into a second clipboard (rare, but loved) | 5 "copy buffers" with own shortcuts | Through commands | No | No | No | No | Leave out. Snippets with a shortcut do most of it |
-| Copy on the phone (weekly for some) | No | No | No | iPhone and iPad, by iCloud | iPhone, "local" since December 2026 | No | Leave out for now |
-| Get a guess of what comes next (new, unclear) | No | No | No | "Suggestions", macOS 26 only | No | No | Leave out. It needs to see the screen |
+| Keep pinned copies on top, in an own order (daily) | "Sticky" clips at the top or the end. Move up, down, to the top | Pins keep their row. Ctrl+Up and Ctrl+Down move them | Pins on top or at the bottom. Dragging sorts them since 2.8.0 | Drag inside a pinboard | Pins on top | In the order you choose with Alt+Up and Alt+Down, on top when you turn it on | Built |
+| Find a copy, then see what was copied around it (weekly) | Asked for since years (+10). "Go to Entry" is in the code, not in a release | ? | ? | Cmd+G, or "Show in" on right click | ? | Ctrl+G | Built |
+| Hold the shortcut, tap again for the next copy, let go to take it (daily for some) | ? | Only with extra commands | On by default | No, as far as the manual says | No, as far as the manual says | Hold the shortcut, press V again, let go | Built |
+| Give any copy a name (weekly) | Alt+Enter, "Item Title" | Notes, with a plugin | Title of a pin | Cmd+R, or click the title | Cmd+E or Ctrl+E | F2, pictures too | Built |
+| Paste the copy before the last one, without a window (weekly) | Shortcuts for places 1 to 10, also global | Extra commands for the 2nd or nth | No | Only through the stack | "Paste Sequentially", each press takes the next older one | An own shortcut pastes the copy before the last | Built |
+| Find by day or by device (weekly) | ? | ? | No | "Today", "last week", and the device, together with words | No date filter in the manual | Today, 7 days, or 30 days, with an app and a group. No device | Built without the device, because the shared folder has no need to tell them apart |
+| Open the link or the file with a key (weekly) | ? | ? | ? | Cmd+O | Cmd+O for links | Ctrl+O | Built |
+| Write a new text into the list (weekly) | Ctrl+N | Ctrl+N | No | Cmd+N | Only as a snippet | Ctrl+N makes a snippet | Built |
+| Paste number 1 to 9 as plain text (weekly) | Can be set for places 1 to 10 | ? | Option+Shift+number | Shift+Cmd+number | ? | Ctrl+Shift+number | Built |
+| See why a copy was found (daily, but only looked at) | Shows the line with the word, says a release note | ? | Marks the letters, bold by default, or another way | ? | ? | The words are bold, also those found in spite of a typo | Built |
+| Keep the window open while filling in a form (weekly for some) | Ctrl+Space | "Always on top" | ? | The stack has its own small window | No | Alt+Enter pastes, and the window comes back | Built. Better than a pin, because the pasted copy never lands in our own window |
+| Take the history to a new computer (once, but it decides) | Backup and restore of the database | Export and import, with a password if wanted | No | Through iCloud only | ? | A file with a password, with everything in it | Built |
+| Bring the history from the old app (once) | Asked for, not there | ? | No | No | ? | Ditto and Maccy, with groups and pins | Built. Tested with files made after their source code, not with real ones |
+| Type the text key by key where pasting is blocked (weekly in IT) | Asked for (+7), and asked again twice | An extra command, only for encrypted texts on Linux | No | No | No | "Type it" in the menu | Built |
+| Paste changed in more ways (weekly) | About 15 ways, also + date, one line, and own scripts | Commands and scripts | Plain only | Plain, and Apple's writing tools | "Paste as..." for each format, and plain | 19 ways | Built. No own scripts, because the terminal commands do that |
+| Delete the last minutes (monthly) | ? | ? | No | ? | Last 5, 15, 30 minutes, 1 or 24 hours | The last 10 minutes, hour, or 24 hours | Built |
+| Use copies in AI tools (new, unclear) | No | No | No | A local server, off switch, list of tools | AI can search, pin, and delete copies | Commands with JSON, no server | Left out. The commands do it without an open port |
+| Read or show a QR code (monthly) | Shows one from a text | Extra command | No | ? | Reads one from a picture | No | Left out. OddSnap reads them right from the screen |
+| Turn or edit a picture (monthly) | In an external editor | In an external editor, Ctrl+E | No | Turn it in the preview | No | No | Left out. OddSnap is the one with a picture editor |
+| Compare two texts (weekly for programmers) | Ctrl+F2, opens a program such as WinMerge | Extra command | No | No | No | No | Left out. Editors compare better than a small window can |
+| Lock a group (monthly) | Asked for (+2) | Password for everything, since 14.0 | No | Touch ID or password, since December 2026 | No | Encrypted on the disk, no lock | Left out. Whoever sits at the open account can paste anyway, so a lock would only pretend |
+| Copy into a second clipboard (rare, but loved) | 5 "copy buffers" with own shortcuts | Through commands | No | No | No | No | Left out. A snippet with a shortcut does it, and it stays |
+| Copy on the phone (weekly for some) | No | No | No | iPhone and iPad, by iCloud | iPhone, "local" since December 2026 | No | Left out. It is an app for computers, and a phone lets no app watch the clipboard |
+| Get a guess of what comes next (new, unclear) | No | No | No | "Suggestions", macOS 26 only | No | No | Left out. It needs to see the screen |
 
-The second part is being built already. The details are further below.
+The second part was planned already. The details are further below.
 
 | What people do weekly | Ditto | CopyQ | Maccy | Paste | Raycast | OddClipboard now | Verdict |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Filter by kind and by app | No kind filter found. Groups instead | Tabs, filled by commands | No | Both, and they can be combined | Kind only, Cmd+P or Ctrl+P | Kind in the window. App in the terminal | Being built |
-| Look at the whole copy | F3, then N and P for the next | F7, or F4 with all formats | Ctrl+Space, or by itself after 1.5 seconds | Space | Always there, on the right | A tooltip with 800 letters | Being built |
-| Make the window larger | Yes, and it can remember its place | Yes, on by default | Yes, starts at 450 by 800 | Drag the top edge. Small is "Compact Mode" | ? | Fixed size | Being built |
-| Drag a copy into an app | Yes, F4 gives the file a name | Yes | ? | Yes, also out of the stack | ? | No | Being built |
-| Paste several joined | Yes. Own separator, oldest first | Yes, in the order chosen | Asked for (+38). Switched off in the code of 2.8.0 | Yes, with Shift or Cmd | No | Yes, one on each line | Separator being built |
-| Paste one after the other | No, as far as the wiki says | Extra command | Switched off in the code of 2.8.0 | Paste Stack, Shift+Cmd+C | "Paste Sequentially" | No | Being built |
-| Texts with blanks and a shortcut | A shortcut for each clip, also global | Extra command, blanks like `${Name}` | A letter for each pin | No shortcut for single items | Many blanks, and a word that expands | Date, time, and clipboard | Being built |
-| Own rules | Regex with an app name, and scripts | Commands with regex, window, and format | Regex, app, or only listed apps | Apps, "transient", and "confidential" | Apps | Apps, keys, and card numbers | Being built |
-| Save as a file | Text or picture | By dragging or a command | ? | Dragging | ? | Terminal only | Being built |
-| Share between computers | "Friends" in the same network | A folder for each tab | Asked for (+8) | iCloud | ? | No | Being built |
-| Regular expressions | Yes, a menu switches the way of searching | Yes, in the settings | Exact, fuzzy, regex, or mixed | No | No | Finds typing mistakes | Being built |
+| Filter by kind and by app | No kind filter found. Groups instead | Tabs, filled by commands | No | Both, and they can be combined | Kind only, Cmd+P or Ctrl+P | Both, and they can be combined | Built |
+| Look at the whole copy | F3, then N and P for the next | F7, or F4 with all formats | Ctrl+Space, or by itself after 1.5 seconds | Space | Always there, on the right | Space, then always there on the right. Colors, code, pictures, and files each in their own way | Built |
+| Make the window larger | Yes, and it can remember its place | Yes, on by default | Yes, starts at 450 by 800 | Drag the top edge. Small is "Compact Mode" | ? | Drag any edge, and it is remembered | Built |
+| Drag a copy into an app | Yes, F4 gives the file a name | Yes | ? | Yes, also out of the stack | ? | Yes. A picture becomes a file, several texts one text | Built |
+| Paste several joined | Yes. Own separator, oldest first | Yes, in the order chosen | Asked for (+38). Switched off in the code of 2.8.0 | Yes, with Shift or Cmd | No | A line, an empty line, a comma, a space, a tab, or nothing between them | Built |
+| Paste one after the other | No, as far as the wiki says | Extra command | Switched off in the code of 2.8.0 | Paste Stack, Shift+Cmd+C | "Paste Sequentially" | "Paste one after the other". Each Ctrl+V takes the next | Built |
+| Texts with blanks and a shortcut | A shortcut for each clip, also global | Extra command, blanks like `${Name}` | A letter for each pin | No shortcut for single items | Many blanks, and a word that expands | Date, time, a date in some days, clipboard, and own questions. A shortcut for each | Built. No words that expand while typing, because that needs to read everything you type |
+| Own rules | Regex with an app name, and scripts | Commands with regex, window, and format | Regex, app, or only listed apps | Apps, "transient", and "confidential" | Apps | Text or regex, with an app. Skip, replace, change, or group | Built |
+| Save as a file | Text or picture | By dragging or a command | ? | Dragging | ? | "Save as a file" in the menu | Built |
+| Share between computers | "Friends" in the same network | A folder for each tab | Asked for (+8) | iCloud | ? | Through any folder that is shared, encrypted, without an account | Built |
+| Regular expressions | Yes, a menu switches the way of searching | Yes, in the settings | Exact, fuzzy, regex, or mixed | No | No | Between two slashes, like /inv-\d+/ | Built |
 
 The third part is what OddClipboard does already. Someone who switches would miss nothing here.
 
@@ -68,13 +68,13 @@ The third part is what OddClipboard does already. Someone who switches would mis
 | Keep everything, without a limit | Yes | No (+27) | No (+52) | "Forever" | Pro only, 3 months for free | "No limit" | Good. Say it on the website |
 | Encrypt the history | No (4 issues, +18 together) | Since 14.0, must be turned on | No | ? | Yes | Yes | Good. Say it on the website |
 | Undo deleting | ? | ? | No | Cmd+Z | ? | Ctrl+Z | Good |
-| Stop for some minutes | On and off only | On and off only | On and off, or only the next copy | Cmd+T, with a time | On and off only | 15 minutes, or until resumed | Good. A key is missing |
+| Stop for some minutes | On and off only | On and off only | On and off, or only the next copy | Cmd+T, with a time | On and off only | 15 minutes, or until resumed | Good. No key, because the icon next to the clock does it in two clicks |
 
 Win+V keeps 25 copies of up to 4 MB. It has no search, and a restart deletes all but the pins.
 It can share texts between computers with one Microsoft account.
 Everything in the first part is missing there too. People who only know Win+V will not miss it.
 
-## Details for what is being built
+## How the others do it
 
 **Filter by kind and app**
 

@@ -88,6 +88,7 @@ oddclipboard list [NUMBER]
 | `--kind KIND` | only text, link, color, picture, file, pinned, or snippet |
 | `--group NAME` | only this group |
 | `--app NAME` | only from this app |
+| `--days NUMBER` | only from the last days, 1 is today |
 | `--limit NUMBER` | at most this many |
 | `--secrets` | also show what looks like a key or a card number |
 | `--json` | write the result as JSON, one object on each line |
@@ -97,6 +98,7 @@ oddclipboard list [NUMBER]
 ```
 oddclipboard list
 oddclipboard list 5 --kind link
+oddclipboard list --days 7 --app chrome
 oddclipboard list --json
 ```
 
@@ -111,7 +113,9 @@ oddclipboard search WORDS...
 | Option | |
 |---|---|
 | `--kind KIND` | only text, link, color, picture, file, pinned, or snippet |
+| `--group NAME` | only this group |
 | `--app NAME` | only from this app |
+| `--days NUMBER` | only from the last days, 1 is today |
 | `--pattern` | the words are a regular expression |
 | `--limit NUMBER` | at most this many |
 | `--secrets` | also show what looks like a key or a card number |

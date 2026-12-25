@@ -61,7 +61,7 @@ internal sealed class PickerRow : ListBoxItem
         string name = EntryLook.TitleOf(entry), asked = query.Trim();
         var title = Parts.Line("");
         // Someone who searched wants to see why this one was found.
-        if (asked.Length > 0 && !entry.IsSensitive && TextRules.Places(name, asked).Count == 0 && TextRules.Around(entry.Kind == ClipKind.Image ? entry.PictureText ?? "" : entry.Text, asked, 120) is { } around)
+        if (asked.Length > 0 && !entry.IsSensitive && (TextRules.Places(name, asked) is not [var first, ..] || first.Start > 40) && TextRules.Around(entry.Kind == ClipKind.Image ? entry.PictureText ?? "" : entry.Text, asked, 120) is { } around)
             name = around;
         if (entry.Kind == ClipKind.Text && !entry.IsSensitive && entry.Title is null && TextRules.LooksLikeCode(entry.Text))
             (title.FontFamily, title.FontSize) = (PreviewPane.Code, 13);

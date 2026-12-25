@@ -79,7 +79,7 @@ internal static class Parts
 
     public static MenuItem Item(string text, Action? clicked = null, string? keys = null, bool isTranslated = false)
     {
-        var item = new MenuItem { Header = isTranslated ? Literal(text) : T(text), InputGestureText = keys ?? "" };
+        var item = new MenuItem { Header = Literal(isTranslated ? text : T(text)), InputGestureText = keys ?? "" };
         item.SetResourceReference(FrameworkElement.StyleProperty, "HistoryActionsMenuItem");
         if (clicked is not null)
             item.Click += (_, _) => clicked();

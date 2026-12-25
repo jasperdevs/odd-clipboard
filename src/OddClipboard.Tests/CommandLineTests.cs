@@ -547,6 +547,8 @@ public class CommandLineTests : InFolder
         Assert.DoesNotContain("abc", Run("search", @"/inv-\d+/").Output);
         Assert.Equal(ExitCode.NotUnderstood, Run("search", "--pattern", "(").Code);
         Assert.Equal(ExitCode.Failed, Run("search", "inv", "--app", "word").Code);
+        Assert.NotEqual("", Run("list", "--days", "1").Output);
+        Assert.Contains("2041", Run("search", "inv", "--days", "1").Output);
     }
 
     [Fact]

@@ -9,7 +9,7 @@ Everything in the window works in a terminal too. A test compares this page with
 | More | Each of what is under it has its own line here |
 | More apps | `oddclipboard list --app chrome` |
 | Show among the others | `oddclipboard list`, which has them in the order you copied them |
-| Show only | `oddclipboard search invoice --kind link --app chrome`, `oddclipboard list --kind image` |
+| Show only | `oddclipboard search invoice --kind link --app chrome`, `oddclipboard list --days 7` |
 | Search with a regular expression | `oddclipboard search --pattern "INV-\d+"`, or `/INV-\d+/` in the window |
 | Look at a copy | `oddclipboard get 42` |
 | Show the chosen copy large | `oddclipboard settings preview on` |

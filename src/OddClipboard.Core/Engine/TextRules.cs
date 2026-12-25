@@ -98,8 +98,26 @@ public static partial class TextRules
     public static IReadOnlyList<(int Start, int Length)> Places(string text, string query)
     {
         var places = new List<(int Start, int Length)>();
+        if (Searcher.PatternOf(query) is { } pattern)
+        {
+            try
+            {
+                foreach (System.Text.RegularExpressions.Match match in pattern.Matches(text))
+                    if (match.Length > 0 && places.Count < 50)
+                        places.Add((match.Index, match.Length));
+            }
+            catch (System.Text.RegularExpressions.RegexMatchTimeoutException)
+            {
+                // Then nothing is marked.
+            }
+
+            return places;
+        }
+
         var compare = System.Globalization.CultureInfo.InvariantCulture.CompareInfo;
         foreach (var word in query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Distinct().Take(8))
+        {
+            int before = places.Count;
             for (int at = 0; at < text.Length && places.Count < 50;)
             {
                 int found = compare.IndexOf(text.AsSpan(at), word, System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace, out int length);
@@ -109,6 +127,10 @@ public static partial class TextRules
                 at += found + length;
             }
 
+            if (places.Count == before)
+                AddAlmost(text, word, places);
+        }
+
         // Two words can be in the same place, and each letter is marked once.
         var clean = new List<(int Start, int Length)>();
         foreach (var (start, length) in places.OrderBy(place => place.Start))
@@ -117,6 +139,60 @@ public static partial class TextRules
             else if (start + length > clean[^1].Start + clean[^1].Length)
                 clean[^1] = (clean[^1].Start, start + length - clean[^1].Start);
         return clean;
+    }
+
+    /// <summary>The words that the search takes for this one when it has a typo: one from 4 letters on, two from 8 on, none with a number in it.</summary>
+    private static void AddAlmost(string text, string word, List<(int Start, int Length)> places)
+    {
+        word = Fold(word);
+        int allowed = word.Any(char.IsDigit) ? 0 : word.Length >= 8 ? 2 : word.Length >= 4 ? 1 : 0;
+        if (allowed == 0)
+            return;
+        int best = allowed;
+        var found = new List<(int Start, int Length)>();
+        for (int at = 0; at < text.Length;)
+        {
+            if (!char.IsLetterOrDigit(text[at]))
+            {
+                at++;
+                continue;
+            }
+
+            int start = at;
+            while (at < text.Length && char.IsLetterOrDigit(text[at]))
+                at++;
+            if (at - start < word.Length - allowed || Distance(word, Fold(text[start..Math.Min(at, start + word.Length + allowed)])) is var distance && distance > best)
+                continue;
+            if (distance < best)
+                found.Clear();
+            best = distance;
+            if (found.Count < 50)
+                found.Add((start, at - start));
+        }
+
+        places.AddRange(found);
+    }
+
+    /// <summary>How many letters are wrong, missing, too many, or swapped, compared with the start of the other word that fits best.</summary>
+    private static int Distance(string typed, string word)
+    {
+        var (older, last, now) = (new int[word.Length + 1], new int[word.Length + 1], new int[word.Length + 1]);
+        for (int j = 0; j <= word.Length; j++)
+            last[j] = j;
+        for (int i = 1; i <= typed.Length; i++)
+        {
+            now[0] = i;
+            for (int j = 1; j <= word.Length; j++)
+            {
+                now[j] = Math.Min(Math.Min(now[j - 1], last[j]) + 1, last[j - 1] + (typed[i - 1] == word[j - 1] ? 0 : 1));
+                if (i > 1 && j > 1 && typed[i - 1] == word[j - 2] && typed[i - 2] == word[j - 1])
+                    now[j] = Math.Min(now[j], older[j - 2] + 1);
+            }
+
+            (older, last, now) = (last, now, older);
+        }
+
+        return last.Min();
     }
 
     /// <summary>The line around the first word of a search, for a long text that starts with something else. Null when it is not in it.</summary>

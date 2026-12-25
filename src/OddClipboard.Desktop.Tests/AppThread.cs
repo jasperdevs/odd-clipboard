@@ -57,10 +57,15 @@ internal static class AppThread
             ExceptionDispatchInfo.Throw(problem);
     }
 
+    /// <summary>Nothing runs the loop of the program here, and without it no timer is ever due.</summary>
+    [System.Runtime.CompilerServices.UnsafeAccessor(System.Runtime.CompilerServices.UnsafeAccessorKind.Method, Name = "PromoteTimers")]
+    private static extern void StartDueTimers(Dispatcher dispatcher);
+
     public static void Settle()
     {
         for (int i = 0; i < 6; i++)
         {
+            StartDueTimers(Dispatcher.UIThread);
             Dispatcher.UIThread.RunJobs();
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
         }
@@ -71,6 +76,8 @@ internal static class AppThread
     {
         bool isNew = System.Windows.Application.Current is null || SystemLook.IsMac != mac;
         SystemLook.IsMac = OddSnap.Helpers.HotkeyFormatter.IsMacStyle = mac;
+        // Nothing is behind the holes here, and the glass is one plain grey then.
+        Quiet.Glass = mac ? OddSnap.Toolkit.GlassKind.Liquid : OddSnap.Toolkit.GlassKind.None;
         LocalizationService.ForgetLanguages();
         Quiet.IsDark = dark;
         Quiet.Accent = mac ? System.Drawing.Color.FromArgb(0, 122, 255) : System.Drawing.Color.FromArgb(0x35, 0x84, 0xE4);

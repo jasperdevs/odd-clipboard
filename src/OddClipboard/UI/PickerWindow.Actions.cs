@@ -257,7 +257,7 @@ internal sealed partial class PickerWindow
             return;
         _deleted = null;
         _running.History.Restore(deleted);
-        Refresh();
+        Refresh(select: deleted.Items[0].Entry.Id);
     }
 
     private void PinSelected()
@@ -282,6 +282,8 @@ internal sealed partial class PickerWindow
             OpenEditor(new EditWindow(_running, entry.IsSnippet ? entry : null, text, _target, isSnippet: true));
     }
 
+    private void NewSnippet() => OpenEditor(new EditWindow(_running, null, "", _target, isSnippet: true));
+
     private void OpenEditor(EditWindow editor)
     {
         Dismiss();
@@ -289,12 +291,18 @@ internal sealed partial class PickerWindow
         editor.Activate();
     }
 
+    /// <summary>The menu that is open now. It goes when the window goes.</summary>
+    private ContextMenu? _menu;
+
     private void OpenMenu(ContextMenu menu, UIElement? below)
     {
         _holds++;
+        _menu = menu;
         menu.Closed += (_, _) =>
         {
             _holds--;
+            if (_menu == menu)
+                _menu = null;
             _search.Focus();
         };
         menu.PlacementTarget = below ?? this;
