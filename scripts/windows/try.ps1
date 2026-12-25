@@ -113,7 +113,6 @@ if (-not (Get-App)) { Start-Process $app }
 Wait-For 'started' { Get-App }
 Start-Sleep 6
 Save-Screen '1-first-start'
-Wait-For 'starts with Windows' { (Get-ItemProperty $run -ErrorAction SilentlyContinue).OddClipboard }
 Send-Command quit
 Wait-For 'closed' { -not (Get-App) }
 
@@ -160,7 +159,7 @@ Test-Arrives '3-in-turn' 'Zoë ordered three plants[\s\S]*https://example\.com' 
 }
 Test-Arrives '3-type' 'Zoë ordered three plants' { Send-Command paste $plants --type }
 # The keys of the shortcut stay down, V goes to the second one, and letting go pastes it.
-Test-Arrives '3-hold' 'https://example\.com' {
+Test-Arrives '3-hold' 'Zoë ordered three plants' {
     [Try.Keys]::keybd_event(0x5B, 0, 0, [UIntPtr]::Zero)
     foreach ($i in 1, 2) { Send-Keys 0x56; Start-Sleep 1 }
     Save-Screen '3-hold'

@@ -39,6 +39,13 @@ internal sealed partial class MessageWindow : BareWindow
         message.Margin = new Thickness(0, 2, 0, 0);
         AutomationProperties.SetLiveSetting(message, AutomationLiveSetting.Polite);
         var words = new StackPanel { Children = { heading, message }, MaxWidth = 292, HorizontalAlignment = HorizontalAlignment.Left };
+        if (stays)
+        {
+            // What it says changes, and a window that jumps in the corner each time is a nuisance.
+            words.Width = words.MaxWidth;
+            (message.TextWrapping, message.TextTrimming) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
+        }
+
         if (action is not null)
         {
             var button = WindowParts.Answer(action, () =>
@@ -82,7 +89,7 @@ internal sealed partial class MessageWindow : BareWindow
         };
     }
 
-    /// <summary>For one that stays: it says something else now. Both are translated already.</summary>
+    /// <summary>For one that stays: it says something else now, in as many lines as before. Both are translated already.</summary>
     public void Say(string title, string text) => (Title, _heading.Text, _message.Text) = (title, title, text);
 
     /// <summary>The texts are translated here. A new one takes the place of the last.</summary>

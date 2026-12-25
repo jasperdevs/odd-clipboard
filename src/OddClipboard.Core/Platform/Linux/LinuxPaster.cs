@@ -15,6 +15,11 @@ internal sealed class LinuxPaster(IClipboard clipboard, Func<string?> permission
     public bool CanPaste => !IsWayland || clipboard is WaylandClipboard { HasKeyboard: true } || _remote.HasPermission;
     public bool? IsAnyModifierDown => !IsWayland && clipboard is X11Clipboard x ? x.IsAnyModifierDown : null;
 
+    /// <summary>Wayland lets nobody type for the user but the desktop itself, and asks for more than pasting needs.</summary>
+    public bool CanType => !IsWayland && clipboard is X11Clipboard;
+
+    public PasteResult Type(string text, PasteTarget target) => !IsWayland && clipboard is X11Clipboard x && x.Type(text, target) ? PasteResult.Pasted : PasteResult.OnlyCopied;
+
     /// <summary>Why it can't. For the log.</summary>
     public string? Problem => _remote.Problem;
 

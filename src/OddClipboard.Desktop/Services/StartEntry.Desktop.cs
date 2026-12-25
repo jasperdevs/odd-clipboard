@@ -25,7 +25,7 @@ internal static partial class StartEntry
     {
         if (on)
             WriteIfChanged(StartupFile, OperatingSystem.IsMacOS() ? LaunchAgent(program) : DesktopEntry(program, startup: true));
-        else
+        else if (File.Exists(StartupFile)) // on a new system there is not even the folder
             File.Delete(StartupFile);
     }
 

@@ -121,7 +121,8 @@ paste 3-shortcut shortcut
 plants=$(id_of plants) link=$(id_of example.com)
 arrives 3-in-turn 'Zoë ordered three plants.*https://example.com' in_turn
 arrives 3-type 'Zoë ordered three plants' tell paste "$plants" --type
-arrives 3-hold 'https://example.com' hold
+# The link came last and is on top, so the second one is this.
+arrives 3-hold 'Zoë ordered three plants' hold
 tell open settings
 sleep 4
 look 4-settings

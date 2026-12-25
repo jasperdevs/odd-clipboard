@@ -34,6 +34,23 @@ public class PickerTests
     }
 
     [Fact]
+    public void A_message_that_stays_keeps_its_size() => AppThread.Run(() =>
+    {
+        AppThread.UseLook(false, true);
+        var message = new MessageWindow("2 copies left", "Ctrl+V pastes this next:\nHi", "Stop", () => { }, stays: true);
+        message.Show();
+        AppThread.Settle();
+        var before = (message.ActualWidth, message.ActualHeight);
+        message.Say("1 copy left", "Ctrl+V pastes this next:\nhttps://example.com/a/long/one?that=needs&more=than&one=line");
+        AppThread.Settle();
+        AppThread.Save(message, "linux-dark-QueueLong");
+        Assert.Equal(before, (message.ActualWidth, message.ActualHeight));
+        Assert.True(message.DesiredSize.Height <= message.ActualHeight + 0.5);
+        message.Close();
+        AppThread.Settle();
+    });
+
+    [Fact]
     public void Enter_pastes_the_newest_and_the_window_goes() => With(open =>
     {
         AppThread.Press(open.Window, PhysicalKey.Enter);

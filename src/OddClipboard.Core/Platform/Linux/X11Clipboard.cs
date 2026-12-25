@@ -409,10 +409,12 @@ internal sealed unsafe partial class X11Clipboard : IClipboard
     /// <summary>What the window in front calls its kind, like firefox. On Wayland there is no such thing.</summary>
     private string? ActiveApp() => IsWayland ? null : AppOf(ActiveWindow());
 
-    private nint ActiveWindow()
+    private nint ActiveWindow() => ActiveWindow(_display);
+
+    private static nint ActiveWindow(nint display)
     {
         nint window = 0;
-        if (XGetWindowProperty(_display, _root, Atom("_NET_ACTIVE_WINDOW"), 0, 1, 0, AnyType, out _, out _, out nint count, out _, out nint data) == 0 && data != 0)
+        if (XGetWindowProperty(display, XDefaultRootWindow(display), XInternAtom(display, "_NET_ACTIVE_WINDOW", 0), 0, 1, 0, AnyType, out _, out _, out nint count, out _, out nint data) == 0 && data != 0)
         {
             if (count > 0)
                 window = *(nint*)data;
@@ -444,30 +446,11 @@ internal sealed unsafe partial class X11Clipboard : IClipboard
         {
             if (XTestQueryExtension(_display, out _, out _, out _, out _) == 0)
                 return false;
-            if (target.Window != 0 && ActiveWindow() != target.Window)
-            {
-                var e = new XEvent();
-                e.Message = new MessageEvent { Type = 33, Display = _display, Window = target.Window, MessageType = Atom("_NET_ACTIVE_WINDOW"), Format = 32, First = 2 };
-                XSendEvent(_display, _root, 0, 1 << 19 | 1 << 20, &e);
-                XFlush(_display);
-                for (int i = 0; i < 50 && ActiveWindow() != target.Window; i++)
-                    Thread.Sleep(10);
-                // Something else came to the front. It must not get what was meant for another program.
-                if (ActiveWindow() != target.Window)
-                    return false;
-            }
-
+            if (!BringToFront(target))
+                return false;
             Thread.Sleep(30);
             const nint control = 0xFFE3, shiftKey = 0xFFE1, v = 0x76;
-            // Whatever is still held from the shortcut would change what Ctrl+V means.
-            var held = stackalloc byte[32];
-            XQueryKeymap(_display, held);
-            foreach (nint symbol in (ReadOnlySpan<nint>)[0xFFE1, 0xFFE2, 0xFFE3, 0xFFE4, 0xFFE9, 0xFFEA, 0xFFEB, 0xFFEC])
-            {
-                byte code = XKeysymToKeycode(_display, symbol);
-                if (code != 0 && (held[code / 8] & 1 << code % 8) != 0)
-                    XTestFakeKeyEvent(_display, code, 0, 0);
-            }
+            ReleaseModifiers(_display);
 
             void Key(nint symbol, int down) => XTestFakeKeyEvent(_display, XKeysymToKeycode(_display, symbol), down, 0);
             Key(control, 1);
@@ -481,6 +464,33 @@ internal sealed unsafe partial class X11Clipboard : IClipboard
             XFlush(_display);
             return true;
         });
+    }
+
+    /// <summary>False when something else came to the front. It must not get what was meant for another program.</summary>
+    private bool BringToFront(PasteTarget target)
+    {
+        if (target.Window == 0 || ActiveWindow() == target.Window)
+            return true;
+        var e = new XEvent();
+        e.Message = new MessageEvent { Type = 33, Display = _display, Window = target.Window, MessageType = Atom("_NET_ACTIVE_WINDOW"), Format = 32, First = 2 };
+        XSendEvent(_display, _root, 0, 1 << 19 | 1 << 20, &e);
+        XFlush(_display);
+        for (int i = 0; i < 50 && ActiveWindow() != target.Window; i++)
+            Thread.Sleep(10);
+        return ActiveWindow() == target.Window;
+    }
+
+    /// <summary>Whatever is still held from the shortcut would change what the next keys mean.</summary>
+    private static void ReleaseModifiers(nint display)
+    {
+        var held = stackalloc byte[32];
+        XQueryKeymap(display, held);
+        foreach (nint symbol in (ReadOnlySpan<nint>)[0xFFE1, 0xFFE2, 0xFFE3, 0xFFE4, 0xFFE9, 0xFFEA, 0xFFEB, 0xFFEC])
+        {
+            byte code = XKeysymToKeycode(display, symbol);
+            if (code != 0 && (held[code / 8] & 1 << code % 8) != 0)
+                XTestFakeKeyEvent(display, code, 0, 0);
+        }
     }
 
     /// <summary>Whether Ctrl, Alt, Shift, or the Super key is down.</summary>
