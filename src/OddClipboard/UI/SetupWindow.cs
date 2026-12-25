@@ -28,7 +28,7 @@ internal sealed class SetupWindow : Window
         _running = running;
         Title = "OddClipboard";
         Width = 520;
-        Height = 600;
+        Height = 672;
         ResizeMode = ResizeMode.NoResize;
         WindowStartupLocation = WindowStartupLocation.CenterScreen;
         Topmost = true;
@@ -36,7 +36,7 @@ internal sealed class SetupWindow : Window
         SetResourceReference(ForegroundProperty, "TextFillColorPrimaryBrush");
         Icon = AppLogo.Icon;
 
-        _pages = [ShortcutPage(), KeepingPage(), DonePage()];
+        _pages = [ShortcutPage(), HowPage(), KeepingPage(), DonePage()];
         _dots = [.. _pages.Select(_ => new Border { Width = 8, Height = 8, CornerRadius = new CornerRadius(4), Margin = new Thickness(0, 0, 8, 0) })];
         foreach (var dot in _dots)
             dot.SetResourceReference(Border.BackgroundProperty, "TextFillColorPrimaryBrush");
@@ -99,9 +99,9 @@ internal sealed class SetupWindow : Window
         }
 
         bool last = _page == _pages.Length - 1;
-        _skip.Visibility = _page == 0 ? Visibility.Visible : Visibility.Collapsed;
+        _skip.Visibility = last ? Visibility.Collapsed : Visibility.Visible;
         _back.Visibility = _page > 0 ? Visibility.Visible : Visibility.Collapsed;
-        _next.Content = Parts.T(last ? "Done" : "Next");
+        _next.Content = Parts.T(last ? "Get started" : "Next");
         if (IsLoaded)
             PageTransition.EnterTab(_pages[_page], forward);
     }
@@ -147,7 +147,7 @@ internal sealed class SetupWindow : Window
 
     private StackPanel ShortcutPage()
     {
-        var page = Page("Welcome to OddClipboard", "Everything you copy stays available. Press the shortcut, type a few letters, and press Enter to paste.");
+        var page = Page("Welcome to OddClipboard", "Everything you copy stays available. Choose the shortcut that opens it.");
         page.Children.Insert(0, new Image { Source = AppLogo.Picture, Width = 48, Height = 48, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 0, 0, 12) });
         var said = Parts.Line("", Sizes.SmallText, "SystemFillColorCautionBrush", wraps: true);
         said.Margin = new Thickness(0, 8, 0, 0);
@@ -156,7 +156,7 @@ internal sealed class SetupWindow : Window
             ShortcutBox.Create("Open clipboard", () => (_running.Settings.Current.OpenModifiers, _running.Settings.Current.OpenKey), (modifiers, key) =>
             {
                 _running.Settings.Change(all => (all.OpenModifiers, all.OpenKey) = (modifiers, key));
-                said.Text = _running.TakeShortcuts().Contains(Shortcuts.Show) ? Parts.T("Another program has {0}. Choose another one.", HotkeyFormatter.Format(modifiers, key)) : "";
+                said.Text = _running.TakeShortcuts().Contains(Shortcuts.Show) ? Parts.T("Another app has {0}. Choose another one.", HotkeyFormatter.Format(modifiers, key)) : "";
             }, text => said.Text = text)));
         page.Children.Add(Row("Start when you sign in", "Only what you copy while OddClipboard runs is kept.", Toggle(all => all.StartWithSystem, (all, on) => all.StartWithSystem = on, () => StartEntry.TrySet(_running.Settings.Current.StartWithSystem))));
         if (!_running.Paster.CanPaste)
@@ -188,42 +188,59 @@ internal sealed class SetupWindow : Window
     private StackPanel KeepingPage()
     {
         var page = Page("What it keeps", "Your copies are encrypted and never leave this computer. What password managers copy is never kept.");
-        page.Children.Add(Row("Pictures", "Screenshots and pictures from websites and programs.", Toggle(all => all.KeepPictures, (all, on) => all.KeepPictures = on)));
-        page.Children.Add(Row("Files", "Only where they are, not what is in them.", Toggle(all => all.KeepFiles, (all, on) => all.KeepFiles = on)));
+        page.Children.Add(Row("Pictures", "Screenshots and pictures from websites and apps.", Toggle(all => all.KeepPictures, (all, on) => all.KeepPictures = on)));
+        page.Children.Add(Row("Files", "Only where they are, not what's in them.", Toggle(all => all.KeepFiles, (all, on) => all.KeepFiles = on)));
         page.Children.Add(Row("Hide keys and card numbers", "They are never saved to the disk, and gone after 10 minutes.", Toggle(all => all.FindSecrets, (all, on) => all.FindSecrets = on)));
         page.Children.Add(Row("Look for updates", "Asks GitHub once a day which version is the newest.", Toggle(all => all.LookForUpdates, (all, on) => all.LookForUpdates = on)));
-        var more = Parts.Line(Parts.T("It keeps 1,000 copies for 3 months. You can change that, and leave out programs, in the settings."), Sizes.SmallText, "TextFillColorSecondaryBrush", wraps: true);
+        var more = Parts.Line(Parts.T("It keeps 1,000 copies for 3 months. You can change that and leave out apps in the settings."), Sizes.SmallText, "TextFillColorSecondaryBrush", wraps: true);
         more.Margin = new Thickness(0, 8, 0, 0);
         page.Children.Add(more);
         return page;
     }
 
-    private static StackPanel DonePage()
+    private StackPanel DonePage()
     {
-        var page = Page("You're all set!", "OddClipboard is running next to the clock. Copy something and try the shortcut.");
-        void Key(string keys, string does)
+        var page = Page("You're all set!", OperatingSystem.IsMacOS() ? "OddClipboard is in the menu bar at the top. Copy something and try the shortcut." : "OddClipboard is next to the clock. Copy something and try the shortcut.");
+        var shortcut = new StackPanel();
+        page.Children.Add(shortcut);
+        void ShowShortcut()
         {
-            var name = Parts.Line(keys, Sizes.SmallText);
-            name.TextAlignment = TextAlignment.Center;
-            name.FlowDirection = System.Windows.FlowDirection.LeftToRight;
-            var cap = new Border { Child = name, CornerRadius = new CornerRadius(4), Padding = new Thickness(8, 4, 8, 4), MinWidth = 96, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
-            cap.SetResourceReference(Border.BackgroundProperty, "SubtleFillColorSecondaryBrush");
-            var what = Parts.Line(Parts.T(does), wraps: true);
-            what.VerticalAlignment = VerticalAlignment.Center;
-            Grid.SetColumn(what, 1);
-            var row = new Grid { Margin = new Thickness(0, 0, 0, 12), Children = { cap, what } };
-            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(120) });
-            row.ColumnDefinitions.Add(new ColumnDefinition());
-            page.Children.Add(row);
+            shortcut.Children.Clear();
+            if (_running.Settings.Current is { OpenKey: not 0 } chosen)
+                AddKey(shortcut, HotkeyFormatter.Format(chosen.OpenModifiers, chosen.OpenKey), "Shows what you copied");
         }
 
-        Key(HotkeyFormatter.Shown("Enter"), "Pastes the copy you chose");
-        Key(HotkeyFormatter.Shown("Shift+Enter"), "Pastes it without fonts and colors");
-        Key(HotkeyFormatter.Shown("Ctrl+1") + " – 9", "Pastes one of the newest");
-        Key(HotkeyFormatter.Shown("Ctrl+P"), "Pins it, so that it stays");
-        Key(HotkeyFormatter.Shown("Ctrl+E"), "Edits it before you paste");
-        Key(HotkeyFormatter.Shown("Shift+Enter").Replace("Enter", "↓"), "Marks several, to paste them in a row");
+        ShowShortcut();
+        page.IsVisibleChanged += (_, _) => ShowShortcut();
+        AddKey(page, Parts.T(OperatingSystem.IsMacOS() ? "Click" : "Right-click"), "The icon has pause, snippets, and settings");
         return page;
+    }
+
+    private static StackPanel HowPage()
+    {
+        var page = Page("How it works", "Copy as always. Then press the shortcut, type a few letters or press an arrow key, and press Enter.");
+        page.Children.Insert(2, new PickPicture());
+        AddKey(page, HotkeyFormatter.Shown("Enter"), "Pastes the copy you chose");
+        AddKey(page, HotkeyFormatter.Shown("Shift+Enter"), "Pastes it without fonts and colors");
+        AddKey(page, HotkeyFormatter.Shown("Ctrl+1") + " – 9", "Pastes one of the newest");
+        AddKey(page, HotkeyFormatter.Shown("Ctrl+P"), "Pins it, so that it stays");
+        return page;
+    }
+
+    private static void AddKey(StackPanel page, string keys, string does)
+    {
+        var name = Parts.Line(keys, Sizes.SmallText);
+        name.TextAlignment = TextAlignment.Center;
+        name.FlowDirection = System.Windows.FlowDirection.LeftToRight;
+        var cap = new Border { Child = name, CornerRadius = new CornerRadius(4), Padding = new Thickness(8, 4, 8, 4), MinWidth = 96, VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
+        cap.SetResourceReference(Border.BackgroundProperty, "SubtleFillColorSecondaryBrush");
+        var what = Parts.Line(Parts.T(does), wraps: true);
+        what.VerticalAlignment = VerticalAlignment.Center;
+        Grid.SetColumn(what, 1);
+        var row = new Grid { Margin = new Thickness(0, 0, 0, 12), Children = { cap, what } };
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(120) });
+        row.ColumnDefinitions.Add(new ColumnDefinition());
+        page.Children.Add(row);
     }
 
     private Wpf.Ui.Controls.ToggleSwitch Toggle(Func<Settings, bool> get, Action<Settings, bool> set, Action? changed = null)

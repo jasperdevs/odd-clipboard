@@ -46,12 +46,14 @@ public sealed class Settings
     public bool FindSecrets { get; set; } = true;
     public int SecretMinutes { get; set; } = 10;
     public bool ClearOnExit { get; set; }
-    /// <summary>Programs whose copies are never kept, by the names of <see cref="ClipSnapshot.SourceApp"/>.</summary>
+    /// <summary>Apps whose copies are never kept, by the names of <see cref="ClipSnapshot.SourceApp"/>.</summary>
     public List<string> LeftOutApps { get; set; } = [];
 
     // The app
     public string Language { get; set; } = "auto";
     public double UiScale { get; set; } = 1;
+    /// <summary>Off also when they are off in the system.</summary>
+    public bool Animations { get; set; } = true;
     public bool LookForUpdates { get; set; } = true;
     /// <summary>What changed, once after an update.</summary>
     public bool ShowNews { get; set; } = true;
@@ -128,14 +130,55 @@ public sealed class SettingsFile(string path)
     }
 
     /// <summary>Changes something and saves it. False when it could not be saved; it counts until the app closes then.</summary>
-    public bool Change(Action<Settings> change)
+    public bool Change(Action<Settings> change) => Change(all =>
+    {
+        change(all);
+        return all;
+    });
+
+    /// <summary>Everything as on the first day. What only this computer knows stays: that it was set up, and what the desktop allowed.</summary>
+    public bool Reset() => Change(all => OfThisComputer(new Settings { OpenModifiers = all.OpenModifiers, OpenKey = all.OpenKey }, all));
+
+    /// <summary>The settings as they are in a backup.</summary>
+    public byte[] Export()
+    {
+        lock (_gate)
+            return JsonSerializer.SerializeToUtf8Bytes(OfThisComputer(JsonSerializer.Deserialize(JsonSerializer.SerializeToUtf8Bytes(Current, SettingsJson.Default.Settings), SettingsJson.Default.Settings)!, new Settings()), SettingsJson.Default.Settings);
+    }
+
+    /// <summary>Takes the settings of a backup. Throws <see cref="JsonException"/> when it is something else, and changes nothing then.</summary>
+    public bool Import(byte[] backup)
+    {
+        using (var look = JsonDocument.Parse(backup, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip }))
+            if (look.RootElement.ValueKind != JsonValueKind.Object || !look.RootElement.TryGetProperty(nameof(Settings.KeepItems), out _))
+                throw new JsonException("These are not the settings of OddClipboard.");
+        var read = JsonSerializer.Deserialize(backup, SettingsJson.Default.Settings) ?? throw new JsonException("These are not the settings of OddClipboard.");
+        return Change(all => OfThisComputer(read, all));
+    }
+
+    /// <summary>Reads the file again after another copy of OddClipboard changed it.</summary>
+    public void Refresh()
+    {
+        lock (_gate)
+            Load();
+        Changed?.Invoke();
+    }
+
+    private static Settings OfThisComputer(Settings chosen, Settings here)
+    {
+        (chosen.IsSetUp, chosen.LastVersion, chosen.PastePermission, chosen.ToldProblem) = (here.IsSetUp, here.LastVersion, here.PastePermission, here.ToldProblem);
+        (chosen.IsPaused, chosen.PausedUntil) = (here.IsPaused, here.PausedUntil);
+        return chosen;
+    }
+
+    private bool Change(Func<Settings, Settings> change)
     {
         bool saved = true;
         lock (_gate)
         {
             if (_isUnread)
                 saved = TryLoad();
-            change(Current);
+            Current = change(Current);
             Current.Repair();
             try
             {

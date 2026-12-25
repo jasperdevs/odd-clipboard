@@ -28,7 +28,7 @@ internal sealed class MacClipboard : IClipboard
 
     /// <summary>Newer versions of macOS can keep programs from reading what others copied.</summary>
     public string? Problem => Apple.Has(_board, "accessBehavior") && Apple.Send(_board, "accessBehavior") == 3
-        ? "macOS does not let OddClipboard see what you copy. Allow it in System Settings, Privacy & Security, Paste from Other Apps." : null;
+        ? "macOS doesn't let OddClipboard see what you copy. Allow it in System Settings, Privacy & Security, Paste from Other Apps." : null;
 
     public void Start()
     {

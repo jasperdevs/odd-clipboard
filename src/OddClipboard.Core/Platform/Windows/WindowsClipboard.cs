@@ -37,7 +37,7 @@ internal sealed unsafe class WindowsClipboard : IClipboard
             _lastSeen = Win32.GetClipboardSequenceNumber();
             _listens = Win32.AddClipboardFormatListener(_window);
             if (!_listens)
-                Problem = "Windows does not tell OddClipboard about copies.";
+                Problem = "Windows doesn't tell OddClipboard about copies.";
             return true;
         });
     }

@@ -19,23 +19,39 @@ public partial class SettingsWindow
 
     private void FillGeneral(StackPanel page)
     {
-        page.Children.Add(Section("Shortcuts", first: true));
+        page.Children.Add(Section("Startup", first: true));
+        var startNote = Note();
+        page.Children.Add(Card("\uE7E8", "Start when you sign in", "Only what you copy while OddClipboard runs is kept.", Switch(all => all.StartWithSystem, (all, on) => all.StartWithSystem = on,
+            () => ShowNote(startNote, StartEntry.TrySet(_running.Settings.Current.StartWithSystem) is { } problem ? Parts.T("That didn't work") + ": " + problem : ""))));
+        page.Children.Add(startNote);
+
+        page.Children.Add(Section("Appearance"));
+        if (LocalizationService.Languages.Count(language => LocalizationService.HasInterfaceTranslations(language.Code)) > 1)
+            page.Children.Add(Card("\uF2B7", "Language", "OddClipboard uses it the next time it starts.", LanguageChoice()));
+
+        page.Children.Add(Card("\uE740", "Size", "Of the text and everything else in OddClipboard.",
+            Choice(all => all.UiScale, (all, value) => all.UiScale = value, (0.8, "80%"), (0.9, "90%"), (1.0, "100%"), (1.1, "110%"), (1.25, "125%"), (1.4, "140%"))));
+        page.Children.Add(Card("\uE7AD", "Disable animations", "Turn off movement and fades.", Switch(all => !all.Animations, (all, on) => all.Animations = !on)));
+
+        page.Children.Add(Section("Shortcuts"));
         var said = Note();
         System.Windows.Controls.TextBox Box(string title, string name, Func<Settings, (uint, uint)> get, Action<Settings, uint, uint> set) =>
             ShortcutBox.Create(title, () => get(_running.Settings.Current), (modifiers, key) =>
             {
                 _running.Settings.Change(all => set(all, modifiers, key));
                 if (_running.TakeShortcuts().Contains(name))
-                    ShowNote(said, Parts.T("Another program has {0}. Choose another one.", HotkeyFormatter.Format(modifiers, key)));
+                    ShowNote(said, Parts.T("Another app has {0}. Choose another one.", HotkeyFormatter.Format(modifiers, key)));
             }, text => ShowNote(said, text));
 
-        page.Children.Add(Card("\uE765", "Open clipboard", "Shows everything you copied, next to where you type. Press it again to close.",
+        page.Children.Add(Card("\uE765", "Open clipboard", "Shows everything you copied, next to where you type.",
             Box("Open clipboard", Shortcuts.Show, all => (all.OpenModifiers, all.OpenKey), (all, modifiers, key) => (all.OpenModifiers, all.OpenKey) = (modifiers, key))));
-        page.Children.Add(Card("\uE8D2", "Paste as plain text", "Pastes what you copied last without its fonts and colors, without opening a window.",
+        page.Children.Add(Card("\uE8D2", "Paste as plain text", "Pastes your last copy without its fonts and colors.",
             Box("Paste as plain text", Shortcuts.Plain, all => (all.PlainModifiers, all.PlainKey), (all, modifiers, key) => (all.PlainModifiers, all.PlainKey) = (modifiers, key))));
+        page.Children.Add(Card("\uE8B0", "Where it opens", "Not every app tells where you type. Then it opens next to the pointer.",
+            Choice(all => all.Place, (all, value) => all.Place = value, (PopupPlace.Text, "Next to the text cursor"), (PopupPlace.Mouse, "Next to the pointer"), (PopupPlace.Center, "In the middle of the screen"))));
         page.Children.Add(said);
         if (OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable("WAYLAND_DISPLAY") is { Length: > 0 })
-            page.Children.Add(Card("\uE946", "Your desktop decides about shortcuts", "On Wayland it may ask you to allow them, and may give you others. Where it has none for programs, make a shortcut in its settings that starts OddClipboard with the word: show"));
+            page.Children.Add(Card("\uE946", "Your desktop decides about shortcuts", "It may ask you to allow them, or give you others. If it has none for apps, add one in its settings that runs: oddclipboard show"));
 
         page.Children.Add(Section("Pasting"));
         if (!_running.Paster.CanPaste)
@@ -48,19 +64,67 @@ public partial class SettingsWindow
         page.Children.Add(Card("\uE81C", "Move what you paste to the top", "So that you find it there next time.", Switch(all => all.MovePastedUp, (all, on) => all.MovePastedUp = on)));
         page.Children.Add(Card("\uE71B", "Clean links when you copy them", "Removes the parts that only track you, like utm_source. The link still goes to the same page.", Switch(all => all.CleanLinksAlways, (all, on) => all.CleanLinksAlways = on)));
 
-        page.Children.Add(Section("Window"));
-        page.Children.Add(Card("\uE8B0", "Where it opens", "Not every program tells where you type. Then it opens next to the mouse.",
-            Choice(all => all.Place, (all, value) => all.Place = value, (PopupPlace.Text, "Next to the text cursor"), (PopupPlace.Mouse, "Next to the mouse"), (PopupPlace.Center, "In the middle of the screen"))));
-        page.Children.Add(Card("\uE740", "Size", "Of the text and everything else in OddClipboard.",
-            Choice(all => all.UiScale, (all, value) => all.UiScale = value, (0.8, "80%"), (0.9, "90%"), (1.0, "100%"), (1.1, "110%"), (1.25, "125%"), (1.4, "140%"))));
-        if (LocalizationService.Languages.Count(language => LocalizationService.HasInterfaceTranslations(language.Code)) > 1)
-            page.Children.Add(Card("\uF2B7", "Language", "OddClipboard uses it the next time it starts.", LanguageChoice()));
+        page.Children.Add(Section("Back up and reset"));
+        var backupNote = Note();
+        page.Children.Add(Card("\uE8C8", "Back up settings", "Save your settings to a file, or take them from one. Your copies are not in it.",
+            Push("Export settings", () => ShowNote(backupNote, ExportSettings())), Push("Import settings", () => ShowNote(backupNote, ImportSettings()))));
+        page.Children.Add(Card("\uE777", "Reset settings", "Set everything back to how it was at first. Your history stays.", Push("Reset", () =>
+        {
+            if (!ThemedConfirmDialog.Confirm(this, "Reset the settings?", "Everything goes back to how it was at first, also the apps you left out. Your shortcut and your history stay.", "Reset", "Cancel"))
+                return;
+            _running.Settings.Reset();
+            TakeOver();
+        })));
+        page.Children.Add(backupNote);
+    }
 
-        page.Children.Add(Section("Startup"));
-        var startNote = Note();
-        page.Children.Add(Card("\uE7E8", "Start when you sign in", "Only what you copy while OddClipboard runs is kept.", Switch(all => all.StartWithSystem, (all, on) => all.StartWithSystem = on,
-            () => ShowNote(startNote, StartEntry.TrySet(_running.Settings.Current.StartWithSystem) is { } problem ? Parts.T("That did not work") + ": " + problem : ""))));
-        page.Children.Add(startNote);
+    private const string SettingsFiles = "JSON|*.json";
+
+    private string ExportSettings()
+    {
+        var dialog = new Microsoft.Win32.SaveFileDialog { FileName = "OddClipboard settings.json", DefaultExt = ".json", Filter = SettingsFiles };
+        if (dialog.ShowDialog(this) != true)
+            return "";
+        try
+        {
+            System.IO.File.WriteAllBytes(dialog.FileName, _running.Settings.Export());
+            return "";
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            return Parts.T("That didn't work") + ": " + ex.Message;
+        }
+    }
+
+    private string ImportSettings()
+    {
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = SettingsFiles, CheckFileExists = true };
+        if (dialog.ShowDialog(this) != true)
+            return "";
+        try
+        {
+            _running.Settings.Import(System.IO.File.ReadAllBytes(dialog.FileName));
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return Parts.T("That file has no settings of OddClipboard in it.");
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            return Parts.T("That didn't work") + ": " + ex.Message;
+        }
+
+        TakeOver();
+        return "";
+    }
+
+    /// <summary>After all settings changed at once: what the system keeps for them, and the pages.</summary>
+    private void TakeOver()
+    {
+        _running.TakeShortcuts();
+        StartEntry.TrySet(_running.Settings.Current.StartWithSystem);
+        foreach (var tab in _pages.Keys.ToArray())
+            Again(tab);
     }
 
     private ComboBox LanguageChoice()
@@ -99,12 +163,12 @@ public partial class SettingsWindow
             Choice(all => all.KeepMegabytes, (all, value) => all.KeepMegabytes = value, (100, "100 MB"), (512, "512 MB"), (2048, "2 GB"), (10240, "10 GB"), (0, "No limit"))));
 
         page.Children.Add(Section("What"));
-        page.Children.Add(Card("\uE91B", "Pictures", "Screenshots and pictures from websites and programs.", Switch(all => all.KeepPictures, (all, on) => all.KeepPictures = on)));
+        page.Children.Add(Card("\uE91B", "Pictures", "Screenshots and pictures from websites and apps.", Switch(all => all.KeepPictures, (all, on) => all.KeepPictures = on)));
         page.Children.Add(Card("\uE8C1", "Find words in pictures", OperatingSystem.IsLinux()
             ? "Search finds a screenshot by what it says. It needs Tesseract, which most Linux distributions have as a package."
-            : "Search finds a screenshot by what it says. Your computer reads it, nothing is sent anywhere.", Switch(all => all.ReadPictures, (all, on) => all.ReadPictures = on)));
-        page.Children.Add(Card("\uE8B7", "Files", "Only where they are, not what is in them.", Switch(all => all.KeepFiles, (all, on) => all.KeepFiles = on)));
-        page.Children.Add(Card("\uE9D2", "Largest copy", "A larger one can still be pasted as always. OddClipboard just does not keep it.",
+            : "Search finds a screenshot by what it says. Your computer reads it, and nothing is sent anywhere.", Switch(all => all.ReadPictures, (all, on) => all.ReadPictures = on)));
+        page.Children.Add(Card("\uE8B7", "Files", "Only where they are, not what's in them.", Switch(all => all.KeepFiles, (all, on) => all.KeepFiles = on)));
+        page.Children.Add(Card("\uE9D2", "Largest copy", "You can still paste a larger one. OddClipboard doesn't keep it.",
             Choice(all => all.LargestMegabytes, (all, value) => all.LargestMegabytes = value, (8, "8 MB"), (64, "64 MB"), (256, "256 MB"), (512, "512 MB"))));
 
         page.Children.Add(Section("Your history"));
@@ -149,8 +213,8 @@ public partial class SettingsWindow
         page.Children.Add(Section("Your copies stay here", first: true));
         page.Children.Add(Card("\uE72E", _running.History.Start == HistoryStart.OnlyInMemory ? "The history is only in memory" : "The history is encrypted", _running.History switch
         {
-            { HasNoKey: true } => "The system did not give OddClipboard the key, so nothing is on the disk. It is gone when OddClipboard closes.",
-            { Start: HistoryStart.OnlyInMemory } => "OddClipboard could not write to its folder, so nothing is on the disk. It is gone when OddClipboard closes.",
+            { HasNoKey: true } => "The system didn't give OddClipboard the key, so nothing is on the disk. It is gone when OddClipboard closes.",
+            { Start: HistoryStart.OnlyInMemory } => "OddClipboard couldn't write to its folder, so nothing is on the disk. It is gone when OddClipboard closes.",
             { KeyPlace: KeyPlace.System } => OperatingSystem.IsWindows() ? "Windows keeps the key for your account. Nothing you copy leaves this computer."
                 : OperatingSystem.IsMacOS() ? "macOS keeps the key in your keychain. Nothing you copy leaves this computer." : "Your desktop keeps the key in its keyring. Nothing you copy leaves this computer.",
             _ => "This system has no place for keys, so the key is in a file that only your account can read. Nothing you copy leaves this computer."
@@ -161,16 +225,16 @@ public partial class SettingsWindow
 
         page.Children.Add(Section("Secrets"));
         page.Children.Add(Card("\uEA18", "Passwords from password managers", "They mark what you copy as secret, and OddClipboard never keeps it. This is always on."));
-        page.Children.Add(Card("\uE8D7", "Look for keys and card numbers", "Hides what looks like a card number, a private key or an access key, and never saves it to the disk.", Switch(all => all.FindSecrets, (all, on) => all.FindSecrets = on)));
+        page.Children.Add(Card("\uE8D7", "Look for keys and card numbers", "Hides what looks like a card number or a key, and never saves it to the disk.", Switch(all => all.FindSecrets, (all, on) => all.FindSecrets = on)));
         page.Children.Add(Card("\uE916", "What to do with them", "Pin one, and it stays like any other copy.", Choice(all => all.SkipSecrets ? 0 : all.SecretMinutes, (all, value) =>
         {
             all.SkipSecrets = value == 0;
             if (value > 0)
                 all.SecretMinutes = value;
         }, (0, "Don't keep them"), (1, "Forget after 1 minute"), (10, "Forget after 10 minutes"), (60, "Forget after 1 hour"))));
-        page.Children.Add(Card("\uE7E8", "Delete the history when OddClipboard closes", "Also when you sign out or shut down, or at the latest when it starts again. What you pinned and your snippets stay.", Switch(all => all.ClearOnExit, (all, on) => all.ClearOnExit = on)));
+        page.Children.Add(Card("\uE7E8", "Delete the history when OddClipboard closes", "Also when you sign out or shut down. What you pinned and your snippets stay.", Switch(all => all.ClearOnExit, (all, on) => all.ClearOnExit = on)));
 
-        page.Children.Add(Section("Programs that are left out"));
+        page.Children.Add(Section("Apps that are left out"));
         foreach (var app in settings.LeftOutApps.Order(StringComparer.CurrentCultureIgnoreCase))
         {
             var remove = Parts.IconButton("\uE711", "Remove", () => _running.Settings.Change(all => all.LeftOutApps.Remove(app)), Sizes.SmallIcon);
@@ -181,8 +245,8 @@ public partial class SettingsWindow
         var add = Push("Add", () => { });
         add.Click += (_, _) => ChooseApp(add);
         if (!_running.Keeper.Clipboard.KnowsPrograms)
-            page.Children.Add(Card("\uE7BA", "This does not work on your desktop", "Wayland does not tell which program you copied from. Pause OddClipboard instead. Password managers are still respected."));
-        page.Children.Add(Card("\uE710", "Leave out a program", "What you copy in it is never kept.", add));
+            page.Children.Add(Card("\uE7BA", "This doesn't work on your desktop", "Wayland doesn't tell which app you copied from. Pause OddClipboard instead. Passwords from password managers are still left out."));
+        page.Children.Add(Card("\uE710", "Leave out an app", "What you copy in it is never kept.", add));
     }
 
     private void ChooseApp(UIElement below)
@@ -201,7 +265,7 @@ public partial class SettingsWindow
             menu.Items.Add(new Separator());
         menu.Items.Add(Parts.Item("Another one...", () =>
         {
-            if (AskWindow.Ask(this, "Leave out a program", OperatingSystem.IsWindows() ? "Its file name, like keepass.exe" : OperatingSystem.IsMacOS() ? "Its name, like com.example.app" : "Its name, like keepassxc", "") is { } name)
+            if (AskWindow.Ask(this, "Leave out an app", OperatingSystem.IsWindows() ? "Its file name, like keepass.exe" : OperatingSystem.IsMacOS() ? "Its name, like com.example.app" : "Its name, like keepassxc", "") is { } name)
                 LeaveOut(name);
         }));
         menu.PlacementTarget = below;
@@ -221,10 +285,10 @@ public partial class SettingsWindow
 
     private void FillSnippets(StackPanel page)
     {
-        var about = Styled(new TextBlock { Text = Parts.T("Texts you need again and again: an address, a reply, a signature. They are in the clipboard window too, and never go by themselves.") }, "InfoText");
+        var about = Styled(new TextBlock { Text = Parts.T("Texts you need again and again: an address, a reply, or a signature. They are in the clipboard window too, and always stay.") }, "InfoText");
         about.Margin = new Thickness(0, 0, 0, 12);
         page.Children.Add(about);
-        page.Children.Add(Card("\uE710", "New snippet", "{date}, {time} and {clipboard} are filled in when you paste it.", Push("New snippet", () => Edit(null), does: true)));
+        page.Children.Add(Card("\uE710", "New snippet", "{date}, {time}, and {clipboard} are filled in when you paste it.", Push("New snippet", () => Edit(null), does: true)));
         foreach (var group in _running.History.Entries.Where(entry => entry.IsSnippet).OrderBy(entry => entry.Title ?? entry.Line, StringComparer.CurrentCultureIgnoreCase).GroupBy(entry => entry.Group ?? "").OrderBy(group => group.Key, StringComparer.CurrentCultureIgnoreCase))
         {
             var label = Section("Snippets");
@@ -270,26 +334,49 @@ public partial class SettingsWindow
 
     private void FillAbout(StackPanel page)
     {
-        var logo = new Image { Source = AppLogo.Picture, Width = 56, Height = 56, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 12) };
-        var name = Parts.Line("OddClipboard", Sizes.Subtitle);
-        name.FontWeight = FontWeights.SemiBold;
-        var version = Parts.Line(Parts.T("Version {0}", AppInfo.Version), color: "TextFillColorSecondaryBrush");
-        version.Margin = new Thickness(0, 2, 0, 16);
-        page.Children.Add(new StackPanel { Children = { logo, name, version } });
-
+        page.Children.Add(Section("Updates", first: true));
         Wpf.Ui.Controls.Button? button = null;
-        var card = Card("\uE895", "Updates", "OddClipboard looks for them once a day.", button = Push("Check now", () => _ = CheckForUpdate(button!)));
+        var card = Card("\uE9D5", "OddClipboard " + AppInfo.Version, "OddClipboard looks for updates once a day.", button = Push("Check now", () => _ = CheckForUpdate(button!)));
         _updateText = (TextBlock)WordsOf(card).Children[1];
+        AutomationProperties.SetLiveSetting(_updateText, AutomationLiveSetting.Polite);
         page.Children.Add(card);
-        page.Children.Add(Card("\uE896", "Look for updates", "Asks GitHub which version is the newest. It is the only thing OddClipboard uses the internet for.", Switch(all => all.LookForUpdates, (all, on) => all.LookForUpdates = on)));
+        page.Children.Add(Card("\uE895", "Look for updates", "Asks GitHub for the newest version. OddClipboard uses the internet for nothing else.", Switch(all => all.LookForUpdates, (all, on) => all.LookForUpdates = on)));
         page.Children.Add(Card("\uE789", "Show what's new", "A small window after an update.", Switch(all => all.ShowNews, (all, on) => all.ShowNews = on)));
 
-        page.Children.Add(Section("More"));
-        page.Children.Add(Card("\uE774", "Website", "How everything works, and downloads for your other computers.", Push("Open", () => AppInfo.Open(AppInfo.Website))));
-        page.Children.Add(Card("\uE943", "Source code", "OddClipboard is free and open source, under the GPL 3.0.", Push("Open", () => AppInfo.Open(AppInfo.Repository))));
-        page.Children.Add(Card("\uEBE8", "Report a problem", "Something is wrong, or missing? The log never has anything you copied.", Push("Open the log", () => AppInfo.Open(Log.Folder)), Push("Report", () => AppInfo.Open(AppInfo.Repository + "/issues/new/choose"))));
-        page.Children.Add(Card("\uEB51", "Support OddClipboard", "It has no ads and no paid version. Donations keep it going.", Push("Donate", () => AppInfo.Open(AppInfo.Website + "donate/"))));
-        page.Children.Add(Card("\uE722", "OddSnap", "Screenshots, recordings and everything around them, from the same maker.", Push("Open", () => AppInfo.Open(AppInfo.Family))));
+        page.Children.Add(Section("Help"));
+        page.Children.Add(Link("\uE897", "Website", "How everything works, and downloads for your other computers.", () => AppInfo.Open(AppInfo.Website)));
+        page.Children.Add(Link("\uEBE8", "Report a bug", "Or tell us what is missing. It opens GitHub.", () => AppInfo.Open(AppInfo.Repository + "/issues/new/choose")));
+        page.Children.Add(Link("\uE9F9", "Open the log", "It helps to find a bug. It never has anything you copied.", () => AppInfo.Open(Log.Folder)));
+
+        page.Children.Add(Section("Links"));
+        page.Children.Add(Link("\uE943", "GitHub", "The source code. Report a bug here.", () => AppInfo.Open(AppInfo.Repository)));
+        page.Children.Add(Link("\uE8BD", "Discord", "Ask a question or talk to others.", () => AppInfo.Open(AppInfo.Discord)));
+        page.Children.Add(Link("\uE722", "OddSnap", "Screenshots and recordings, from the same maker.", () => AppInfo.Open(AppInfo.Family)));
+
+        page.Children.Add(Section("Support"));
+        page.Children.Add(Link("\uEB51", "Donate", "OddClipboard has no ads and no paid version. Donations keep it going.", () => AppInfo.Open(AppInfo.Website + "donate/")));
+
+        page.Children.Add(Section("Uninstall"));
+        page.Children.Add(OperatingSystem.IsWindows()
+            ? Card("\uE74D", "Uninstall OddClipboard", "Your history and settings stay. Delete the history first if you don't want to keep it.", Push("Uninstall", Uninstall))
+            : Card("\uE74D", "Uninstall OddClipboard", OperatingSystem.IsMacOS() ? "Quit OddClipboard, then move it from Applications to the Trash." : "Quit OddClipboard, then delete its file."));
+
+        var logo = new Image { Source = AppLogo.Picture, Width = 32, Height = 32, Margin = new Thickness(0, 0, 16, 0), VerticalAlignment = VerticalAlignment.Center };
+        var name = Parts.Line("OddClipboard " + AppInfo.Version);
+        var line = Parts.Line(Parts.T("Free and open source clipboard history app"), Sizes.SmallText, "TextFillColorSecondaryBrush", wraps: true);
+        line.Margin = new Thickness(0, 2, 0, 0);
+        DockPanel.SetDock(logo, Dock.Left);
+        page.Children.Add(new DockPanel { Margin = new Thickness(16, 24, 16, 4), Children = { logo, new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { name, line } } } });
+    }
+
+    private void Uninstall()
+    {
+        if (!ThemedConfirmDialog.Confirm(this, "Uninstall OddClipboard?", "It is removed from this PC. Your history and settings stay in their folder.", "Uninstall", "Cancel"))
+            return;
+        if (Updates.Uninstall())
+            _running.Quit();
+        else
+            AppInfo.Open("ms-settings:appsfeatures"); // a copy without an installer, or from a store
     }
 
     private TextBlock? _updateText;
@@ -320,7 +407,7 @@ public partial class SettingsWindow
         catch (Exception ex)
         {
             Log.Warning("updates", ex.Message);
-            _updateText!.Text = Parts.T("GitHub could not be reached. Try again later.");
+            _updateText!.Text = Parts.T("OddClipboard couldn't reach GitHub. Try again later.");
         }
         finally
         {

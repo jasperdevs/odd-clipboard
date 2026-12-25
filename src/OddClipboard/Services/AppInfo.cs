@@ -9,6 +9,8 @@ internal static class AppInfo
     public const string Repository = "https://github.com/jasperdevs/odd-clipboard";
     public const string Website = "https://jasperdevs.github.io/odd-clipboard/";
     public const string Family = "https://getoddsnap.com/";
+    /// <summary>One for all apps of the family.</summary>
+    public const string Discord = "https://discord.gg/SbqR2C2wBC";
 
     /// <summary>From Directory.Build.props, the one place that has it.</summary>
     public static Version Number { get; } = Assembly.GetExecutingAssembly().GetName().Version ?? new Version(0, 0, 0);

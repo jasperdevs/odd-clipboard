@@ -68,7 +68,7 @@ internal sealed unsafe partial class X11Clipboard : IClipboard
         _inbox = Atom("ODDCLIPBOARD_INBOX");
         _largestPart = Math.Max(4096, Math.Min(XMaxRequestSize(_display) * 4L - 1024, 1 << 20));
         if (XFixesQueryExtension(_display, out _fixes, out _) == 0)
-            Problem = "This desktop does not tell programs about copies.";
+            Problem = "This desktop doesn't tell apps about copies.";
         (_wakeRead, _wakeWrite) = Libc.Pipe(Libc.CloseOnExec | Libc.NonBlocking);
         _thread = new Thread(Loop) { IsBackground = true, Name = "Clipboard" };
         _thread.Start();

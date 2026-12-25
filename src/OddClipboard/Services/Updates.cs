@@ -38,6 +38,23 @@ internal static class Updates
         }
     }
 
+    /// <summary>Starts the uninstaller of Windows' own list of apps. False when this copy was not installed.</summary>
+    public static bool Uninstall()
+    {
+        try
+        {
+            if (!OperatingSystem.IsWindows() || !Manager().IsInstalled || Velopack.Locators.VelopackLocator.Current.UpdateExePath is not { } updater)
+                return false;
+            using var _ = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(updater, "uninstall") { UseShellExecute = false, CreateNoWindow = true });
+            return true;
+        }
+        catch (Exception ex)
+        {
+            Log.Error("uninstall", ex);
+            return false;
+        }
+    }
+
     /// <summary>Null when this is the newest. Throws when GitHub can't be reached.</summary>
     public static async Task<UpdateInfo?> FindAsync()
     {

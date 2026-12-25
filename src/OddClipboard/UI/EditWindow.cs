@@ -82,7 +82,7 @@ internal sealed class EditWindow : Window
 
         _text.Margin = new Thickness(Sizes.WindowEdge, _isSnippet ? 0 : 8, Sizes.WindowEdge, 0);
         Put(_text, 1);
-        var hint = Parts.Line(_isSnippet ? Parts.T("{date}, {time} and {clipboard} are filled in when it is pasted.") : Parts.T("The formatting goes when you save a change."), Sizes.SmallText, "TextFillColorSecondaryBrush", wraps: true);
+        var hint = Parts.Line(_isSnippet ? Parts.T("{date}, {time}, and {clipboard} are filled in when it is pasted.") : Parts.T("The formatting goes when you save a change."), Sizes.SmallText, "TextFillColorSecondaryBrush", wraps: true);
         var below = new Grid { Margin = new Thickness(Sizes.WindowEdge, 8, Sizes.WindowEdge, 0) };
         below.ColumnDefinitions.Add(new ColumnDefinition());
         below.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -220,7 +220,7 @@ internal sealed class EditWindow : Window
         {
             var result = _isSnippet ? _running.Pasting.PasteSnippet(text, _target) : _running.Pasting.PasteText(text, _target, secret);
             if (result != PasteResult.Pasted)
-                Dispatcher.BeginInvoke(() => MessageWindow.Show(result == PasteResult.Failed ? "That did not work" : "It is on the clipboard", Parts.T("Press {0} where you want it.", HotkeyFormatter.Shown("Ctrl+V"))));
+                Dispatcher.BeginInvoke(() => MessageWindow.Show(result == PasteResult.Failed ? "That didn't work" : "It is on the clipboard", Parts.T("Press {0} where you want it.", HotkeyFormatter.Shown("Ctrl+V"))));
         });
     }
 }

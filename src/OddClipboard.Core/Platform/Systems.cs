@@ -26,11 +26,11 @@ public static class Systems
         {
             // GNOME keeps the clipboard of X the same as its own. Others only while a window of X is in front.
             if (isWayland && !isGnome)
-                x.SetProblem("This desktop hides copies in other windows from clipboard programs. OddClipboard only sees some of them.");
+                x.SetProblem("This desktop hides copies in other windows from clipboard apps. OddClipboard only sees some of them.");
             return x;
         }
 
-        return new StandInClipboard { Problem = "This desktop does not let programs see the clipboard." };
+        return new StandInClipboard { Problem = "This desktop doesn't let apps see the clipboard." };
     }
 
     public static IPaster OpenPaster(IClipboard clipboard, SettingsFile settings)

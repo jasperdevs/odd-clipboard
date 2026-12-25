@@ -16,7 +16,7 @@ namespace OddClipboard.WindowTests;
 internal static class Demo
 {
     public static readonly string[] Windows = ["Clipboard", "ClipboardSearch", "ClipboardMarked", "ClipboardNothing", "ClipboardEmpty", "Edit", "Snippet", "Ask", "Message", "News", "Question",
-        "Setup", "SetupKeeping", "SetupDone", "General", "History", "Privacy", "Snippets", "About", "SettingsNarrow"];
+        "Setup", "SetupHow", "SetupKeeping", "SetupDone", "General", "GeneralAll", "History", "Privacy", "PrivacyAll", "Snippets", "About", "AboutAll", "SettingsNarrow"];
 
     /// <summary>For the settings of all of them, and gone afterwards.</summary>
     private static readonly string Folder = Directory.CreateTempSubdirectory("oddclipboard-demo-").FullName;
@@ -113,16 +113,18 @@ internal static class Demo
             case "Question":
                 window = (Window)Activator.CreateInstance(typeof(ThemedConfirmDialog), BindingFlags.Instance | BindingFlags.NonPublic, null, ["Delete the history?", "Everything you copied is deleted for good. What you pinned and your snippets stay.", "Delete", "Cancel", true], null)!;
                 break;
-            case "Setup" or "SetupKeeping" or "SetupDone":
+            case "Setup" or "SetupHow" or "SetupKeeping" or "SetupDone":
                 var setup = new SetupWindow(running);
-                setup.Show(name switch { "SetupKeeping" => 1, "SetupDone" => 2, _ => 0 });
+                setup.Show(name switch { "SetupHow" => 1, "SetupKeeping" => 2, "SetupDone" => 3, _ => 0 });
                 window = setup;
                 break;
             default:
                 var settings = new SettingsWindow(running);
-                settings.OpenPage(name.ToLowerInvariant());
+                settings.OpenPage(name.Replace("All", "").ToLowerInvariant());
                 if (name == "SettingsNarrow")
                     settings.Width = 560;
+                if (name.EndsWith("All", StringComparison.Ordinal))
+                    settings.Loaded += (_, _) => settings.Height = 1056; // everything that is on it
                 window = settings;
                 break;
         }

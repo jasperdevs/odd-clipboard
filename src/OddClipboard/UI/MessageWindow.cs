@@ -62,7 +62,7 @@ internal sealed class MessageWindow : BareWindow
         SizeChanged += (_, _) => PutInCorner();
         Loaded += (_, _) => PutInCorner();
         // Time to read it. One with a button waits longer.
-        _time = new DispatcherTimer { Interval = TimeSpan.FromSeconds(action is null ? 4 + message.Text.Length / 40.0 : 20) };
+        _time = new DispatcherTimer { Interval = TimeSpan.FromSeconds(action is null ? Math.Max(4, message.Text.Length / 14.0) : 10) };
         _time.Tick += (_, _) => Close();
         Loaded += (_, _) => _time.Start();
         MouseEnter += (_, _) => _time.Stop();

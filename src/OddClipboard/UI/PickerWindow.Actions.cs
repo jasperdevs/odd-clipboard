@@ -44,7 +44,7 @@ internal sealed partial class PickerWindow
             Dispatcher.BeginInvoke(() =>
             {
                 if (result == PasteResult.Failed)
-                    MessageWindow.Show("That did not work", "Another program is using the clipboard right now. Try again in a moment.");
+                    MessageWindow.Show("That didn't work", "Another app is using the clipboard right now. Try again in a moment.");
                 else if (result == PasteResult.OnlyCopied && !copies)
                     MessageWindow.Show("It is on the clipboard", Parts.T("Press {0} where you want it.", HotkeyFormatter.Shown("Ctrl+V")));
             });

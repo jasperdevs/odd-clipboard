@@ -292,6 +292,8 @@ public partial class SettingsWindow : Window
         }
 
         SettingsSearchResults.SelectedIndex = SettingsSearchResults.Items.Count > 0 ? 0 : -1;
+        if (words.Length > 0 && SettingsSearchResults.Items.Count == 0)
+            SettingsSearchResults.Items.Add(new ListBoxItem { Content = Parts.Line(Parts.T("No matching settings"), color: "TextFillColorSecondaryBrush"), IsEnabled = false });
         SettingsSearchPopup.IsOpen = SettingsSearchResults.Items.Count > 0;
         MenuChanged();
     }
@@ -377,6 +379,20 @@ public partial class SettingsWindow : Window
         var card = Styled(new Border { Child = row }, "SettingCard");
         _found.Add(new Found(_building!, name.Text, about.Length > 0 ? Parts.T(about) : "", card));
         return card;
+    }
+
+    /// <summary>A row that opens something is one big button with an arrow at its end.</summary>
+    private Wpf.Ui.Controls.CardAction Link(string glyph, string title, string about, Action open)
+    {
+        var card = Card(glyph, title, about);
+        var row = card.Child;
+        card.Child = null;
+        var link = Styled(new Wpf.Ui.Controls.CardAction { Content = row }, "LinkCard");
+        AutomationProperties.SetName(link, Parts.T(title));
+        AutomationProperties.SetHelpText(link, Parts.T(about));
+        link.Click += (_, _) => open();
+        _found[^1] = _found[^1] with { Card = link };
+        return link;
     }
 
     private Wpf.Ui.Controls.ToggleSwitch Switch(Func<Settings, bool> get, Action<Settings, bool> set, Action? changed = null)

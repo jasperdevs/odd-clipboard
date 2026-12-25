@@ -113,6 +113,14 @@
             <Setter Property="Margin" Value="0,0,0,4"/>
             <Setter Property="SnapsToDevicePixels" Value="True"/>
         </Style>
+        <!-- A row that opens something, as in OddSnap's About page -->
+        <Style x:Key="LinkCard" TargetType="ui:CardAction" BasedOn="{StaticResource {x:Type ui:CardAction}}">
+            <Setter Property="Padding" Value="16,8,16,8"/>
+            <Setter Property="MinHeight" Value="68"/>
+            <Setter Property="Margin" Value="0,0,0,4"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        </Style>
         <Style x:Key="SettingRow" TargetType="Grid">
             <Setter Property="MinHeight" Value="52"/>
             <Setter Property="Margin" Value="0"/>

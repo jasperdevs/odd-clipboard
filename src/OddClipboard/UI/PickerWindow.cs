@@ -45,7 +45,7 @@ internal sealed partial class PickerWindow : BareWindow
     private readonly Running _running;
     private readonly Wpf.Ui.Controls.TextBox _search = new() { Height = 36, FontSize = Sizes.Text, ClearButtonEnabled = false, VerticalContentAlignment = VerticalAlignment.Center, Padding = new Thickness(8, 4, 8, 4) };
     private readonly ListBox _list = new() { BorderThickness = new Thickness(0), Background = Brushes.Transparent, SelectionMode = SelectionMode.Single, Focusable = false, Padding = new Thickness(0) };
-    private readonly TextBlock _empty = Parts.Line("", color: "TextFillColorSecondaryBrush", wraps: true);
+    private readonly TextBlock _empty = Parts.Line("", wraps: true), _emptyMore = Parts.Line("", color: "TextFillColorSecondaryBrush", wraps: true);
     private readonly TextBlock _status = Parts.Line("", Sizes.SmallText, "TextFillColorSecondaryBrush");
     private readonly TextBlock _spoken = new() { FontSize = 1, Opacity = 0, IsHitTestVisible = false, Height = 1, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom };
     private readonly Button _pause, _groups;
@@ -190,13 +190,14 @@ internal sealed partial class PickerWindow : BareWindow
         }));
         _list.SelectionChanged += (_, _) => SelectionMoved();
 
-        _empty.HorizontalAlignment = HorizontalAlignment.Center;
-        _empty.VerticalAlignment = VerticalAlignment.Center;
-        _empty.TextAlignment = TextAlignment.Center;
-        _empty.Margin = new Thickness(32, 0, 32, 32);
+        _empty.FontWeight = FontWeights.SemiBold;
+        _empty.TextAlignment = _emptyMore.TextAlignment = TextAlignment.Center;
+        _emptyMore.Margin = new Thickness(0, 4, 0, 0);
         AutomationProperties.SetLiveSetting(_empty, AutomationLiveSetting.Polite);
+        AutomationProperties.SetLiveSetting(_emptyMore, AutomationLiveSetting.Polite);
+        var empty = new StackPanel { MaxWidth = 300, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(32, 0, 32, 32), IsHitTestVisible = false, Children = { _empty, _emptyMore } };
         AutomationProperties.SetLiveSetting(_spoken, AutomationLiveSetting.Assertive);
-        return new Grid { Children = { _list, _empty, _spoken } };
+        return new Grid { Children = { _list, empty, _spoken } };
     }
 
     private Grid BuildFooter()
@@ -443,13 +444,23 @@ internal sealed partial class PickerWindow : BareWindow
         _groups.Visibility = _running.History.Groups.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         _groups.SetResourceReference(Control.ForegroundProperty, _group is null ? "TextFillColorPrimaryBrush" : "AccentTextFillColorPrimaryBrush");
 
-        _empty.Text = entries.Count > 0 ? "" : Parts.T(
-            _running.Keeper.Clipboard.Problem is { } problem && _running.History.Entries.Count == 0 ? problem
-            : _search.Text.Trim().Length > 0 ? "Nothing found"
-            : _filter == PickerFilter.Snippets ? "No snippets yet. Select a copy and press Ctrl+S to make one, or add them in the settings."
-            : _filter == PickerFilter.Pinned ? "Nothing pinned yet. Select a copy and press Ctrl+P."
-            : _filter != PickerFilter.All ? "Nothing here yet"
-            : "Copy something, and it shows up here.").Replace("Ctrl+P", HotkeyFormatter.Shown("Ctrl+P")).Replace("Ctrl+S", HotkeyFormatter.Shown("Ctrl+S"));
+        var (title, more) = entries.Count > 0 ? ("", "")
+            : _running.Keeper.Clipboard.Problem is { } problem && _running.History.Entries.Count == 0 ? ("Not every copy can be kept here", problem)
+            : _search.Text.Trim().Length > 0 ? ("No copies match your search", "")
+            : _filter switch
+            {
+                PickerFilter.All when _group is null => ("No copies yet", "Copy something, and it shows up here."),
+                PickerFilter.Snippets => ("No snippets yet", "Select a copy and press Ctrl+S to make one, or add them in the settings."),
+                PickerFilter.Pinned => ("Nothing pinned yet", "Select a copy and press Ctrl+P. It stays until you unpin it."),
+                PickerFilter.Links => ("No links yet", "Links you copy show up here."),
+                PickerFilter.Pictures => ("No pictures yet", "Pictures and screenshots you copy show up here."),
+                PickerFilter.Files => ("No files yet", "Files you copy show up here."),
+                PickerFilter.Colors => ("No colors yet", "Color codes you copy, like #0A7D45, show up here."),
+                _ => ("Nothing here yet", "")
+            };
+        _empty.Text = title.Length > 0 ? Parts.T(title) : "";
+        _emptyMore.Text = more.Length > 0 ? Parts.T(more).Replace("Ctrl+P", HotkeyFormatter.Shown("Ctrl+P")).Replace("Ctrl+S", HotkeyFormatter.Shown("Ctrl+S")) : "";
+        _emptyMore.Visibility = more.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         ShowStatus();
         _searches = false;
         (var next, _afterSearch) = (_afterSearch, null);

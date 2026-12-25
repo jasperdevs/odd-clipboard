@@ -48,6 +48,7 @@ internal sealed partial class Running : IDisposable
         if (!settings.Current.IsSetUp && settings.Current.OpenKey == 0)
             (settings.Current.OpenModifiers, settings.Current.OpenKey) = Shortcuts.Usual;
         OddSnap.App.ApplyLook(settings.Current.Language, settings.Current.UiScale);
+        OddSnap.UI.Motion.Disabled = !settings.Current.Animations;
         OddSnap.App.FollowTheme();
 
         var clipboard = Systems.OpenClipboard();
@@ -90,17 +91,17 @@ internal sealed partial class Running : IDisposable
             Do(command);
         // Desktops on Wayland that have none for programs say so in the settings.
         else if (missing.Count > 0 && !(OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable("WAYLAND_DISPLAY") is { Length: > 0 }))
-            MessageWindow.Show("Another program has your shortcut", "It does not open OddClipboard now. Choose other keys in the settings.", "Settings", () => ShowSettings());
+            MessageWindow.Show("Another app has your shortcut", "It does not open OddClipboard now. Choose other keys in the settings.", "Settings", () => ShowSettings());
         else if (first == AppCommand.Started)
             _tray.Say(LocalizationService.Translate("OddClipboard is running"), ShortcutHint());
 
         if (History.Start is HistoryStart.StartedOver)
-            MessageWindow.Show("Your old history could not be opened", "Its key is gone or the file is damaged. It was put aside, and OddClipboard starts with a new one.", "Show it", () => AppInfo.Open(AppPaths.Data));
+            MessageWindow.Show("Your old history couldn't be opened", "Its key is gone or the file is damaged. It was put aside, and OddClipboard starts with a new one.", "Show it", () => AppInfo.Open(AppPaths.Data));
         else if (History.Start is HistoryStart.OnlyInMemory)
         {
             if (History.HasNoKey)
-                MessageWindow.Show("Your copies are not saved this time", OperatingSystem.IsWindows() ? "Windows did not give OddClipboard the key of your history. Copies stay until you close it."
-                    : OperatingSystem.IsMacOS() ? "Your keychain did not give OddClipboard the key of your history. Copies stay until you close it." : "Your keyring did not give OddClipboard the key of your history. Copies stay until you close it.");
+                MessageWindow.Show("Your copies are not saved this time", OperatingSystem.IsWindows() ? "Windows didn't give OddClipboard the key of your history. Copies stay until you close it."
+                    : OperatingSystem.IsMacOS() ? "Your keychain didn't give OddClipboard the key of your history. Copies stay until you close it." : "Your keyring didn't give OddClipboard the key of your history. Copies stay until you close it.");
             else
                 MessageWindow.Show("Your copies are not saved this time", "OddClipboard can't write to its folder. Copies stay until you close it.", "Open the folder", () => AppInfo.Open(AppPaths.Data));
         }
@@ -239,7 +240,7 @@ internal sealed partial class Running : IDisposable
         if (!Shortcuts.Set(Shortcuts.Plain, chosen.PlainModifiers, chosen.PlainKey, PastePlain))
             missing.Add(Shortcuts.Plain);
         foreach (var name in missing)
-            Log.Warning("shortcuts", $"Another program has the shortcut for {name}.");
+            Log.Warning("shortcuts", $"Another app has the shortcut for {name}.");
         return missing;
     }
 
@@ -247,6 +248,7 @@ internal sealed partial class Running : IDisposable
     {
         if (OddSnap.UI.UiScale.Current != Settings.Current.UiScale)
             OddSnap.UI.UiScale.Set(Settings.Current.UiScale);
+        OddSnap.UI.Motion.Disabled = !Settings.Current.Animations;
         _tray?.Refresh();
     }
 
@@ -262,7 +264,7 @@ internal sealed partial class Running : IDisposable
     private void DeletingFailed(Exception problem)
     {
         Log.Error("history.delete", problem);
-        MessageWindow.Show("That could not be deleted", problem.Message + "\n" + LocalizationService.Translate("It is still in your history. Try again in a moment."));
+        MessageWindow.Show("That couldn't be deleted", problem.Message + "\n" + LocalizationService.Translate("It is still in your history. Try again in a moment."));
     }
 
     private void CantSee(string problem)
@@ -331,7 +333,7 @@ internal sealed partial class Running : IDisposable
         catch (Exception ex)
         {
             Log.Error("updates.install", ex);
-            MessageWindow.Show("The update did not work", ex.Message, "Open the downloads", () => AppInfo.Open(AppInfo.Repository + "/releases/latest"));
+            MessageWindow.Show("The update didn't work", ex.Message, "Open the downloads", () => AppInfo.Open(AppInfo.Repository + "/releases/latest"));
         }
     }
 
