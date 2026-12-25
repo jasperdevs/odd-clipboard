@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices.WindowsRuntime;
 using Windows.Graphics.Imaging;
 using Windows.Media.Ocr;
 using Windows.Storage.Streams;
@@ -12,9 +11,13 @@ internal sealed partial class PictureReader
     {
         if (OcrEngine.TryCreateFromUserProfileLanguages() is not { } engine)
             return null;
-        // Not a stream of .NET: what makes one of those into one of Windows is gone from the trimmed download.
+        // Not a stream or a buffer of .NET: what makes those into ones of Windows is gone from the trimmed download.
         using var stream = new InMemoryRandomAccessStream();
-        stream.WriteAsync(png.AsBuffer()).AsTask().GetAwaiter().GetResult();
+        using (var writer = new DataWriter(stream.GetOutputStreamAt(0)))
+        {
+            writer.WriteBytes(png);
+            writer.StoreAsync().AsTask().GetAwaiter().GetResult();
+        }
         stream.Seek(0);
         var decoder = BitmapDecoder.CreateAsync(stream).AsTask().GetAwaiter().GetResult();
         double scale = Math.Min(1, OcrEngine.MaxImageDimension / (double)Math.Max(width, height));

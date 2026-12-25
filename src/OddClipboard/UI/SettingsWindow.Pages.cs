@@ -44,7 +44,7 @@ public partial class SettingsWindow
                 : "Until your desktop allows it, OddClipboard only copies, and you press Ctrl+V.", Push("Allow", _running.Paster.AskForPermission, does: true)));
         page.Children.Add(Card("\uE77F", "Enter", "What it does with the copy you choose. Shift+Enter switches between formatted and plain text.",
             Choice(all => all.Enter, (all, value) => all.Enter = value, (EnterDoes.Paste, "Paste"), (EnterDoes.PastePlain, "Paste as plain text"), (EnterDoes.Copy, "Only copy"))));
-        page.Children.Add(Card("\uE8FD", "Paste with 1 to 9", "The number keys paste the newest copies while the search box is empty. With Ctrl they always do.", Switch(all => all.NumbersPaste, (all, on) => all.NumbersPaste = on)));
+        page.Children.Add(Card("\uE8FD", "Paste with 1 to 9", OperatingSystem.IsMacOS() ? "The number keys paste the newest copies while the search box is empty. With ⌘ they always do." : "The number keys paste the newest copies while the search box is empty. With Ctrl they always do.", Switch(all => all.NumbersPaste, (all, on) => all.NumbersPaste = on)));
         page.Children.Add(Card("\uE81C", "Move what you paste to the top", "So that you find it there next time.", Switch(all => all.MovePastedUp, (all, on) => all.MovePastedUp = on)));
         page.Children.Add(Card("\uE71B", "Clean links when you copy them", "Removes the parts that only track you, like utm_source. The link still goes to the same page.", Switch(all => all.CleanLinksAlways, (all, on) => all.CleanLinksAlways = on)));
 
