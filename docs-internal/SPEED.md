@@ -85,10 +85,12 @@ From installing and using each one on Actions:
 | Windows Arm | 10.3 MB | 550 to 740 ms | 11 s | 119, 15 to 31 ms | 4 MB |
 | Linux x64 | 50.1 MB | 551 ms | 0.9 s | 50, 2 ms | 44 MB |
 | Linux Arm | 48.0 MB | 454 ms | 0.8 s | 45, 1 ms | 45 MB |
+| Mac Apple silicon | 58.9 MB | 507 to 580 ms | 1.3 s | 658, 39 ms | 119 MB |
 | Mac Intel | 62.2 MB | 670 to 890 ms | 6.1 s | 634, 48 ms | 39 MB |
 
 A command takes 23 ms on Windows while the app is open and 197 to 244 ms while it is closed. On Linux it takes 230 and
-336 ms without FUSE, where the AppImage unpacks itself first, and on the Intel Mac 237 and 383 ms.
+336 ms without FUSE, where the AppImage unpacks itself first, on the Intel Mac 237 and 383 ms, and on the one with Apple silicon
+124 and 185 ms.
 
 ## Goals that are not reached
 
@@ -97,8 +99,10 @@ A command takes 23 ms on Windows while the app is open and 197 to 244 ms while i
   is WPF showing the window, on computers without a graphics card. The goal for every answer, 100 ms, is met.
 - **The very first start on a computer takes 1.7 to 2.7 s,** and 11 s on the Arm computers. The goal is 1.5 s. The log
   shows that most of it is loading WPF and its styles, from files that Windows never read before. It happens once.
-- **The first start on the Mac** is slow in the same way, 6.1 s.
-- **On Linux and Mac it needs 39 to 45 MB,** and the goal is 35. It draws with Avalonia there and brings its own .NET.
+- **The first start on the Intel Mac** is slow in the same way, 6.1 s.
+- **On Linux and the Intel Mac it needs 39 to 45 MB,** and the goal is 35. It draws with Avalonia there and brings its own
+  .NET.
+- **On Apple silicon it needs 119 MB,** more than three times the goal. The trial of the package prints what it is made of.
 - **It wakes once a minute** for the copies that may only stay for minutes and for the days that are over. In eight
   measured minutes it took 0 ms six times, and 16 and 47 ms once each.
 - **The computer of the owner** was in use by other programs all the time, so its numbers are not in the tables. On an Intel

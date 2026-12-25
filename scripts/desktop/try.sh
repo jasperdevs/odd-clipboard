@@ -119,6 +119,8 @@ sleep 30
 echo "TRY memory in the background: $(($(ps -o rss= -p "$(pgrep -x OddClipboard | head -1)") / 1024)) MB with what it shares"
 if [ "$(uname)" = Darwin ]; then
     footprint "$(pgrep -x OddClipboard | head -1)" 2> /dev/null | sed -n 's/.*\(Footprint: .*\) (.*/TRY \1 (as in Activity Monitor)/p' | head -1
+    # What it is made of: what was written to, and its kind.
+    footprint "$(pgrep -x OddClipboard | head -1)" 2> /dev/null | grep -E '^ *[0-9.]+ [KM]B' | sort -k2,2r -k1,1rn | head -8 | sed 's/^/TRY   /' || true
 else
     # Pages of its files are read again when needed, so they do not take memory from others.
     awk '/^Private_Dirty/ {own = $2} /^Private_Clean/ {files = $2} END {print "TRY memory that is only its own:", int(own / 1024), "MB, and", int(files / 1024), "MB of its files"}' "/proc/$(pgrep -x OddClipboard | head -1)/smaps_rollup"
