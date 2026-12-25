@@ -28,13 +28,13 @@ These are for when 7 days are not enough, or your Mac has an older macOS:
 - **[Raycast](https://manual.raycast.com/clipboard-history)** is a launcher that also has a clipboard history. The free version keeps it for up to 3 months.
 - **[Paste](https://pasteapp.io)** costs $29.99 a year and shows the same history on your Mac, iPhone, and iPad through iCloud.
 
-OddClipboard is our own app. It's free and open source, keeps copies for 90 days or as long as you like, encrypts them, and works the same on Windows and Linux. {{soon: It's coming, but it's not here yet. }}You can see [how it compares](/compare/).
+OddClipboard is our own app. It's free and open source, and also runs on Windows and Linux. It encrypts your copies and keeps them for 90 days, or as long as you like. {{soon: It is in the works. }}You can see [how it compares](/compare/).
 
 ## Why these apps ask for Accessibility
 
 macOS doesn't let one app press keys in another unless you allow it. A clipboard app needs that to paste for you, so it asks for it under **Privacy & Security**, **Accessibility**. Without it, most of them still copy what you choose, and you press [[Cmd+V]] yourself.
 
-That permission is powerful, so only give it to an app you trust.
+That permission allows a lot, so only give it to an app you trust.
 
 ## Questions
 

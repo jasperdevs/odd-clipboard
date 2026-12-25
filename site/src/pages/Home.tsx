@@ -4,32 +4,42 @@ import { useReleases } from "../hooks/useReleases";
 import Comparison from "../components/Comparison";
 import FeatureBrowser from "../components/FeatureBrowser";
 import FeaturePicture from "../components/FeaturePicture";
-import HeroDemo from "../components/HeroDemo";
+import HeroDemo, { tryDemo } from "../components/HeroDemo";
 import { DownloadIcon, GitHubIcon, systemIcons } from "../components/Icons";
 import { Name } from "../components/Logo";
-import { BigLogo, FactPicture, OddOneOut, QuestionTiles, Rings, SnapLine } from "../components/Patterns";
+import { BigLogo, Bursts, FactPicture, OddOneOut, QuestionTiles, StackLine, type Fact } from "../components/Patterns";
+import { PatternsButton, usePatternsMove } from "../components/Playback";
+import Commands from "../components/Commands";
+import Speeds from "../components/Speeds";
 import Numbers from "../components/Numbers";
 import StickerPile from "../components/StickerPile";
 import Yours from "../components/Yours";
+import { speeds } from "../data/speed";
 import { featureText, highlights } from "../data/features";
 import { here, isForThisProcessor, isProgram, systemOf, systems } from "../data/systems";
-import { linked, start, t } from "../i18n";
-import { repo } from "../repo";
+import { linked, start, t, withLinks } from "../i18n";
+import { discord, repo } from "../repo";
 
-const facts = [1, 2, 3, 4, 5, 6] as const;
-const questions = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11] as const;
+// The word "fast" is only there with measured numbers.
+const fast = speeds.length > 0;
+const facts: Fact[] = [...(fast ? ["fast" as const] : []), "free", "open", "modern", "stays", "account", ...(fast ? [] : ["portable" as const])];
+const questions = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const;
+/** Where the links in the texts go. */
+const links: Record<string, string> = { Discord: discord, GitHub: `${repo}/issues`, "GPL-3.0": `${repo}/blob/main/LICENSE` };
 
 /** Without an address there is no release yet. */
 function GetButtons({ href }: { href?: string }) {
   return (
     <div className="get">
-      {href ? <a href={href} className="button primary"><DownloadIcon />{t("home.download")}</a> : <Link to="/downloads/" className="button primary">{t("home.soon")}</Link>}
-      <a href={repo} target="_blank" rel="noopener noreferrer" className="button"><GitHubIcon />GitHub</a>
+      {href && <a href={href} className="button primary"><DownloadIcon />{t("home.download")}</a>}
+      <a href={repo} target="_blank" rel="noopener noreferrer" className={`button ${href ? "" : "primary"}`}><GitHubIcon />GitHub</a>
+      {!href && <button type="button" className="button" onClick={tryDemo}>{t("home.try")}</button>}
     </div>
   );
 }
 
 export default function Home() {
+  const patternsMove = usePatternsMove();
   const releases = useReleases();
   // The page with the downloads is for everybody else: a Mac doesn't say which kind it is, and Linux needs a word of help.
   const installer = here === "Windows" && releases[0]?.assets.find((asset) => systemOf(asset.name) === here && isProgram(asset) && isForThisProcessor(asset.name));
@@ -43,37 +53,43 @@ export default function Home() {
     list.current!.children[n - 1].scrollIntoView({ block: "nearest", behavior: "smooth" });
   };
 
-  // Each heading gets selected once, when it is well in view.
+  // On each heading's place a small pile lands once, when it is well in view.
   useEffect(() => {
     const moves = matchMedia("(prefers-reduced-motion: no-preference)").matches;
-    const letGo = (event: Event) => { (event.currentTarget as HTMLElement).style.width = ""; };
+    const letGo = (event: AnimationEvent) => {
+      if (event.pseudoElement !== "::after") return;
+      const heading = event.currentTarget as HTMLElement;
+      heading.style.width = "";
+      heading.classList.remove("noticed");
+    };
     const watch = new IntersectionObserver((entries) => {
       for (const { isIntersecting, target } of entries) {
         if (!isIntersecting) continue;
-        // A heading in two lines is as wide as its column, so it gets the width of its text while it is selected.
+        // A heading in two lines is as wide as its column, so it gets the width of its text for that time.
         if (moves) {
           const text = document.createRange();
           text.selectNodeContents(target);
           (target as HTMLElement).style.width = `${Math.ceil(text.getBoundingClientRect().width) + 1}px`;
-          target.addEventListener("animationend", letGo, { once: true });
+          (target as HTMLElement).addEventListener("animationend", letGo);
+          target.classList.add("noticed");
         }
-        target.classList.add("picked");
         watch.unobserve(target);
       }
     }, { rootMargin: "0px 0px -22% 0px", threshold: 1 });
-    document.querySelectorAll(".section > h2, .split h2, .about h2").forEach((heading) => watch.observe(heading));
+    document.querySelectorAll(".section > h2, .title-row h2, .split h2, .about h2").forEach((heading) => watch.observe(heading));
     return () => watch.disconnect();
   }, []);
 
   return (
     <>
       <HeroDemo>
-        <div className="hero-name"><Name /></div>
+        <div className={`hero-name ${patternsMove ? "" : "resting"}`}><Name stacks /></div>
         <h1>{t("home.tagline")}</h1>
-        <p>{t("home.desc")}</p>
+        <p>{t("home.desc")} {t(fast ? "home.fast" : "home.words")}</p>
         <GetButtons href={download} />
+        {!download && <p className="works">{t("home.soon")}</p>}
         <ul className="systems">
-          {systems.map((system) => <li key={system}><Link to="/downloads/">{systemIcons[system]}{system}</Link></li>)}
+          {systems.map((system) => <li key={system}><Link to={download ? "/downloads/" : "/features/#systems"}>{systemIcons[system]}{system}</Link></li>)}
         </ul>
       </HeroDemo>
 
@@ -101,21 +117,25 @@ export default function Home() {
 
       <Yours />
 
+      <Commands />
+
       <section className="wrap section">
         <BigLogo at="into-comparison" />
-        <h2>{t("home.good")}</h2>
+        <div className="title-row"><h2>{t("home.good")}</h2><PatternsButton /></div>
         <dl className="facts">
           {facts.map((n) => (
             <div key={n}>
               <FactPicture of={n} />
               <dt>{t(`fact.${n}.t`)}</dt>
-              <dd>{t(`fact.${n}.d`)}</dd>
+              <dd>{withLinks(`fact.${n}.d`, links)}</dd>
             </div>
           ))}
         </dl>
       </section>
 
-      <SnapLine />
+      <Speeds />
+
+      <StackLine />
 
       <div className="band">
         <section className="wrap section">
@@ -146,14 +166,14 @@ export default function Home() {
           {questions.map((n) => (
             <details key={n} onToggle={(e) => { const { open } = e.currentTarget; setQuestion((now) => (open ? n : now === n ? 0 : now)); }}>
               <summary>{t(`q.${n}.q`)}</summary>
-              <p>{t(`q.${n}.a`)}</p>
+              <p>{withLinks(`q.${n}.a`, links)}</p>
             </details>
           ))}
         </div>
       </section>
 
-      <section className="last on-blue selected">
-        <Rings />
+      <section className="last ground on-color">
+        <Bursts />
         <StickerPile />
         <div>
           <h2>{t("home.last")}</h2>

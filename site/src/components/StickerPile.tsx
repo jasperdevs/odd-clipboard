@@ -2,10 +2,10 @@ import { useEffect, useRef } from "react";
 import { Pile } from "./pile";
 import { makeStickers } from "./stickers";
 
-/** How much bigger a sticker is than the circle it rolls as, so they lie over each other. */
-const OVERLAP = 1.3;
+/** How much bigger a tile is than the circle it rolls as, so they lie over each other. */
+const OVERLAP = 1.12;
 
-/** Stickers that fall onto the bottom of the section around it once it is seen. They can be grabbed, thrown and clicked. */
+/** Copies that land on a pile at the bottom of the section around it once it is seen. One can be grabbed and thrown, and a click brings it to the top. */
 export default function StickerPile() {
   const ref = useRef<HTMLCanvasElement>(null);
 
@@ -103,13 +103,13 @@ export default function StickerPile() {
       const at = point(e);
       pile.held = null;
       canvas.style.cursor = "";
-      if (e.type === "pointerup" && Math.hypot(at.x - down.x, at.y - down.y) < 6 && pile.at(at.x, at.y)) pile.burst(at.x, at.y + r, r * 7);
+      const body = pile.at(at.x, at.y);
+      if (e.type === "pointerup" && Math.hypot(at.x - down.x, at.y - down.y) < 6 && body) pile.take(body);
       wake();
     };
 
     const watcher = new IntersectionObserver(([entry]) => {
       seen = entry.isIntersecting;
-      section.classList.toggle("seen", seen || section.classList.contains("seen"));
       if (seen) fit();
       wake();
     }, { threshold: 0.35 });

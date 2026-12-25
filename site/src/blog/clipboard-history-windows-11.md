@@ -8,7 +8,7 @@ picture: newest
 ---
 Press [[Win+V]]. The first time, Windows asks you to turn on the clipboard history. Choose **Turn on**, and from then on [[Win+V]] shows what you copied. Click something in the list to paste it.
 
-You can't get back what you copied before you turned it on, so do it now, even if you don't need it today.
+You can't get back what you copied before you turned it on. So do it now, even if you don't need it today.
 
 ## Turn it on in settings
 
@@ -31,7 +31,7 @@ This is good for an address or a reply you often use.
 
 ## See it on another PC
 
-In the same place in settings you can turn on syncing between devices. You need to be signed in with a Microsoft account or a work account, and the copies then go through Microsoft's servers. Leave it off if you copy things that should stay on your PC.
+In the same place in settings you can turn on syncing between devices. You need to be signed in with a Microsoft account or a work account. The copies then go through Microsoft's servers. Leave it off if you copy things that should stay on your PC.
 
 ## Delete what is in it
 
@@ -42,7 +42,7 @@ In the same place in settings you can turn on syncing between devices. You need 
 
 If you want your copies back after a restart, or want to search in them, you need another app. [Ditto](https://github.com/sabrogden/Ditto) is a free one that has been around for a long time, and [CopyQ](https://github.com/hluk/CopyQ) is another.
 
-OddClipboard is our own. It uses [[Win+V]] too, keeps 1,000 copies for 90 days, and finds them even with typos. {{soon: It's coming, but it's not here yet. }}The [comparison](/compare/) shows how they differ, and which one fits you.
+OddClipboard is our own. It uses [[Win+V]] too, keeps 1,000 copies for 90 days, and finds them even with typos. {{soon: It is in the works. }}The [comparison](/compare/) shows how they differ, and which one fits you.
 
 ## Questions
 

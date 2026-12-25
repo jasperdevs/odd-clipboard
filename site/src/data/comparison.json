@@ -1,7 +1,7 @@
 {
   "apps": ["OddClipboard", "Windows", "Ditto", "CopyQ", "Maccy", "Paste"],
   "rows": [
-    ["c.price", [null, "fact.1.t"], [null, "c.withWindows"], [null, "fact.1.t"], [null, "fact.1.t"], [null, "fact.1.t"], [null, "c.yearly"]],
+    ["c.price", [null, "fact.free.t"], [null, "c.withWindows"], [null, "fact.free.t"], [null, "fact.free.t"], [null, "fact.free.t"], [null, "c.yearly"]],
     ["c.systems", [null, "Windows, Mac, Linux"], [null, "Windows"], [null, "Windows"], [null, "Windows, Mac, Linux"], [null, "Mac"], [null, "Mac, iPhone, iPad"]],
     ["c.open", ["yes"], ["no"], ["yes"], ["yes"], ["yes"], ["no"]],
     ["c.amount", [null, "c.yourChoice"], [null, "c.25"], [null, "c.yourChoice"], [null, "c.yourChoice"], [null, "c.yourChoice"], [null, "c.unlimited"]],

@@ -7,6 +7,8 @@ import { Marked } from "marked";
 import config from "../site.config.json" with { type: "json" };
 import releases from "../src/data/releases.json" with { type: "json" };
 
+/** The newest release with something to download, or nothing before the first one. */
+export const released = releases.find(({ assets }) => assets.some(({ name }) => /\.(exe|dmg|AppImage)$/i.test(name)));
 export const blogDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../src/blog");
 /** Where the site is on its address. The posts link to /downloads/ and /blog/..., and that gets it in front. */
 const base = new URL(config.address).pathname;
@@ -49,7 +51,7 @@ export function readPost(slug, file) {
   const { title, description, date, updated = date, order = "99", group, picture } = Object.fromEntries(head.split("\n").map((line) => [line.slice(0, line.indexOf(":")), line.slice(line.indexOf(":") + 1).trim()]));
   for (const [name, value] of Object.entries({ title, description, date, group, picture })) if (!value) throw new Error(`${slug} has no ${name}`);
   // {{soon: ...}} is only there until the first release.
-  const html = marked.parse(body.replace(/\{\{soon: (.*?)\}\}/g, releases.length ? "" : "$1"));
+  const html = marked.parse(body.replace(/\{\{soon: (.*?)\}\}/g, released ? "" : "$1"));
   const minutes = Math.max(1, Math.round(plain(html).split(" ").length / 220));
   return { about: { slug, title, description, date, updated, group, picture, minutes }, order: Number(order), html };
 }

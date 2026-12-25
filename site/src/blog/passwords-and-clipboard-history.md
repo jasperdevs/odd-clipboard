@@ -6,7 +6,7 @@ order: 4
 group: Guides
 picture: secrets
 ---
-A clipboard history keeps what you copy, and that can be a password. Many password managers mark what they copy as secret, and good clipboard apps then don't keep it. A password you copy from an email or a text file has no such mark, so it is kept like any other text.
+A clipboard history keeps what you copy, and that can be a password. Many password managers mark what they copy as secret, and good clipboard apps then don't keep it. A password you copy from an email or a text file has no such mark. It is kept like any other text.
 
 ## How the mark works
 
@@ -40,7 +40,7 @@ OddClipboard also looks for the last kind. Card numbers and the keys of well-kno
 
 ## Is an encrypted history safe?
 
-Safer, but not from everything. Encryption helps when someone gets your disk or a backup. It doesn't help against someone who sits at your computer while you're signed in, or against a bad app that runs there. It can read the clipboard itself.
+Safer, but not from everything. Encryption helps when someone gets your disk or a backup. It doesn't help against someone who sits at your computer while you're signed in. It doesn't help against a bad app that runs there either, which can read the clipboard itself.
 
 So the best password in a history is one that isn't there.
 

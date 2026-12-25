@@ -23,7 +23,7 @@ export const copies: Copy[] = [
   { id: 4, kind: "picture", title: "Picture", when: "12 minutes ago", from: "Chrome", more: "960 × 540", picture: mountains, text: "" },
   { id: 5, kind: "text", title: "Meeting on Thursday at 10:00, room 4. Please bring the plan.", when: "26 minutes ago", from: "Outlook", pinned: true, text: "Meeting on Thursday at 10:00, room 4. Please bring the plan.", html: "Meeting on <b>Thursday at 10:00, room 4</b>. Please bring the plan." },
   { id: 6, kind: "files", title: "Beach.jpg, Harbour.jpg, Market.jpg", when: "48 minutes ago", from: "Explorer", more: "3 files", text: "Beach.jpg, Harbour.jpg, Market.jpg" },
-  { id: 7, kind: "color", title: "#0B2FB8", when: "6:03 PM", from: "Figma", more: "Design", pinned: true, text: "#0B2FB8" },
+  { id: 7, kind: "color", title: "#0A7D45", when: "6:03 PM", from: "Figma", more: "Design", pinned: true, text: "#0A7D45" },
   { id: 8, kind: "picture", title: "Corner Cafe 2 Coffee 7.00 1 Croissant 2.80 Total 9.80", when: "Yesterday 8:02 PM", from: "OddSnap", more: "640 × 480", picture: receipt, text: "Corner Cafe\n2 Coffee 7.00\n1 Croissant 2.80\nTotal 9.80" },
   { id: 9, kind: "text", title: "Lindenstraße 12, 10969 Berlin", when: "Yesterday 5:40 PM", from: "Maps", text: "Lindenstraße 12, 10969 Berlin" },
   { id: 10, kind: "link", title: "https://getoddsnap.com/", when: "Yesterday 4:15 PM", from: "Firefox", text: "https://getoddsnap.com/" },
@@ -70,5 +70,4 @@ export const isIn = (copy: Copy, filter: Filter) => (filter === "snippet" || cop
 export const scenes = [
   { write: "Hi Sam, here is what we agreed on. ", search: "meting", id: 5 },
   { write: "And this is from the cafe:", search: "cofee", id: 8 },
-  { write: "The new blue is ", search: "0b2", id: 7 },
 ];

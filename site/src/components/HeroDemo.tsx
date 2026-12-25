@@ -3,7 +3,8 @@ import { copies, scenes, type Copy } from "../data/demo";
 import { here, openKeys } from "../data/systems";
 import { t } from "../i18n";
 import HowTo, { Keys } from "./HowTo";
-import { HeroBursts } from "./Patterns";
+import { LOGO } from "./Logo";
+import { Bursts } from "./Patterns";
 import Picker, { closed, type State } from "./Picker";
 import { PlaybackButton, usePlayback } from "./Playback";
 
@@ -40,6 +41,13 @@ function placeOf(range: Range, stage: HTMLElement) {
     parent.normalize();
   }
   return { x: place.left - box.left, y: place.top - box.top, h: place.height };
+}
+
+let openDemo: (() => void) | undefined;
+/** Opens the app's window in the demo, for whoever wants to try it. */
+export function tryDemo() {
+  document.getElementById("try")?.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  openDemo?.();
 }
 
 /** What it is, and the app at work below. It plays by itself until someone uses it. It never reads the real clipboard. */
@@ -184,6 +192,10 @@ export default function HeroDemo({ children }: { children: ReactNode }) {
     setState((now) => ({ ...now, ...closed, marked: [] }));
     openAt(range);
   };
+  useEffect(() => {
+    openDemo = open;
+    return () => { openDemo = undefined; };
+  });
   const close = () => {
     setPlace(undefined);
     goBack();
@@ -214,15 +226,13 @@ export default function HeroDemo({ children }: { children: ReactNode }) {
 
   return (
     <section className={`desktop ${playing ? "" : "paused"}`}>
-      <div className="desktop-scene selected">
-        <HeroBursts />
-        <div className="desktop-text on-blue">{children}</div>
-        <div className="desktop-screen">
+      <div className="desktop-scene ground">
+        <Bursts />
+        <div className="desktop-text on-color">{children}</div>
+        <div id="try" className="desktop-screen">
           <div className="picture hero-picture">
             <div ref={stage} className="stage" role="group" aria-label={t("demo.name")} onPointerDown={take} onFocus={focus} onKeyDown={(event) => { if (wantsToOpen(event)) { event.preventDefault(); if (place) close(); else open(); } }}>
-              <svg className="wallpaper" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-                <path fill="#1b44d2" d="M0 0h1200v800H0z" /><path fill="#5b7cf2" d="M0 330C230 170 420 430 660 330S1010 40 1200 120V800H0z" /><path fill="#1b44d2" d="M0 470C240 330 470 590 720 480S1050 240 1200 300V800H0z" /><path fill="#0b2fb8" d="M0 640C260 500 520 760 780 640S1090 470 1200 500V800H0z" />
-              </svg>
+              <svg className="wallpaper" viewBox="0 0 1200 800" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path transform="translate(740 -170) rotate(14) scale(2.4)" fill="var(--brand-solid)" fillRule="evenodd" d={LOGO} /></svg>
               <div className="letter">
                 <header>{t("demo.message")}{pressed && plays && <span aria-hidden="true"><Keys keys={pressed} /></span>}</header>
                 <div

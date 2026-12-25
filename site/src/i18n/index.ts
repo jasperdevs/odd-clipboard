@@ -1,3 +1,4 @@
+import { createElement, type ReactNode } from "react";
 import en from "./en.json";
 import languages from "./languages.json";
 
@@ -8,8 +9,7 @@ export type Key = keyof typeof en;
 const files = import.meta.glob<{ default: Record<string, string> }>("./locales/*.json");
 const base = import.meta.env.BASE_URL;
 const rightToLeft = ["ar", "he"];
-// Neither of the site's fonts has these letters. A word in two fonts is hard to read, and the pixel font's
-// stand-in is a typewriter font, which pulls Arabic letters apart.
+// Onest does not have these letters, and a word in two fonts is hard to read.
 const systemFont = ["ar", "el", "he", "hi", "ja", "ko", "th", "vi", "zh-Hans", "zh-Hant"];
 
 const slug = (code: string) => code.toLowerCase();
@@ -66,6 +66,11 @@ export function t(key: Key, values?: Record<string, string | number>) {
 export function linked(key: Key): [string, string, string] {
   const [, before, link, after] = /^(.*)\[(.*)\](.*)$/s.exec(t(key)) ?? ["", t(key), "", ""];
   return [before, link, after];
+}
+
+/** For a text with links in it, each written as "[Name]". The names are the same in every language. */
+export function withLinks(key: Key, links: Record<string, string>): ReactNode {
+  return t(key).split(/\[([^\]]+)\]/).map((part, i) => (i % 2 ? createElement("a", { key: i, href: links[part], target: "_blank", rel: "noopener noreferrer" }, part) : part));
 }
 
 /** The same page in another language. */
