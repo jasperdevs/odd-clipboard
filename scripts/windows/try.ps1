@@ -75,6 +75,9 @@ function Test-Paste([string] $Name, [scriptblock] $Open) {
         Start-Sleep 1
         Save-Screen $Name
         Send-Keys 0x0D
+        Start-Sleep 2
+        # Something flashed up just then and got it. The window is still open. If it were not, this would only be a new line.
+        if ((Get-Content $file -Raw -Encoding utf8) -notmatch 'Zoë') { Write-Host 'TRY Enter once more'; Send-Keys 0x0D }
         Wait-For "$Name`: pasted" { (Get-Content $file -Raw -Encoding utf8) -match 'Zoë' } 10
     } finally { Stop-Process $window -Force -ErrorAction SilentlyContinue }
 }
