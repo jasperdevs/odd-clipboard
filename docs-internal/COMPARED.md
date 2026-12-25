@@ -68,6 +68,9 @@ The third part is what OddClipboard does already. Someone who switches would mis
 | Keep everything, without a limit | Yes | No (+27) | No (+52) | "Forever" | Pro only, 3 months for free | "No limit" | Good. Say it on the website |
 | Encrypt the history | No (4 issues, +18 together) | Since 14.0, must be turned on | No | ? | Yes | Yes | Good. Say it on the website |
 | Undo deleting | ? | ? | No | Cmd+Z | ? | Ctrl+Z | Good |
+| Get the text back from before an edit | ? | ? | ? | ? | ? | Ctrl+Z, until a minute after the window closes | Good |
+| Hide passwords that no password manager marked | ? | Extra command | ? | ? | ? | Strong ones, by how they look. Easy ones stay visible | Good, but it can miss some |
+| Bring the history of another app | ? | ? | ? | ? | ? | From Ditto and Maccy. The limits go up, so that nothing is lost | Good. Tried with files made for it, not with a real one |
 | Stop for some minutes | On and off only | On and off only | On and off, or only the next copy | Cmd+T, with a time | On and off only | 15 minutes, or until resumed | Good. No key, because the icon next to the clock does it in two clicks |
 
 Win+V keeps 25 copies of up to 4 MB. It has no search, and a restart deletes all but the pins.
@@ -220,4 +223,5 @@ Sentence case, and paths with forward slashes, seem the most useful. This is a j
 - The App Store page showed only three reviews.
 - "Paste Sequentially" is in Raycast's news for Windows. The manual does not say whether it is the same there.
 - Ditto's "Go to Entry" is in the code of September 2026. No release has it yet.
-- How Ditto's files are laid out inside was not studied. Importing them needs its own look.
+- Importing from Ditto and Maccy was tried with files made for it. Nobody has tried it with a real history yet.
+- For the rows with "?" the pages of the other apps say nothing, or nobody looked. It doesn't mean that they can't do it.
