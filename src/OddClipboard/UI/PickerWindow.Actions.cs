@@ -130,7 +130,7 @@ internal sealed partial class PickerWindow
             AddChanges(menu, entry);
         menu.Items.Add(Parts.Item("Copy", () => PasteSelected(EnterDoes.Copy), K("Ctrl+C")));
         // A snippet by its name, because that says more than a number.
-        string command = Commands.CommandLine.Quote("paste", entry is { IsSnippet: true, Title: { Length: > 0 } title } ? title : entry.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        string command = Commands.CommandLine.Quote("paste", Commands.Call.NameOf(entry));
         menu.Items.Add(Parts.Item("Copy as command", () => Finish(() => _running.Keeper.Clipboard.Write(ClipContent.FromText(command)) ? PasteResult.OnlyCopied : PasteResult.Failed, copies: true)));
         if (entry.Kind == ClipKind.Link && LinkOf(entry) is { } link)
             menu.Items.Add(Parts.Item("Open the link", () =>
@@ -229,13 +229,7 @@ internal sealed partial class PickerWindow
     }
 
     /// <summary>Only web addresses, and nothing else that a program could be started with.</summary>
-    internal static string? LinkOf(ClipEntry entry)
-    {
-        var text = entry.Text.Trim();
-        if (!text.Contains("://", StringComparison.Ordinal))
-            text = "https://" + text;
-        return Uri.TryCreate(text, UriKind.Absolute, out var address) && (address.Scheme is "http" or "https") ? address.AbsoluteUri : null;
-    }
+    internal static string? LinkOf(ClipEntry entry) => TextRules.WebAddress(entry.Text);
 
     private static string? Folder(ClipEntry entry)
     {

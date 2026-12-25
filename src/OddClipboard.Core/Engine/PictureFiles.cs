@@ -12,6 +12,9 @@ public static class PictureFiles
     /// <summary>Larger than this is not a picture anyone copied, but a broken file that says so.</summary>
     private const long MostPixels = 268_435_456;
 
+    /// <summary>Above this a small file could take a gigabyte when it is pasted. Eight large screens beside each other are less.</summary>
+    private const long MostPixelsOfBitmap = 67_108_864;
+
     private static ReadOnlySpan<byte> Signature => [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A];
 
     public static bool TryReadSize(ReadOnlySpan<byte> png, out int width, out int height)
@@ -31,9 +34,9 @@ public static class PictureFiles
         return png is { Length: > 0 } ? (png, small) : null;
     }
 
-    /// <summary>The same for other programs on Windows. Null when the PNG can't be read.</summary>
+    /// <summary>The same for other programs on Windows. Null when the PNG can't be read, or is so large that the PNG alone has to do.</summary>
     public static byte[]? ToBitmap(byte[] png) =>
-        Run("picture_to_bitmap", new Ask().Bytes(png), (ref Answer answer) => answer.Bytes().ToArray()) is { Length: > 0 } bitmap ? bitmap : null;
+        !TryReadSize(png, out int width, out int height) || (long)width * height > MostPixelsOfBitmap ? null : Run("picture_to_bitmap", new Ask().Bytes(png), (ref Answer answer) => answer.Bytes().ToArray()) is { Length: > 0 } bitmap ? bitmap : null;
 
     /// <summary>A small PNG for the list. Null when the PNG can't be read.</summary>
     public static byte[]? Shrink(byte[] png) =>

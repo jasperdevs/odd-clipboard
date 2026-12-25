@@ -15,6 +15,9 @@ public sealed class CommandProblem(string text, int code = ExitCode.Failed) : Ex
     public int Code { get; } = code;
 }
 
+/// <summary>The other end of the pipe or the terminal is gone, so there is nobody to tell anything.</summary>
+public sealed class TerminalGoneException(Exception inner) : IOException(inner.Message, inner);
+
 /// <summary>What a command reads and writes. The terminal can be that of another process, see <see cref="Talk"/>.</summary>
 public interface ICommandIo
 {
@@ -59,7 +62,12 @@ public sealed class ConsoleIo : ICommandIo, IDisposable
     public bool HasInput { get; } = Console.IsInputRedirected;
     public bool CanAsk => !Console.IsInputRedirected && !Console.IsErrorRedirected;
 
-    public void Write(ReadOnlySpan<byte> bytes) => _output.Write(bytes);
+    public void Write(ReadOnlySpan<byte> bytes)
+    {
+        try { _output.Write(bytes); }
+        catch (IOException ex) { throw new TerminalGoneException(ex); }
+    }
+
     public void Note(string line) => _notes.WriteLine(line);
 
     public bool Ask(string question)
@@ -185,13 +193,29 @@ public static class Talk
 
         if (words.Count == 0)
             throw new IOException("That was no command.");
-        int code = run([.. words.Skip(1)], new FarIo(pipe, words[0], data[0]));
+        int code = run([.. words.Skip(1)], new FarIo(new Far(pipe), words[0], data[0]));
         var end = new byte[4];
         BinaryPrimitives.WriteInt32LittleEndian(end, code);
         Put(pipe, Ends, end);
     }
 
-    private sealed class FarIo(Stream pipe, string folder, byte flags) : ICommandIo
+    /// <summary>The pipe, with errors that can't be taken for those of files.</summary>
+    private sealed class Far(Stream pipe)
+    {
+        public void Put(byte kind, ReadOnlySpan<byte> data)
+        {
+            try { Talk.Put(pipe, kind, data); }
+            catch (Exception ex) when (ex is IOException or ObjectDisposedException) { throw new TerminalGoneException(ex); }
+        }
+
+        public (byte Kind, byte[] Data) Get()
+        {
+            try { return Talk.Get(pipe); }
+            catch (Exception ex) when (ex is IOException or ObjectDisposedException) { throw new TerminalGoneException(ex); }
+        }
+    }
+
+    private sealed class FarIo(Far pipe, string folder, byte flags) : ICommandIo
     {
         public string Folder => folder;
         public bool ShowsOutput => (flags & 1) != 0;
@@ -201,26 +225,26 @@ public static class Talk
         public void Write(ReadOnlySpan<byte> bytes)
         {
             for (int at = 0; at < bytes.Length; at += Piece)
-                Put(pipe, Output, bytes.Slice(at, Math.Min(Piece, bytes.Length - at)));
+                pipe.Put(Output, bytes.Slice(at, Math.Min(Piece, bytes.Length - at)));
         }
 
-        public void Note(string line) => Put(pipe, Notes, Encoding.UTF8.GetBytes(line));
+        public void Note(string line) => pipe.Put(Notes, Encoding.UTF8.GetBytes(line));
 
         public bool Ask(string question)
         {
-            Put(pipe, Question, Encoding.UTF8.GetBytes(question));
-            return Get(pipe).Kind == Yes;
+            pipe.Put(Question, Encoding.UTF8.GetBytes(question));
+            return pipe.Get().Kind == Yes;
         }
 
         public byte[] ReadInput(long most)
         {
             var limit = new byte[8];
             BinaryPrimitives.WriteInt64LittleEndian(limit, most);
-            Put(pipe, WantsInput, limit);
+            pipe.Put(WantsInput, limit);
             using var all = new MemoryStream();
             while (true)
             {
-                var (kind, data) = Get(pipe);
+                var (kind, data) = pipe.Get();
                 if (kind == InputEnds)
                     return all.ToArray();
                 if (kind != Input || all.Length + data.Length > most)

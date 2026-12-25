@@ -21,6 +21,10 @@ internal static class CommandHost
                 {
                     return Talk.Send(pipe, arguments, io);
                 }
+                catch (TerminalGoneException)
+                {
+                    return ExitCode.Failed;
+                }
                 catch (IOException)
                 {
                     io.Note("oddclipboard: OddClipboard stopped answering.");
@@ -34,7 +38,14 @@ internal static class CommandHost
             }
 
         using var place = new ClosedPlace();
-        return CommandLine.Run(arguments, io, place);
+        try
+        {
+            return CommandLine.Run(arguments, io, place);
+        }
+        catch (TerminalGoneException)
+        {
+            return ExitCode.Failed; // "oddclipboard list | head" ends like this
+        }
     }
 
     public static int Serve(string name)
@@ -125,6 +136,12 @@ internal sealed class ClosedPlace : ICommandPlace, IDisposable
     }
 
     private Func<Exception?> _check = () => null;
+
+    public void CheckSaved()
+    {
+        if (_check() is { } problem)
+            throw new CommandProblem("That couldn't be saved: " + problem.Message);
+    }
 
     /// <summary>On Linux what is copied is gone with the program that copied it.</summary>
     public IClipboard? Clipboard => OperatingSystem.IsLinux() && !Systems.UsesStandIn ? null : _clipboard ??= Systems.OpenClipboard();
@@ -229,7 +246,7 @@ internal sealed class OpenPlace(Running running) : ICommandPlace
                 {
                     return CommandLine.Run(words, io, place);
                 }
-                catch (Exception ex) when (ex is not IOException)
+                catch (Exception ex) when (ex is not TerminalGoneException)
                 {
                     Log.Error("commands", ex);
                     io.Note("oddclipboard: That didn't work: " + ex.Message);
@@ -240,6 +257,7 @@ internal sealed class OpenPlace(Running running) : ICommandPlace
         finally
         {
             place._afterwards?.Invoke();
+            running.OnWindowsSoon(running.RestSoon); // a search leaves things in memory that nobody needs soon
         }
     }
 

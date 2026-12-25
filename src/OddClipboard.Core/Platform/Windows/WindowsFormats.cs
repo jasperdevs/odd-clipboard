@@ -138,7 +138,7 @@ internal static class WindowsFormats
             if ((Named(PngName) ?? Named("image/png")) is { } png && Get(png, largest) is { } file && PictureFiles.TryReadSize(file, out _, out _))
                 return file;
             foreach (uint id in (ReadOnlySpan<uint>)[DeviceIndependentBitmap5, DeviceIndependentBitmap])
-                if (Has(id) && Get(id, 1L << 30) is { } data)
+                if (Has(id) && Get(id, 1L << 29) is { } data)
                 {
                     bitmap = data;
                     break;

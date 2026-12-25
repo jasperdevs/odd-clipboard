@@ -149,6 +149,7 @@ internal sealed class PickerRow : ListBoxItem
         _tile.Child = new Image { Source = picture, Stretch = Stretch.UniformToFill, FlowDirection = System.Windows.FlowDirection.LeftToRight };
     }
 
+    /// <summary>No larger than the tile on a screen with a scaling of 300 %, because a long list has many of them.</summary>
     public static BitmapSource? Decode(byte[] png)
     {
         try
@@ -157,12 +158,14 @@ internal sealed class PickerRow : ListBoxItem
             var bitmap = new BitmapImage();
             bitmap.BeginInit();
             bitmap.CacheOption = BitmapCacheOption.OnLoad;
+            if (PictureFiles.TryReadSize(png, out int width, out int height) && Math.Max(264.0 / width, 168.0 / height) is < 1 and var scale)
+                bitmap.DecodePixelWidth = (int)Math.Ceiling(width * scale);
             bitmap.StreamSource = stream;
             bitmap.EndInit();
             bitmap.Freeze();
             return bitmap;
         }
-        catch (Exception ex) when (ex is IOException or ArgumentException or NotSupportedException or System.Runtime.InteropServices.COMException)
+        catch (Exception ex) when (ex is IOException or ArgumentException or NotSupportedException or FormatException or OverflowException or InvalidOperationException or System.Runtime.InteropServices.COMException)
         {
             return null;
         }

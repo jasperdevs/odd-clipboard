@@ -122,4 +122,14 @@ public class PictureTests
         Assert.Equal((10, 10), (same.Width, same.Height));
         Assert.Equal(1, Some(4000, 2).Shrink(100, 100).Height);
     }
+
+    [Fact]
+    public void A_small_file_of_a_huge_picture_does_not_become_a_bitmap()
+    {
+        var png = Png.Write(Some(20, 20));
+        BinaryPrimitives.WriteInt32BigEndian(png.AsSpan(16), 16384);
+        BinaryPrimitives.WriteInt32BigEndian(png.AsSpan(20), 16384);
+        Assert.True(PictureFiles.TryReadSize(png, out _, out _));
+        Assert.Null(PictureFiles.ToBitmap(png));
+    }
 }

@@ -46,6 +46,14 @@ public class CommandLineTests : InFolder
         public History History(bool toChange) => Kept;
         public IClipboard Clipboard => Board;
         public string? Problem => null;
+        public bool IsDiskFull { get; set; }
+
+        public void CheckSaved()
+        {
+            if (IsDiskFull)
+                throw new CommandProblem("That couldn't be saved: the disk is full.");
+        }
+
         public PasteResult Paste(Func<Pasting, PasteTarget, PasteResult> paste) => paste(new Pasting(Board, new StandInPaster(), Kept, Settings) { BetweenPastes = TimeSpan.Zero }, new PasteTarget(1, "editor", null));
 
         public IReadOnlyList<string> TakeSettings(string? changed)
@@ -526,5 +534,58 @@ public class CommandLineTests : InFolder
             nameof(Settings.IsPaused), nameof(Settings.PausedUntil), nameof(Settings.LeftOutApps)];
         var saved = typeof(Settings).GetProperties().Where(one => one.CanWrite).Select(one => one.Name).Except(elsewhere);
         Assert.Equal(saved.Order(), SettingName.All.Select(one => one.Property).Order());
+    }
+
+    [Theory]
+    [InlineData("file:///C:/Windows/notepad.exe")]
+    [InlineData("file://server/share/tool.exe")]
+    [InlineData("ms-settings://about")]
+    public void Only_links_to_the_web_are_opened(string link)
+    {
+        Add(link);
+        Assert.Equal(ExitCode.Failed, Run("open-link", "newest").Code);
+        Assert.DoesNotContain(_place.Told, told => told.StartsWith("open", StringComparison.Ordinal));
+        Add("www.example.com/a");
+        Assert.Equal(ExitCode.Done, Run("open-link", "newest").Code);
+        Assert.Contains("open https://www.example.com/a", _place.Told);
+    }
+
+    [Fact]
+    public void What_was_not_saved_is_not_reported_as_done()
+    {
+        long id = Add("one");
+        _place.IsDiskFull = true;
+        foreach (var command in new[] { "add two", $"pin {id}", $"edit {id} three", "snippet Mail regards", $"group Work {id}" })
+        {
+            var (code, output, notes) = Run(command.Split(' '));
+            Assert.Equal((ExitCode.Failed, ""), (code, output));
+            Assert.Contains("disk is full", notes);
+        }
+    }
+
+    [Fact]
+    public void A_file_that_cannot_be_read_is_said_and_codes_do_not_reach_the_terminal()
+    {
+        Directory.CreateDirectory(Path.Combine(Folder, "a.png"));
+        var (code, _, notes) = Run("add", "--picture", "a.png");
+        Assert.Equal(ExitCode.Failed, code);
+        Assert.StartsWith("oddclipboard: ", notes);
+        History.Add(ClipContent.FromFiles([Path.Combine(Folder, "gone\u001b]0;owned\u0007", "b.txt")]), "x");
+        notes = Run("open-folder", "newest").Notes;
+        Assert.Contains("owned", notes);
+        Assert.DoesNotContain('\u001b', notes);
+    }
+
+    [Theory]
+    [InlineData("Mail", true)]
+    [InlineData("42", false)]
+    [InlineData("-5", false)]
+    [InlineData("Newest", false)]
+    [InlineData("-sig", false)]
+    public void A_name_that_means_something_else_is_not_used_as_one(string title, bool isUsed)
+    {
+        var entry = History.AddSnippet(title, "regards");
+        Assert.Equal(isUsed ? title : entry.Id.ToString(), Call.NameOf(entry));
+        Assert.Equal("regards", Run("get", Call.NameOf(entry)).Output);
     }
 }

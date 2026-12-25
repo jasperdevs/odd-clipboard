@@ -19,9 +19,15 @@ public static partial class CommandLine
         {
             return Read(arguments, io, place) is { } call ? call.Command.Run(call) : arguments.Count == 0 ? ExitCode.NotUnderstood : ExitCode.Done;
         }
+        catch (Exception ex) when (ex is IOException and not TerminalGoneException or UnauthorizedAccessException)
+        {
+            // A file that is gone, locked, or not for this user.
+            io.Note($"{Name}: {Call.ForTerminal(ex.Message)}");
+            return ExitCode.Failed;
+        }
         catch (CommandProblem problem)
         {
-            io.Note($"{Name}: {problem.Message}");
+            io.Note($"{Name}: {Call.ForTerminal(problem.Message)}");
             if (problem.Code == ExitCode.NotUnderstood)
                 io.Note($"See: {Name}{(arguments.Count > 0 && Find(arguments[0].ToLowerInvariant()) is { } command && command.Name != "help" ? " " + command.Name : "")} --help");
             return problem.Code;
@@ -652,7 +658,8 @@ public static partial class CommandLine
 
         if (!call.IsSure($"Delete {count} {(count == 1 ? "copy" : "copies")} for good?{(pinned ? "" : " Pinned copies stay.")} Snippets stay."))
             return Nothing();
-        history.Clear(keepPinned: !pinned);
+        if (!history.Clear(keepPinned: !pinned))
+            throw new CommandProblem("That couldn't be deleted. Try again in a moment.");
         return call.Done($"Deleted {count} {(count == 1 ? "copy" : "copies")}.");
     }
 
@@ -662,9 +669,9 @@ public static partial class CommandLine
     {
         var history = call.Place.History(false);
         var entry = call.Copies(history)[0];
-        if (entry.Kind != ClipKind.Link || history.Load(entry.Id)?.Text?.Trim() is not { } link)
-            throw new CommandProblem($"{entry.Id} is no link.");
-        call.Place.Open(link.Contains("://", StringComparison.Ordinal) || link.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase) ? link : "https://" + link);
+        if (entry.Kind != ClipKind.Link || history.Load(entry.Id)?.Text is not { } text || TextRules.WebAddress(text) is not { } link)
+            throw new CommandProblem($"{entry.Id} is no link to the web.");
+        call.Place.Open(link);
         return call.Done("Opened.", [entry.Id]);
     }
 
@@ -922,7 +929,8 @@ public static partial class CommandLine
         Change(call, all => all.LeftOutApps.AddRange(names.Except(all.LeftOutApps, StringComparer.OrdinalIgnoreCase)));
         if (call.Has("delete-copies"))
             foreach (var name in names)
-                call.Place.History(true).DeleteFrom(name);
+                if (!call.Place.History(true).DeleteFrom(name))
+                    throw new CommandProblem($"Copies from {string.Join(", ", names)} are never kept, but the old ones couldn't be deleted. Try again in a moment.");
         return call.Done($"Copies from {string.Join(", ", names)} are never kept.");
     }
 

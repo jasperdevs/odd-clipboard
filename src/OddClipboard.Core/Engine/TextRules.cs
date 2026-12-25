@@ -35,6 +35,15 @@ public static partial class TextRules
         return ClipKind.Text;
     }
 
+    /// <summary>The address to open for a link that was copied, or null. Only the web: file: and others could start programs.</summary>
+    public static string? WebAddress(string text)
+    {
+        text = text.Trim();
+        if (!text.Contains("://", StringComparison.Ordinal))
+            text = "https://" + text;
+        return Uri.TryCreate(text, UriKind.Absolute, out var address) && (address.Scheme is "http" or "https") ? address.AbsoluteUri : null;
+    }
+
     public static bool IsLink(string text) => Address().IsMatch(text) || BareAddress().IsMatch(text);
 
     /// <summary>#rgb, #rrggbb, #rrggbbaa, rgb() and hsl(), as they are written in CSS.</summary>

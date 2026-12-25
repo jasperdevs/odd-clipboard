@@ -144,14 +144,14 @@ pub fn picture_shrink(ask: &mut Ask, call: &Call) -> Result<Answer> {
 pub fn picture_to_bitmap(ask: &mut Ask, call: &Call) -> Result<Answer> {
     let file = ask.bytes()?;
     call.check()?;
-    let bitmap = png::Reader::new(file).map(|reader| {
-        let mut bitmap = dib::empty(reader.size);
+    let bitmap = png::Reader::new(file).and_then(|reader| {
+        let mut bitmap = dib::empty(reader.size)?;
         let length = reader.size.0 * 4;
         reader.each_row(|y, row| {
             let end = bitmap.len() - y * length;
             bitmap[end - length..end].copy_from_slice(row);
         });
-        bitmap
+        Some(bitmap)
     });
     Ok(Answer::new().bytes(&bitmap.unwrap_or_default()))
 }
@@ -172,7 +172,7 @@ mod tests {
     }
 
     fn to_bitmap(picture: &Picture) -> Vec<u8> {
-        let mut bitmap = dib::empty((picture.width, picture.height));
+        let mut bitmap = dib::empty((picture.width, picture.height)).unwrap();
         let start = bitmap.len() - picture.pixels.len();
         for (row, to) in
             picture.pixels.chunks(picture.width * 4).rev().zip(bitmap[start..].chunks_mut(picture.width * 4))

@@ -178,7 +178,7 @@ public sealed partial class History : IDisposable
         {
             if (keys.Load() is not { } key)
                 return null;
-            var file = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false, Mode = SqliteOpenMode.ReadOnly }.ToString());
+            var file = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false, DefaultTimeout = Patience, Mode = SqliteOpenMode.ReadOnly }.ToString());
             file.Open();
             var history = new History(file, new Vault(key)) { KeyPlace = keys.Place };
             if (history.TryLoad())
@@ -208,11 +208,14 @@ public sealed partial class History : IDisposable
         }
     }
 
+    /// <summary>In seconds, while another program holds the file, such as one for backups. Usually it would be 30, and the window would stand still.</summary>
+    private const int Patience = 3;
+
     private static SqliteConnection Connect(string path)
     {
         if (!OperatingSystem.IsWindows() && !File.Exists(path))
             using (new FileStream(path, new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write, UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite })) { }
-        var file = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
+        var file = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false, DefaultTimeout = Patience }.ToString());
         try
         {
             file.Open();
@@ -714,23 +717,29 @@ public sealed partial class History : IDisposable
     }
 
     /// <summary>Everything but the snippets, and with <paramref name="keepPinned"/> what was pinned stays too.</summary>
-    public void Clear(bool keepPinned = true)
+    /// <returns>False when the disk refused, and then all of it is still there.</returns>
+    public bool Clear(bool keepPinned = true)
     {
+        bool done;
         lock (_gate)
         {
-            Remove([.. _rows.Values.Where(row => !row.Entry.IsSnippet && !(keepPinned && IsKept(row.Entry))).Select(row => row.Entry.Id)]);
+            done = Remove([.. _rows.Values.Where(row => !row.Entry.IsSnippet && !(keepPinned && IsKept(row.Entry))).Select(row => row.Entry.Id)]);
             Shrink();
         }
 
         Changed?.Invoke();
+        return done;
     }
 
     /// <summary>All copies from one program, for when it was only left out later.</summary>
-    public void DeleteFrom(string app)
+    /// <returns>False when the disk refused, and then all of them are still there.</returns>
+    public bool DeleteFrom(string app)
     {
+        bool done;
         lock (_gate)
-            Remove([.. _rows.Values.Where(row => !row.Entry.IsSnippet && string.Equals(row.Entry.SourceApp, app, StringComparison.OrdinalIgnoreCase)).Select(row => row.Entry.Id)]);
+            done = Remove([.. _rows.Values.Where(row => !row.Entry.IsSnippet && string.Equals(row.Entry.SourceApp, app, StringComparison.OrdinalIgnoreCase)).Select(row => row.Entry.Id)]);
         Changed?.Invoke();
+        return done;
     }
 
     private static bool IsKept(ClipEntry entry) => entry.IsPinned || entry.IsSnippet || entry.Group is not null;

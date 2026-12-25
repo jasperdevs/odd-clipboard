@@ -22,6 +22,29 @@ public class HistoryTests : InFolder
     private static readonly TimeSpan TenMinutes = TimeSpan.FromMinutes(10);
 
     [Fact]
+    public void What_the_disk_did_not_delete_is_not_called_deleted()
+    {
+        using var history = Open();
+        history.Add(Text("secret"), "bank.exe");
+        history.Add(Text("other"), "notepad.exe");
+        using (var other = new Microsoft.Data.Sqlite.SqliteConnection($"Data Source={Path.Combine(Folder, "history.db")};Pooling=False"))
+        {
+            other.Open();
+            using var command = other.CreateCommand();
+            command.CommandText = "BEGIN IMMEDIATE";
+            command.ExecuteNonQuery();
+            Assert.False(history.DeleteFrom("bank.exe"));
+            Assert.False(history.Clear());
+            Assert.Equal(2, history.Copies.Count());
+        }
+
+        Assert.True(history.DeleteFrom("bank.exe"));
+        Assert.Equal("other", Assert.Single(history.Copies).Text);
+        Assert.True(history.Clear());
+        Assert.Empty(history.Copies);
+    }
+
+    [Fact]
     public void Everything_is_there_after_a_restart()
     {
         var content = new ClipContent([

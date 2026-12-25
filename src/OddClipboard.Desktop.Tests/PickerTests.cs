@@ -174,4 +174,33 @@ public class PickerTests
     [InlineData(1900, 100, 1512, 128)] // not over the right side
     public void It_opens_next_to_the_text(double x, double y, double left, double top) =>
         Assert.Equal((left, top), PickerWindow.NextTo(new System.Windows.Rect(x, y, 1, 20), new System.Windows.Rect(0, 0, 1920, 1040), 400, 600));
+
+    [Theory]
+    [InlineData(0, "copy number 0")]
+    [InlineData(150, "copy number 150")]
+    public void End_goes_to_the_oldest_of_a_long_history_and_Up_comes_back(int up, string expected) => With(open =>
+    {
+        open.Running.History.Clear(keepPinned: false);
+        for (int i = 0; i < 3000; i++)
+            open.Running.History.Add(ClipContent.FromText($"copy number {i}"));
+        AppThread.Settle();
+        AppThread.Press(open.Window, PhysicalKey.End);
+        for (int i = 0; i < up; i++)
+            AppThread.Press(open.Window, PhysicalKey.ArrowUp);
+        AppThread.Press(open.Window, PhysicalKey.Enter);
+        WaitForPaste(open);
+        Assert.Equal(expected, open.Clipboard.Content!.Text);
+    });
+
+    [Fact]
+    public void The_numbers_come_back_from_far_below() => With(open =>
+    {
+        for (int i = 0; i < 1000; i++)
+            open.Running.History.Add(ClipContent.FromText($"copy number {i}"));
+        AppThread.Settle();
+        AppThread.Press(open.Window, PhysicalKey.End);
+        AppThread.Press(open.Window, PhysicalKey.Digit2, AppThread.CommandKey);
+        WaitForPaste(open);
+        Assert.StartsWith("copy number 99", open.Clipboard.Content!.Text);
+    });
 }

@@ -182,10 +182,13 @@ impl Rows for Bitmap<'_> {
 
 /// With the newest header, which says where the see-through part is. Windows makes the older ones of it. The rows follow
 /// from the last to the first, and are see-through until they are written.
-pub fn empty((width, height): (usize, usize)) -> Vec<u8> {
+/// None when there isn't enough memory.
+pub fn empty((width, height): (usize, usize)) -> Option<Vec<u8>> {
     const HEADER: usize = 124;
     let size = width * height * 4;
-    let mut data = vec![0; HEADER + size];
+    let mut data = Vec::new();
+    data.try_reserve_exact(HEADER + size).ok()?;
+    data.resize(HEADER + size, 0);
     let mut set = |at: usize, value: u32| data[at..at + 4].copy_from_slice(&value.to_le_bytes());
     set(0, HEADER as u32);
     set(4, width as u32);
@@ -198,5 +201,5 @@ pub fn empty((width, height): (usize, usize)) -> Vec<u8> {
     }
     set(56, 0x7352_4742); // sRGB
     set(108, 4);
-    data
+    Some(data)
 }

@@ -186,8 +186,16 @@ internal sealed partial class PickerWindow : BareWindow
         _list.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, e) =>
         {
             // Not while it is laid out for the first time: those further down would hold up the first ones.
-            if (e.VerticalChange != 0 && e.VerticalOffset + e.ViewportHeight * 2 >= e.ExtentHeight)
+            _scroller = e.OriginalSource as ScrollViewer ?? _scroller;
+            if (e.VerticalChange > 0 && e.VerticalOffset + e.ViewportHeight * 2 >= e.ExtentHeight)
                 ShowMore(NextPage);
+            else if (e.VerticalChange < 0 && e.VerticalOffset < e.ViewportHeight)
+                // Not at once: while this is told, nothing can be laid out, and the list would jump.
+                Dispatcher.BeginInvoke(() =>
+                {
+                    if (_scroller?.VerticalOffset < _scroller?.ViewportHeight)
+                        ShowEarlier(NextPage);
+                });
         }));
         _list.SelectionChanged += (_, _) => SelectionMoved();
 
@@ -257,6 +265,7 @@ internal sealed partial class PickerWindow : BareWindow
         _content.Arrange(new Rect(0, 0, size.Width, size.Height));
         _content.UpdateLayout();
         _shown = [];
+        _from = 0;
         _list.Items.Clear();
     }
 
@@ -276,6 +285,7 @@ internal sealed partial class PickerWindow : BareWindow
         _version++;
         (_searches, _afterSearch) = (false, null);
         _shown = [];
+        _from = 0;
         _list.Items.Clear(); // the pictures in it take the most room
         _running.RestSoon();
     }
@@ -454,12 +464,11 @@ internal sealed partial class PickerWindow : BareWindow
         _version++; // pictures of the last list are not wanted any more
         int index = selected is { } id ? IndexOf(entries, id) : 0;
         if (index < 0)
-            index = Math.Min(Math.Max(0, _list.SelectedIndex), entries.Count - 1);
+            index = Math.Min(Math.Max(0, At), entries.Count - 1);
         _shown = entries;
         _marked.RemoveAll(mark => _running.History.Find(mark) is null);
-        _list.Items.Clear();
-        ShowMore(Math.Max(FirstPage, index + 1));
-        _list.SelectedIndex = entries.Count == 0 ? -1 : index;
+        ShowFrom(index < FarAway ? 0 : index - NextPage, Math.Max(FirstPage, index < FarAway ? index + 1 : NextPage * 2));
+        _list.SelectedIndex = entries.Count == 0 ? -1 : index - _from;
         (_list.SelectedItem as PickerRow)?.BringIntoView();
         _groups.Visibility = _running.History.Groups.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         _groups.SetResourceReference(Control.ForegroundProperty, _group is null ? "TextFillColorPrimaryBrush" : "AccentTextFillColorPrimaryBrush");
@@ -495,17 +504,71 @@ internal sealed partial class PickerWindow : BareWindow
         return -1;
     }
 
+    // The list has the rows of some copies in a row, because those of a whole long history would take seconds and a lot of
+    // memory. Going far away, such as with End, starts anew there.
+
+    private const int FarAway = 200;
+    private ScrollViewer? _scroller;
+
+    /// <summary>The place in _shown of the first row in the list.</summary>
+    private int _from;
+    private int Until => _from + _list.Items.Count;
+
+    /// <summary>The place in _shown of what is selected, or -1.</summary>
+    private int At => _list.SelectedIndex < 0 ? -1 : _from + _list.SelectedIndex;
+
+    private void ShowFrom(int from, int count)
+    {
+        _list.Items.Clear();
+        _from = Math.Max(0, from);
+        ShowMore(count);
+    }
+
     private void ShowMore(int count)
     {
-        int from = _list.Items.Count, to = Math.Min(_shown.Count, from + count);
-        if (from >= to || !(IsVisible || from == 0))
+        int from = Until, to = Math.Min(_shown.Count, from + count);
+        if (from >= to || !(IsVisible || _list.Items.Count == 0))
             return;
+        Put(from, to, _list.Items.Count);
+    }
+
+    /// <summary>The same upwards. What is in view stays where it is.</summary>
+    private void ShowEarlier(int count)
+    {
+        int to = _from, from = Math.Max(0, to - count);
+        if (from >= to)
+            return;
+        double height = _scroller?.ExtentHeight ?? 0, offset = _scroller?.VerticalOffset ?? 0;
+        _from = from;
+        Put(from, to, 0);
+        _list.UpdateLayout();
+        _scroller?.ScrollToVerticalOffset(offset + _scroller.ExtentHeight - height);
+    }
+
+    /// <summary>Selects the copy with this place in _shown, and makes its row if there is none.</summary>
+    private void Select(int at)
+    {
+        if (at < _from - FarAway || at >= Until + FarAway)
+            ShowFrom(at - NextPage, NextPage * 2);
+        else if (at < _from)
+            ShowEarlier(_from - at + NextPage);
+        else if (at >= Until)
+            ShowMore(at - Until + NextPage);
+        _list.SelectedIndex = at - _from;
+        if (_list.SelectedItem is not PickerRow row)
+            return;
+        _list.UpdateLayout(); // a new row has no place yet that could be scrolled to
+        row.BringIntoView();
+    }
+
+    private void Put(int from, int to, int place)
+    {
         var now = DateTime.Now;
         for (int i = from; i < to; i++)
         {
             var row = new PickerRow(_shown[i], now, i, this);
             row.ShowMark(_marked.IndexOf(_shown[i].Id));
-            _list.Items.Add(row);
+            _list.Items.Insert(place++, row);
         }
 
         LoadPictures(_shown.Skip(from).Take(to - from).Where(entry => entry.Kind == ClipKind.Image).Select(entry => entry.Id).ToArray(), _version);
@@ -565,16 +628,12 @@ internal sealed partial class PickerWindow : BareWindow
     {
         if (_shown.Count == 0)
             return;
-        int to = _list.SelectedIndex + by;
-        if (wrap && _list.SelectedIndex == 0 && by == -1)
-            to = Math.Min(_shown.Count, _list.Items.Count) - 1;
-        else if (wrap && _list.SelectedIndex == _shown.Count - 1 && by == 1)
+        int at = At, to = at + by;
+        if (wrap && at == 0 && by == -1)
+            to = Until - 1;
+        else if (wrap && at == _shown.Count - 1 && by == 1)
             to = 0;
-        to = Math.Clamp(to, 0, _shown.Count - 1);
-        if (to >= _list.Items.Count)
-            ShowMore(to - _list.Items.Count + NextPage);
-        _list.SelectedIndex = to;
-        (_list.SelectedItem as PickerRow)?.BringIntoView();
+        Select(Math.Clamp(to, 0, _shown.Count - 1));
     }
 
     private void Mark(long id)
@@ -662,12 +721,12 @@ internal sealed partial class PickerWindow : BareWindow
                     OpenMenu(MenuFor(row.Entry), row);
                 break;
             default:
-                if (digitPastes && (_searches || digit <= _list.Items.Count))
+                if (digitPastes && (_searches || digit <= _shown.Count))
                     WhenFound(() =>
                     {
-                        if (digit > _list.Items.Count)
+                        if (digit > _shown.Count)
                             return;
-                        _list.SelectedIndex = digit - 1;
+                        Select(digit - 1);
                         _marked.Clear();
                         PasteSelected();
                     });

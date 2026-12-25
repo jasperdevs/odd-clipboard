@@ -25,6 +25,9 @@ public interface ICommandPlace
     /// <summary>Null when this system only keeps the clipboard while the app runs.</summary>
     IClipboard? Clipboard { get; }
 
+    /// <summary>Throws a <see cref="CommandProblem"/> when a change could not be written, and would be gone with the command.</summary>
+    void CheckSaved() { }
+
     /// <summary>Where the clipboard can't be seen, why.</summary>
     string? Problem { get; }
     PasteResult Paste(Func<Pasting, PasteTarget, PasteResult> paste);
@@ -70,7 +73,7 @@ public sealed class Call(Command command, IReadOnlyList<string> words, IReadOnly
     public void Note(string line)
     {
         if (!Has("quiet") && !IsJson)
-            io.Note(line);
+            io.Note(ForTerminal(line));
     }
 
     /// <summary>Copies can hold codes that move the cursor or change the title of a terminal.</summary>
@@ -108,6 +111,7 @@ public sealed class Call(Command command, IReadOnlyList<string> words, IReadOnly
     /// <summary>The end of a command that changed something: a sentence, or the numbers of what was changed.</summary>
     public int Done(string sentence, IEnumerable<long>? ids = null)
     {
+        place.CheckSaved();
         if (IsJson)
             Ids(ids ?? []);
         else
@@ -118,6 +122,7 @@ public sealed class Call(Command command, IReadOnlyList<string> words, IReadOnly
     /// <summary>A new copy. Its number is the result, so that the next command can go on with it.</summary>
     public int Made(long id)
     {
+        place.CheckSaved();
         if (IsJson)
             Ids([id]);
         else
@@ -136,6 +141,11 @@ public sealed class Call(Command command, IReadOnlyList<string> words, IReadOnly
     }
 
     // Copies
+
+    /// <summary>What to type for this copy. A snippet by its name, because that says more than a number, if it can't be taken for something else.</summary>
+    public static string NameOf(ClipEntry entry) =>
+        entry is { IsSnippet: true, Title: { Length: > 0 } title } && title[0] != '-' && !title.Equals("newest", StringComparison.OrdinalIgnoreCase) && !long.TryParse(title, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out _)
+            ? title : entry.Id.ToString(CultureInfo.InvariantCulture);
 
     /// <summary>Those that were typed: numbers from the list, "newest", or the names of snippets.</summary>
     public List<ClipEntry> Copies(History history, int skip = 0)

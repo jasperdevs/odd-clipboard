@@ -84,8 +84,14 @@ internal static partial class SingleInstance
                 // The next one is there before this one can end. In between, those who wait would be turned away.
                 var one = pipe;
                 pipe = null;
-                pipe = Open(PipeName(AppPaths.Data));
-                _ = Task.Factory.StartNew(() => Serve(one, answer), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+                try
+                {
+                    pipe = Open(PipeName(AppPaths.Data));
+                }
+                finally
+                {
+                    _ = Task.Factory.StartNew(() => Serve(one, answer), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+                }
             }
             catch (OperationCanceledException) { }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
