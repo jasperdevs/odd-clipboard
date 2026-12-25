@@ -1,0 +1,49 @@
+{
+  "apps": ["OddClipboard", "Windows", "Ditto", "CopyQ", "Maccy", "Paste"],
+  "rows": [
+    ["c.price", [null, "fact.1.t"], [null, "c.withWindows"], [null, "fact.1.t"], [null, "fact.1.t"], [null, "fact.1.t"], [null, "c.yearly"]],
+    ["c.systems", [null, "Windows, Mac, Linux"], [null, "Windows"], [null, "Windows"], [null, "Windows, Mac, Linux"], [null, "Mac"], [null, "Mac, iPhone, iPad"]],
+    ["c.open", ["yes"], ["no"], ["yes"], ["yes"], ["yes"], ["no"]],
+    ["c.amount", [null, "c.yourChoice"], [null, "c.25"], [null, "c.yourChoice"], [null, "c.yourChoice"], [null, "c.yourChoice"], [null, "c.unlimited"]],
+    ["c.restart", ["yes"], ["partly", "c.pinned"], ["yes"], ["yes"], ["yes"], ["yes"]],
+    ["c.typos", ["yes"], [null, "c.unknown"], ["no", "c.asked"], [null, "c.unknown"], ["partly", "c.optional"], [null, "c.unknown"]],
+    ["c.words", ["yes"], [null, "c.unknown"], ["no", "c.asked"], [null, "c.unknown"], ["yes"], ["yes"]],
+    ["c.encrypted", ["yes"], [null, "c.unknown"], ["no", "c.asked"], ["partly", "c.password"], [null, "c.unknown"], [null, "c.unknown"]],
+    ["c.secrets", ["yes"], ["yes"], ["yes"], ["yes"], ["yes"], ["yes"]],
+    ["c.plain", ["yes"], ["partly", "c.apps"], ["yes"], ["partly", "c.command"], ["yes"], ["yes"]],
+    ["c.sync", ["no"], ["yes", "c.microsoft"], ["yes", "c.network"], ["partly", "c.folder"], [null, "c.unknown"], ["yes", "c.icloud"]]
+  ],
+  "sources": [
+    ["Windows", [
+      ["Using the clipboard", "https://support.microsoft.com/en-us/windows/using-the-clipboard-30375039-ce71-9fe4-5b30-21b7aab6b13f"],
+      ["Keyboard shortcuts in Windows", "https://support.microsoft.com/en-us/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec"],
+      ["Clipboard formats", "https://learn.microsoft.com/en-us/windows/win32/dataxchg/clipboard-formats#cloud-clipboard-and-clipboard-history-formats"]
+    ]],
+    ["Ditto", [
+      ["Project page and source code", "https://github.com/sabrogden/Ditto"],
+      ["Wiki", "https://github.com/sabrogden/Ditto/wiki"],
+      ["Request for encryption", "https://github.com/sabrogden/Ditto/issues/88"],
+      ["Request for search with typos", "https://github.com/sabrogden/Ditto/issues/866"],
+      ["Request for words in pictures", "https://github.com/sabrogden/Ditto/issues/1184"]
+    ]],
+    ["CopyQ", [
+      ["Project page and source code", "https://github.com/hluk/CopyQ"],
+      ["Password protection", "https://copyq.readthedocs.io/en/latest/password-protection.html"],
+      ["Security", "https://copyq.readthedocs.io/en/latest/security.html"],
+      ["Plain text", "https://copyq.readthedocs.io/en/latest/faq.html"],
+      ["Synchronize", "https://copyq.readthedocs.io/en/latest/synchronize.html"]
+    ]],
+    ["Maccy", [
+      ["Website", "https://maccy.app"],
+      ["Project page and source code", "https://github.com/p0deje/Maccy"]
+    ]],
+    ["Paste", [
+      ["Website", "https://pasteapp.io"],
+      ["Pricing", "https://pasteapp.io/pricing"],
+      ["Search", "https://pasteapp.io/help/search-and-filters"],
+      ["Plain text", "https://pasteapp.io/help/paste-as-plain-text"],
+      ["Leaving out apps", "https://pasteapp.io/help/exclude-apps"],
+      ["Privacy", "https://pasteapp.io/privacy"]
+    ]]
+  ]
+}
