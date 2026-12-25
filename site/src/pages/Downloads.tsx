@@ -17,7 +17,7 @@ export default function Downloads() {
   return (
     <div className="wrap">
       <PageHeader pattern="downloads" title={t("nav.downloads")}>{t(releases.length ? "dl.intro" : "dl.introSoon")}</PageHeader>
-      <img className="all-three" src={`${import.meta.env.BASE_URL}assets/site/all-three.webp`} alt={t("dl.three")} width={2400} height={1240} fetchPriority="high" decoding="async" />
+      <img className="all-three" src={`${import.meta.env.BASE_URL}assets/site/all-three.webp`} alt={t("dl.three")} width={1600} height={827} fetchPriority="high" decoding="async" />
 
       {releases.length === 0 ? (
         <section className="release">
@@ -34,7 +34,7 @@ export default function Downloads() {
         <button type="button" className="button" onClick={() => setShown((n) => n + PAGE_SIZE)}>{t(shown === 1 ? "dl.older" : "dl.more")}</button>
       )}
 
-      {warnings.length > 0 && (
+      {releases.length > 0 && warnings.length > 0 && (
         <section className="after">
           <h2>{t("dl.warning")}</h2>
           {warnings.map((key) => <p key={key}>{t(key)}</p>)}

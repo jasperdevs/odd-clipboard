@@ -27,13 +27,12 @@ const questions = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] as const;
 /** Where the links in the texts go. */
 const links: Record<string, string> = { Discord: discord, GitHub: `${repo}/issues`, "GPL-3.0": `${repo}/blob/main/LICENSE` };
 
-/** Without an address there is no release yet. */
+/** Without an address there is no release yet, and nothing to press. */
 function GetButtons({ href }: { href?: string }) {
   return (
     <div className="get">
-      {href && <a href={href} className="button primary"><DownloadIcon />{t("home.download")}</a>}
-      <a href={repo} target="_blank" rel="noopener noreferrer" className={`button ${href ? "" : "primary"}`}><GitHubIcon />GitHub</a>
-      {!href && <button type="button" className="button" onClick={tryDemo}>{t("home.try")}</button>}
+      {href ? <a href={href} className="button primary"><DownloadIcon />{t("home.download")}</a> : <button type="button" className="button primary" disabled>{t("home.coming")}</button>}
+      <a href={repo} target="_blank" rel="noopener noreferrer" className="button"><GitHubIcon />GitHub</a>
     </div>
   );
 }
@@ -76,8 +75,12 @@ export default function Home() {
         watch.unobserve(target);
       }
     }, { rootMargin: "0px 0px -22% 0px", threshold: 1 });
-    document.querySelectorAll(".section > h2, .title-row h2, .split h2, .about h2").forEach((heading) => watch.observe(heading));
-    return () => watch.disconnect();
+    // Not before the letters are there, because the pile is as wide as they are.
+    let gone = false;
+    document.fonts.load("1em Oddface").catch(() => undefined).then(() => {
+      if (!gone) document.querySelectorAll(".section > h2, .title-row h2, .split h2, .about h2").forEach((heading) => watch.observe(heading));
+    });
+    return () => { gone = true; watch.disconnect(); };
   }, []);
 
   return (
@@ -87,10 +90,10 @@ export default function Home() {
         <h1>{t("home.tagline")}</h1>
         <p>{t("home.desc")} {t(fast ? "home.fast" : "home.words")}</p>
         <GetButtons href={download} />
-        {!download && <p className="works">{t("home.soon")}</p>}
         <ul className="systems">
-          {systems.map((system) => <li key={system}><Link to={download ? "/downloads/" : "/features/#systems"}>{systemIcons[system]}{system}</Link></li>)}
+          {systems.map((system) => <li key={system}><Link to="/downloads/">{systemIcons[system]}{system}</Link></li>)}
         </ul>
+        <p className="try"><a href="#try" onClick={(event) => { event.preventDefault(); tryDemo(); }}>{t("home.try")}</a></p>
       </HeroDemo>
 
       <section className="wrap highlights">

@@ -2,7 +2,7 @@
    Do not change it here: copy the newest one over it, and keep these two lines. */
 /* Made from tokens.json by build.py. Do not change it here.
 
-   Say which app the site is for: <html data-app="OddZip">. Without it you get OddSnap. It works on a part of a page too. */
+   Say which app the site is for: <html data-app="OddPDFs">. Without it you get OddSnap. It works on a part of a page too. */
 :root {
   color-scheme: light dark;
   --brand-white: #ffffff;
@@ -13,12 +13,14 @@
   --quiet: #59616b;
   --line: #dfe3e8;
   --font-text: "Onest Variable", system-ui, "Segoe UI", sans-serif;
+  --font-heading: Oddface, "Onest Variable", system-ui, sans-serif;
   --font-name: Oddface, "Onest Variable", system-ui, sans-serif;
   --font-code: ui-monospace, "Cascadia Mono", Consolas, monospace;
   --weight-text: 400;
   --weight-button: 550;
-  --weight-heading: 600;
-  --weight-number: 650;
+  --weight-strong: 600;
+  --weight-heading: 400;
+  --weight-number: 400;
   --size-text: 1.0625rem;
   --size-small: 0.875rem;
   --size-quiet: 0.9375rem;
@@ -130,26 +132,6 @@
   --behind: color-mix(in srgb, #0a7d45 7.5%, transparent);
 }
 
-[data-app="OddZip"] {
-  --brand-color: #b87900;
-  --brand-solid: #996403;
-  --brand-over: #704802;
-  --brand-dark: #704802;
-  --brand-light: #a26a06;
-  --brand-pale: #d79940;
-  --brand-soft: #daa969;
-  --brand-faint: #e8d0b3;
-  --brand-on-soft: #563600;
-  --main: #996403;
-  --main-over: #704802;
-  --on-main: #ffffff;
-  --name: #996403;
-  --band: #f7f3ee;
-  --raised: #f7f5f3;
-  --raised-on-band: #ece3d7;
-  --behind: color-mix(in srgb, #996403 7.5%, transparent);
-}
-
 [data-app="OddUninstaller"] {
   --brand-color: #4b5563;
   --brand-solid: #4b5563;
@@ -230,6 +212,26 @@
   --behind: color-mix(in srgb, #c81e78 7.5%, transparent);
 }
 
+[data-app="OddKeys"] {
+  --brand-color: #14171a;
+  --brand-solid: #14171a;
+  --brand-over: #000000;
+  --brand-dark: #000000;
+  --brand-light: #2a2f35;
+  --brand-pale: #8b939c;
+  --brand-soft: #dfe3e8;
+  --brand-faint: #f1f3f5;
+  --brand-on-soft: #14171a;
+  --main: #14171a;
+  --main-over: #000000;
+  --on-main: #ffffff;
+  --name: #14171a;
+  --band: #f5f6f8;
+  --raised: #f5f6f8;
+  --raised-on-band: #e8ebee;
+  --behind: color-mix(in srgb, #14171a 7.5%, transparent);
+}
+
 [data-app="OddSuite"] {
   --brand-color: #15161a;
   --brand-solid: #15161a;
@@ -285,13 +287,6 @@
     --name: #ffffff;
     --behind: color-mix(in srgb, #4da870 12%, transparent);
   }
-  [data-app="OddZip"] {
-    --main: #daa969;
-    --main-over: #e8d0b3;
-    --on-main: #563600;
-    --name: #ffffff;
-    --behind: color-mix(in srgb, #d79940 12%, transparent);
-  }
   [data-app="OddUninstaller"] {
     --main: #a9b2be;
     --main-over: #d0d5da;
@@ -319,6 +314,13 @@
     --on-main: #730141;
     --name: #ffffff;
     --behind: color-mix(in srgb, #ea4f97 12%, transparent);
+  }
+  [data-app="OddKeys"] {
+    --main: #dfe3e8;
+    --main-over: #f1f3f5;
+    --on-main: #14171a;
+    --name: #ffffff;
+    --behind: color-mix(in srgb, #8b939c 12%, transparent);
   }
   [data-app="OddSuite"] {
     --main: #dfe2ea;

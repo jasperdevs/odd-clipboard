@@ -25,6 +25,14 @@ h1 { font-size: var(--size-h1); line-height: 1.04; letter-spacing: -0.035em; }
 h2 { font-size: var(--size-h2); line-height: 1.14; letter-spacing: -0.022em; }
 h3 { font-size: 1.375rem; line-height: 1.3; letter-spacing: -0.01em; }
 .system-font :is(h1, h2, h3), .system-font .last h2 { letter-spacing: 0; line-height: 1.25; }
+/* All headings and big numbers have the letters of the family's names, like every website of the Odd apps. Oddface has one
+   weight and its own spacing. It does not have the letters of these languages, so their headings stay in the font of the text. */
+html:not(:lang(ar), :lang(bg), :lang(el), :lang(he), :lang(hi), :lang(ja), :lang(ko), :lang(ru), :lang(th), :lang(uk), :lang(zh))
+  :is(h1, h2, h3, .facts dt, .who dt, .amounts dd, .numbers dd, .counter .time, .race b):not(.notes h3, .sources h2) {
+  font-family: var(--font-heading); font-weight: 400; letter-spacing: 0;
+}
+:is(h1, h2, h3) small { font-family: var(--font-text); }
+:root.system-font :is(h1, h2, h3) small { font-family: inherit; }
 :lang(ko) { word-break: keep-all; }
 a { color: var(--main); text-underline-offset: 0.2em; }
 small { font-size: 0.875rem; color: var(--quiet); font-weight: 400; letter-spacing: 0; }
@@ -94,7 +102,9 @@ select:hover { border-color: var(--quiet); }
 .desktop-text h1 { font-size: var(--size-h1-hero); line-height: 1.08; }
 .desktop-text p { max-width: 34em; margin: 20px auto 28px; font-size: 1.1875rem; text-wrap: balance; }
 .desktop-text .get { justify-content: center; }
-.desktop-text .works { margin: 16px auto 0; font-size: 1rem; }
+.desktop-text .try { margin: 16px auto 0; font-size: 1rem; }
+.try a { display: inline-block; padding-block: 8px; color: inherit; opacity: 0.85; }
+.try a:hover { opacity: 1; }
 .systems { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 24px; margin-top: 22px; font-weight: 550; }
 .systems a { display: flex; align-items: center; gap: 8px; color: inherit; opacity: 0.85; text-decoration: none; }
 .systems a:hover { opacity: 1; text-decoration: underline; }
@@ -102,6 +112,8 @@ select:hover { border-color: var(--quiet); }
 .on-color .button:hover { background: var(--brand-over); border-color: #fff; }
 .on-color .button.primary { background: #fff; border-color: #fff; color: var(--brand-solid); }
 .on-color .button.primary:hover { background: rgb(255 255 255 / 0.86); }
+.get .button:disabled { background: rgb(255 255 255 / 0.93); cursor: default; }
+.get .button:disabled:active { transform: none; }
 .on-color :focus-visible { outline-color: #fff; }
 .desktop-screen { width: min(100%, 920px); margin: clamp(32px, 4vw, 48px) auto 0; }
 .picture.hero-picture { border-radius: clamp(10px, 1.4cqw, 16px); background: var(--brand-dark); box-shadow: 0 30px 80px rgb(0 0 0 / 0.35); }
@@ -245,7 +257,8 @@ main:has(.page-header) { isolation: isolate; }
 .amounts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 24px 20px; margin-block: 40px; }
 .amounts > div { display: flex; flex-direction: column-reverse; justify-content: flex-end; }
 .amounts dt { color: var(--quiet); line-height: 1.35; }
-.amounts dd, .numbers dd { color: var(--main); font: 400 var(--size-number)/1.1 var(--font-name); }
+.amounts dd, .numbers dd { color: var(--main); font-size: var(--size-number); line-height: 1.1; }
+.numbers dd { font-size: clamp(2.25rem, 4vw, 3.25rem); }
 .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); gap: 20px; }
 .cards article > div:last-child { padding: 18px 22px 24px; }
 .cards h3 { font-size: 1.1875rem; }
@@ -316,7 +329,7 @@ main:has(.page-header) { isolation: isolate; }
 .race dl { display: grid; gap: 18px; margin: 24px 0 16px; }
 .race dt { margin-bottom: 8px; }
 .race dd { display: grid; grid-template-columns: 1fr 5.5rem; align-items: center; gap: 16px; }
-.race b { font-size: 1.375rem; font-weight: 600; font-variant-numeric: tabular-nums; text-align: end; }
+.race b { font-size: 1.375rem; font-variant-numeric: tabular-nums; text-align: end; }
 .only-heard { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .lane { display: grid; grid-template-columns: repeat(24, 1fr); gap: 3px; }
 .lane i { height: 26px; border-radius: 5px; background: rgb(255 255 255 / 0.14); }
@@ -329,7 +342,7 @@ main:has(.page-header) { isolation: isolate; }
 .race a { color: inherit; }
 .race .button:disabled { opacity: 0.55; cursor: default; }
 .counter { padding: 24px 28px 26px; border-radius: var(--radius-card); background: var(--band); }
-.counter .time { color: var(--main); font: 400 var(--size-number)/1.1 var(--font-name); }
+.counter .time { color: var(--main); font-size: var(--size-number); line-height: 1.1; }
 .counter h3 { margin-top: 6px; font-size: 1.1875rem; }
 .counter .where p { color: var(--quiet); }
 
@@ -352,6 +365,7 @@ main:has(.page-header) { isolation: isolate; }
 .comparison tbody tr:last-child > :first-child { border-radius: 0; border-end-start-radius: 16px; }
 .comparison thead :is(th, td) { padding-block: 20px; }
 .comparison thead th { font-weight: 600; }
+.comparison thead th:nth-child(2) { width: 15.5%; white-space: nowrap; } /* its logo and its name on one line */
 .comparison tbody :is(th, td) { border-top: 1px solid var(--line); }
 .comparison tbody tr:last-child > * { padding-bottom: 18px; }
 /* OddClipboard's column is a card in its color that sticks out of the table. */
@@ -497,7 +511,7 @@ details[open] > summary::after { transform: translateY(2px) rotate(225deg); }
 .page-header { padding-block: 64px 40px; }
 .header-picture { display: none; }
 .page-header h1 { font-size: var(--size-h1-page); }
-.page-header .big-word { font: 400 clamp(5rem, 12vw, 9rem)/1 var(--font-name); letter-spacing: 0; }
+.page-header .big-word { font-size: clamp(5rem, 12vw, 9rem); line-height: 1; }
 .page-header .button { margin-top: 28px; }
 .page-header p { margin-top: 16px; max-width: 38em; color: var(--quiet); font-size: 1.125rem; }
 .rows li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px 32px; padding-block: 24px; border-top: 1px solid var(--line); }
@@ -657,7 +671,14 @@ details[open] > summary::after { transform: translateY(2px) rotate(225deg); }
   .comparison .note { font-size: 0.75rem; }
   .comparison td > span { gap: 7px; }
 }
-@media (max-width: 480px) { .nav .on-wide { display: none; } .brand .name { display: none; } .brand .logo { display: block; } }
+@media (max-width: 480px) {
+  .brand .name { display: none; }
+  .brand .logo { display: block; }
+  .footer .wrap > div:first-child { gap: 8px 14px; font-size: 0.875rem; }
+  /* A command has the whole width, and its button is under it. */
+  .commands code { grid-column: 1 / -1; font-size: 0.875rem; }
+  .commands .button { justify-self: start; }
+}
 @media (max-width: 370px) {
   .nav nav a { padding-inline: 6px; font-size: 0.875rem; }
   .nav nav a span { display: none; }

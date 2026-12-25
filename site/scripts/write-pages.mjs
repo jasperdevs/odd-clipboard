@@ -59,7 +59,7 @@ function table(s) {
 function asHtml(s) {
   const { features, facts, questions } = contents(s);
   return `<h1>OddClipboard: ${escape(s["home.tagline"])}</h1><p>${escape(`${s["home.desc"]} ${words(s)}`)}</p>`
-    + `<p>${released ? `<a href="${base}downloads/">${escape(s["home.download"])}</a> ` : `${escape(s["home.soon"])} `}<a href="${repo}">GitHub</a></p>`
+    + `<p>${released ? `<a href="${base}downloads/">${escape(s["home.download"])}</a> ` : `${escape(s["home.coming"])} `}<a href="${repo}">GitHub</a></p>`
     + `<h2>${escape(s["home.everything"])}</h2>${list(features)}`
     + `<h2>${escape(s["home.good"])}</h2>${list(facts)}`
     + (commands.length ? `<h2>${escape(s["cmd.t"])}</h2><p>${escape(s["cmd.p"])}</p>${commands.map(({ what, line }) => `<h3>${escape(what)}</h3><pre>${escape(line)}</pre>`).join("")}<p><a href="${repo}/blob/main/docs/COMMANDS.md">${escape(s["cmd.all"])}</a></p>` : "")
@@ -88,7 +88,7 @@ const pages = [
   {
     path: "downloads/", title: (s) => `${s["nav.downloads"]} - OddClipboard`, about: (s) => (released ? `${s["dl.intro"]} ${s["sys.windows"]} ${s["sys.mac"]}` : `${s["dl.introSoon"]} ${s["dl.soon.d"]}`),
     text: (s) => `<h1>${escape(s["nav.downloads"])}</h1>`
-      + (released ? `<ul>${released.assets.map(({ name, browser_download_url }) => `<li><a href="${browser_download_url}">${name}</a></li>`).join("")}</ul>` : paragraphs([s["dl.introSoon"], s["dl.soon.d"], s["dl.hear"]]))
+      + (released ? `<ul>${released.assets.map(({ name, browser_download_url }) => `<li><a href="${browser_download_url}">${name}</a></li>`).join("")}</ul>` : paragraphs([s["dl.introSoon"]]) + `<h2>${escape(s["dl.soon"])}</h2>` + paragraphs([s["dl.soon.d"], s["dl.hear"]]))
       + paragraphs(limits(s)),
   },
   {
@@ -143,11 +143,15 @@ const attribute = (text) => escape(text).replace(/"/g, "&quot;");
 const built = await readdir(path.join(docsDir, "assets"));
 const font = built.find((name) => /^onest-latin-wght-normal-.*\.woff2$/.test(name));
 const systemFont = /const systemFont = \[([^\]]*)\]/.exec(await readFile(path.join(i18nDir, "index.ts"), "utf8"))[1];
+// The headings have their own font, but not in these languages: it does not have their letters.
+const headings = `<link rel="preload" href="${base}assets/fonts/Oddface-Regular.woff2" as="font" type="font/woff2" crossorigin />`;
+const withoutOddface = ["ar", "bg", "el", "he", "hi", "ja", "ko", "ru", "th", "uk", "zh"];
 function early(code) {
   const words = built.find((name) => name.startsWith(`${code}-`) && /^-[\w-]{8}\.js$/.test(name.slice(code.length)));
   if (code !== "en" && !words) throw new Error(`The site has no file for ${code}`);
   return [
     systemFont.includes(`"${code}"`) || !font ? "" : `<link rel="preload" href="${base}assets/${font}" as="font" type="font/woff2" crossorigin />`,
+    withoutOddface.includes(code.split("-")[0]) ? "" : headings,
     words ? `<link rel="modulepreload" crossorigin href="${base}assets/${words}" />` : "",
   ].filter(Boolean);
 }
@@ -164,7 +168,7 @@ function write(code, { path: page, title, about, text }) {
   out = swap(out, en["meta.title"], attribute(title(s)));
   out = swap(out, en["meta.desc"], attribute(about(s)));
   out = swap(out, "</head>", `${page ? "" : `  <script type="application/ld+json">${JSON.stringify(structured(code)).replace(/</g, "\\u003c")}</script>\n  `}</head>`);
-  return swap(out, root, `${root}\n    <noscript><main class="wrap no-script">${text(s)}<p><a href="${base}">OddClipboard</a> · ${pages.filter((other) => other.path && (released || other.path !== "downloads/")).map((other) => `<a href="${base}${other.path}">${escape(other.title(s).split(" - ")[0])}</a>`).join(" · ")} · <a href="${base}blog/">Blog</a> · <a href="${repo}">GitHub</a> · <a href="${discord}">Discord</a> · ${linked(s["foot.suite"])}</p></main></noscript>`);
+  return swap(out, root, `${root}\n    <noscript><main class="wrap no-script">${text(s)}<p><a href="${base}">OddClipboard</a> · ${pages.filter((other) => other.path).map((other) => `<a href="${base}${other.path}">${escape(other.title(s).split(" - ")[0])}</a>`).join(" · ")} · <a href="${base}blog/">Blog</a> · <a href="${repo}">GitHub</a> · <a href="${discord}">Discord</a> · ${linked(s["foot.suite"])}</p></main></noscript>`);
 }
 
 const save = async (folder, text) => {
@@ -209,7 +213,7 @@ ${posts.map(({ about }) => `<item><title>${escape(about.title)}</title><link>${s
 `);
 
 // An address that does not exist: the site itself says so, and search engines leave it out.
-const lost = swap(swap(html, canonical, '<meta name="robots" content="noindex" />'), en["meta.title"], "404 - OddClipboard");
+const lost = swap(swap(html, canonical, `<meta name="robots" content="noindex" />\n    ${headings}`), en["meta.title"], "404 - OddClipboard");
 await writeFile(path.join(docsDir, "404.html"), swap(lost, root, `${root}\n    <noscript><p>${escape(en["nf.text"])} <a href="${base}">${escape(en["nf.back"])}</a></p></noscript>`));
 
 const { features, facts, questions, comparison } = contents(en);
@@ -221,7 +225,8 @@ await writeFile(path.join(docsDir, "llms.txt"), `# OddClipboard
 - [Website](${site})
 - [Features and what works on which system](${site}features/)
 - [Comparison with other clipboard apps](${site}compare/)
-${released ? `- [Downloads](${site}downloads/) Newest version: ${released.tag_name}\n` : ""}- [Privacy](${site}privacy/)
+- [Downloads](${site}downloads/) ${released ? `Newest version: ${released.tag_name}` : `${en["dl.soon"]}.`}
+- [Privacy](${site}privacy/)
 - [Blog](${site}blog/)
 - [Source code, GPL-3.0](${repo})
 - [Discord, for help with all apps of the family](${discord})
@@ -257,7 +262,7 @@ ${questions.map(([q, a]) => `### ${q}\n\n${asMarkdown(a)}`).join("\n\n")}
 await writeFile(path.join(docsDir, "robots.txt"), `User-agent: *\nAllow: /\n\nSitemap: ${site}sitemap.xml\n`);
 await writeFile(path.join(docsDir, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${pages.filter((page) => released || page.path !== "downloads/").flatMap((page) => languages.map(({ code }) => address(code, page.path))).map((url) => `  <url><loc>${url}</loc></url>`).join("\n")}
+${pages.flatMap((page) => languages.map(({ code }) => address(code, page.path))).map((url) => `  <url><loc>${url}</loc></url>`).join("\n")}
   <url><loc>${site}blog/</loc></url>
 ${posts.map(({ about }) => `  <url><loc>${site}blog/${about.slug}/</loc><lastmod>${about.updated}</lastmod></url>`).join("\n")}
 </urlset>

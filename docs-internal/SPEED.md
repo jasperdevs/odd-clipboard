@@ -1,7 +1,7 @@
 # Speed
 
 What was measured, how to repeat it, and what is not reached yet. All numbers are from release builds. Pages and texts for
-people take theirs from between the two marks.
+people take theirs from between the marks. Each table has its own pair, and the most important one comes first.
 
 <!-- speed -->
 | Finding a word with a typing mistake among 10,000 copies | Time |
@@ -9,7 +9,9 @@ people take theirs from between the two marks.
 | OddClipboard 0.1.0 | 4.6 ms |
 
 Measured on December 25, 2026, on a computer of GitHub Actions with 4 threads of an AMD EPYC 7763 and Windows Server 2025. The word is "cofee". The middle of 15 searches.
+<!-- /speed -->
 
+<!-- speed -->
 | From the shortcut to the open window | Time |
 |---|---|
 | OddClipboard 0.1.0 | 45 ms |
@@ -17,12 +19,14 @@ Measured on December 25, 2026, on a computer of GitHub Actions with 4 threads of
 | Ditto 3.25.113.0 | 3 ms |
 
 Measured on December 25, 2026, on a computer of GitHub Actions with 4 threads of an AMD EPYC 9V45 and Windows Server 2025. All three with the same 100 copies and their usual settings, one after the other. The middle of 20 openings. Ditto and CopyQ are quicker here.
+<!-- /speed -->
 
+<!-- speed -->
 | Keeping a screenshot in 4K, with its small picture for the list | Time |
 |---|---|
 | OddClipboard 0.1.0 | 56 ms |
 
-Measured on December 25, 2026, on the first of the two computers, with a made-up screenshot of 3840 x 2160. The middle of 5 times.
+Measured on December 25, 2026, on a computer of GitHub Actions with 4 threads of an AMD EPYC 7763 and Windows Server 2025, with a made-up screenshot of 3840 x 2160. The middle of 5 times.
 <!-- /speed -->
 
 The runs: [51731449863](https://github.com/jasperdevs/odd-clipboard/actions/runs/51731449863) for all of this, and

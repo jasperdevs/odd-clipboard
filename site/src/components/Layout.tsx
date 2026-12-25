@@ -46,12 +46,12 @@ export default function Layout() {
         <div className="wrap">
           <Brand />
           <nav aria-label={t("nav.primary")}>
-            {released && <NavLink to="/downloads/">{t("nav.downloads")}</NavLink>}
+            <NavLink to="/downloads/">{t("nav.downloads")}</NavLink>
             <NavLink to="/donate/">{t("nav.donate")}</NavLink>
-            <a href={discord} target="_blank" rel="noopener noreferrer" className="on-wide" aria-label="Discord" title="Discord"><DiscordIcon /></a>
+            <a href={discord} target="_blank" rel="noopener noreferrer" aria-label="Discord"><DiscordIcon /></a>
             <a href={repo} target="_blank" rel="noopener noreferrer" aria-label={stars ? `${t("nav.stars")}: ${stars.toLocaleString(language)}` : t("nav.github")}>
               <GitHubIcon />
-              <span>{stars ? stars.toLocaleString(language) : "GitHub"}</span>
+              {stars > 0 && <span>{stars.toLocaleString(language)}</span>}
             </a>
           </nav>
         </div>
