@@ -14,12 +14,12 @@ version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props | 
 work=$(mktemp -d)
 if [ "$(uname)" = Darwin ]; then
     data="$HOME/Library/Application Support/OddClipboard"
-    timeout() { shift; "$@"; } # macOS has none
+    timeout() { perl -e 'alarm shift; exec @ARGV' "$@"; } # macOS has none
     look() { screencapture -x "$out/$1.png"; }
     copy() { printf %s "$1" | LC_CTYPE=UTF-8 pbcopy; }
-    write() { osascript -e "tell application \"System Events\" to keystroke \"$1\""; }
-    enter() { osascript -e 'tell application "System Events" to key code 36'; }
-    shortcut() { osascript -e 'tell application "System Events" to keystroke "v" using {command down, shift down}'; }
+    write() { timeout 20 osascript -e "tell application \"System Events\" to keystroke \"$1\""; }
+    enter() { timeout 20 osascript -e 'tell application "System Events" to key code 36'; }
+    shortcut() { timeout 20 osascript -e 'tell application "System Events" to keystroke "v" using {command down, shift down}'; }
 else
     data=${XDG_DATA_HOME:-$HOME/.local/share}/OddClipboard
     look() { import -window root "$out/$1.png"; }

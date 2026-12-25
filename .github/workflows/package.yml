@@ -130,6 +130,7 @@ jobs:
 
       - name: Try it on macOS
         if: runner.os == 'macOS'
+        timeout-minutes: 12
         run: |
           dotnet build src/OddClipboard.Cli -v q
           hdiutil attach dist/App-OddClipboard-Mac-*.dmg -nobrowse -mountpoint image
