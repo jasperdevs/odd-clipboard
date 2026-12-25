@@ -120,24 +120,26 @@ Save-Screen '4-settings'
 Send-Command quit
 Wait-For 'closed again' { -not (Get-App) }
 
-# As a script. A new machine still works through what starts with Windows, and would start OddClipboard in between.
-Send-Command settings start-with-system off
-Wait-For 'does not start with Windows' { -not (Get-ItemProperty $run).OddClipboard }
+# As a script. Explorer still works through what starts with Windows on a new machine, and may start OddClipboard in the
+# middle of this. Then the commands for the closed app are tried once more.
 $watch = Start-ThreadJob {
-    $seen = @{}
     while ($true) {
-        foreach ($one in Get-CimInstance Win32_Process -Filter "Name='OddClipboard.exe'") {
-            if (-not $seen[$one.ProcessId]) {
-                $seen[$one.ProcessId] = $true
-                "$($one.CreationDate.ToString('HH:mm:ss.fff')) $($one.CommandLine) by $((Get-Process -Id $one.ParentProcessId -ErrorAction SilentlyContinue).Name)"
-            }
+        foreach ($one in Get-CimInstance Win32_Process -Filter "Name='OddClipboard.exe'" | Where-Object CommandLine -like '*--background*') {
+            if ((Get-Process -Id $one.ParentProcessId -ErrorAction SilentlyContinue).Name -eq 'explorer') { "$($one.ProcessId)" }
         }
         Start-Sleep -Milliseconds 300
     }
 }
+Send-Command settings start-with-system off
+Wait-For 'does not start with Windows' { -not (Get-ItemProperty $run).OddClipboard }
 & "$env:ProgramFiles\Git\bin\bash.exe" scripts/check/commands.sh
+if ($LASTEXITCODE -and (Receive-Job $watch)) {
+    Write-Host 'TRY Explorer started OddClipboard in between. Once more.'
+    if (Get-App) { Send-Command quit }
+    Wait-For 'closed before the second time' { -not (Get-App) }
+    & "$env:ProgramFiles\Git\bin\bash.exe" scripts/check/commands.sh
+}
 $failed = $LASTEXITCODE
-if ($failed) { Receive-Job $watch | Where-Object { $_ -notmatch '--serve' } | ForEach-Object { "TRY started: $_" } }
 Stop-Job $watch
 if ($failed) { throw 'TRY failed: the commands' }
 Send-Command settings start-with-system on
