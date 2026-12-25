@@ -51,8 +51,10 @@ internal sealed partial class Running : IDisposable
         OddSnap.UI.Motion.Disabled = !settings.Current.Animations;
         OddSnap.App.FollowTheme();
 
+        StartTimes.Reached("look");
         var clipboard = Systems.OpenClipboard();
         var running = Current = new Running(settings, History.Open(AppPaths.Data, Systems.OpenKeyStore(AppPaths.Data)), clipboard, Systems.OpenPaster(clipboard, settings));
+        StartTimes.Reached("history");
         running.Begin(byHand);
         return running;
     }
@@ -80,6 +82,7 @@ internal sealed partial class Running : IDisposable
         SingleInstance.Listen(pipe => OpenPlace.Answer(this, pipe));
         var missing = TakeShortcuts();
         AddToMenu();
+        StartTimes.Reached("shortcut");
         if (!OperatingSystem.IsWindows()) // Setup does that there
             Task.Run(() => TerminalCommand.TrySet(Settings.Current.CommandInTerminal));
 
@@ -109,7 +112,7 @@ internal sealed partial class Running : IDisposable
         foreach (var entry in History.Entries)
             Pictures.Add(entry);
         ShowNews();
-        Log.Info("start", $"Ready after {(DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalMilliseconds:0} ms");
+        Log.Info("start", $"Ready after {StartTimes.Now:0} ms{StartTimes.All}");
         _dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => (_picker ??= new PickerWindow(this)).Prepare()); // the app is there before its window
         _ = LookForUpdatesNowAndThen();
         RestSoon();

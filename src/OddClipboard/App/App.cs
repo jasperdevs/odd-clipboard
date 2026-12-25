@@ -15,6 +15,7 @@ public partial class App : Application
     [STAThread]
     public static int Main(string[] args)
     {
+        StartTimes.Reached("code");
         var velopack = Velopack.VelopackApp.Build();
         // Velopack removes its own files. What OddClipboard registered goes with them, so nothing points at a file that is gone.
         if (OperatingSystem.IsWindows())
@@ -28,6 +29,7 @@ public partial class App : Application
         }
 
         velopack.Run();
+        StartTimes.Reached("updates");
 
         if (args is [CommandHost.ServeArgument, var pipe])
             return CommandHost.Serve(pipe);
@@ -45,6 +47,7 @@ public partial class App : Application
         PrepareSystem();
         var app = new App { IsStartedByHand = !inBackground };
         app.InitializeComponent();
+        StartTimes.Reached("styles");
         app.Run();
         SingleInstance.Release();
         return 0;
