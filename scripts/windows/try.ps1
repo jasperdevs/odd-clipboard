@@ -120,9 +120,28 @@ Save-Screen '4-settings'
 Send-Command quit
 Wait-For 'closed again' { -not (Get-App) }
 
-# As a script
+# As a script. A new machine still works through what starts with Windows, and would start OddClipboard in between.
+Send-Command settings start-with-system off
+Wait-For 'does not start with Windows' { -not (Get-ItemProperty $run).OddClipboard }
+$watch = Start-ThreadJob {
+    $seen = @{}
+    while ($true) {
+        foreach ($one in Get-CimInstance Win32_Process -Filter "Name='OddClipboard.exe'") {
+            if (-not $seen[$one.ProcessId]) {
+                $seen[$one.ProcessId] = $true
+                "$($one.CreationDate.ToString('HH:mm:ss.fff')) $($one.CommandLine) by $((Get-Process -Id $one.ParentProcessId -ErrorAction SilentlyContinue).Name)"
+            }
+        }
+        Start-Sleep -Milliseconds 300
+    }
+}
 & "$env:ProgramFiles\Git\bin\bash.exe" scripts/check/commands.sh
-if ($LASTEXITCODE) { throw 'TRY failed: the commands' }
+$failed = $LASTEXITCODE
+if ($failed) { Receive-Job $watch | Where-Object { $_ -notmatch '--serve' } | ForEach-Object { "TRY started: $_" } }
+Stop-Job $watch
+if ($failed) { throw 'TRY failed: the commands' }
+Send-Command settings start-with-system on
+Wait-For 'starts with Windows again' { (Get-ItemProperty $run).OddClipboard }
 
 # Idle
 Start-Process $app -ArgumentList '--background'
