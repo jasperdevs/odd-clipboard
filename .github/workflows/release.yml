@@ -1,0 +1,58 @@
+name: Release
+
+# Pushing a tag like v0.1.0 tests everything, makes the packages, tries each of them out, and publishes them.
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    name: The tag and the version agree
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props | head -1)
+          [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "::error::The tag is $GITHUB_REF_NAME, the version $version."; exit 1; }
+          python3 scripts/release/body.py "$version" "$GITHUB_REPOSITORY" /dev/stdout
+
+  test:
+    needs: version
+    uses: ./.github/workflows/test.yml
+
+  packages:
+    needs: version
+    uses: ./.github/workflows/package.yml
+
+  publish:
+    needs: [test, packages]
+    runs-on: ubuntu-latest
+    name: Publish
+    permissions:
+      contents: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: Package-*
+          path: dist
+          merge-multiple: true
+      - run: |
+          version=${GITHUB_REF_NAME#v}
+          for file in Setup-x64.exe Setup-arm64.exe Portable-x64.zip Portable-arm64.zip Mac-arm64.dmg Mac-x64.dmg Linux-x64.AppImage Linux-arm64.AppImage; do
+            [ -s "dist/App-OddClipboard-$file" ] || { echo "::error::$file is missing."; exit 1; }
+          done
+          [ "$(ls dist/releases.*.json | wc -l)" = 6 ] || { echo "::error::A list of updates is missing."; exit 1; }
+          (cd dist && sha256sum App-* > SHA256SUMS.txt)
+          python3 scripts/release/body.py "$version" "$GITHUB_REPOSITORY" body.md
+          # As a draft until every file is there, so that nobody gets half of it.
+          gh release create "$GITHUB_REF_NAME" --verify-tag --draft --title "OddClipboard $GITHUB_REF_NAME" --notes-file body.md dist/*
+          gh release edit "$GITHUB_REF_NAME" --draft=false --latest
+          # The website shows the new version. A release made by a workflow does not start others by itself.
+          gh workflow run site.yml || true

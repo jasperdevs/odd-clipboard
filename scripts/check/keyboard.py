@@ -3,9 +3,6 @@
 It also answers for GNOME when a program asks the user whether it may press keys, because nobody is there to click. The
 rest is the real thing: the portal in between, and the keys, which GNOME presses.
 """
-import os
-import pathlib
-
 from gi.repository import Gio, GLib
 
 NAME = "org.gnome.Mutter.RemoteDesktop"
@@ -58,9 +55,6 @@ def known(_bus, _sender, _path, _kind, name):
 
 bus.register_object("/org/freedesktop/portal/desktop", ASKED.interfaces[0], asked, known, None)
 Gio.bus_own_name_on_connection(bus, "org.freedesktop.impl.portal.desktop.check", Gio.BusNameOwnerFlags.NONE, None, None)
-folder = pathlib.Path(os.environ.get("XDG_CONFIG_HOME", pathlib.Path.home() / ".config")) / "xdg-desktop-portal"
-folder.mkdir(parents=True, exist_ok=True)
-(folder / "portals.conf").write_text("[preferred]\ndefault=none\norg.freedesktop.impl.portal.RemoteDesktop=check\n")
 
 print("The desktop has a keyboard.", flush=True)
 GLib.MainLoop().run()

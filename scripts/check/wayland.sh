@@ -27,6 +27,9 @@ case $desktop in
         ;;
     gnome)
         export XDG_CURRENT_DESKTOP=GNOME
+        # keyboard.py answers when a program asks for permission to press keys.
+        mkdir -p ~/.config/xdg-desktop-portal
+        printf '[preferred]\ndefault=none\norg.freedesktop.impl.portal.RemoteDesktop=check\n' | tee ~/.config/xdg-desktop-portal/{,gnome-}portals.conf > /dev/null
         gnome-shell --headless --virtual-monitor 1600x1000 > "$XDG_RUNTIME_DIR/desktop.log" 2>&1 &
         ;;
 esac

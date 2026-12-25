@@ -1,0 +1,63 @@
+# Architecture
+
+OddClipboard is a small engine without windows, and windows on top of it that are written once for all systems.
+
+```
+src/OddClipboard.Core           the engine: history, search, privacy rules, changes to text, and each system's clipboard
+src/OddClipboard                the windows, and the Windows app (WPF)
+src/OddClipboard.Desktop        the Linux and macOS app: compiles the same windows again, on OddSnap's toolkit
+src/OddClipboard.Toolkit        compiles OddSnap's toolkit from the submodule
+src/OddClipboard.Cli            the engine as a command line, for trying things out and for scripts
+src/OddClipboard.SystemCheck    uses the real clipboard and keyboard. Refuses to run anywhere but on GitHub Actions
+src/*.Tests                     the engine; every window and the keyboard on each system's look
+external/odd-snap               OddSnap, for the parts of the family. See docs-internal/SHARED-CODE.md
+```
+
+## From a copy to the list
+
+1. `IClipboard` (`Platform/Windows`, `Mac`, `Linux`) says that something was copied and reads it once, in every format worth
+   keeping. It runs on a thread of its own, tries again when a program holds the clipboard, and skips what OddClipboard put there itself.
+2. `Recorder` decides: marked as secret, from a program that is left out, paused, too large, the same as the last one. What
+   `SecretFinder` recognizes as a card number or a key is kept in memory only, for a few minutes.
+3. `History` keeps what the list and the search need in memory, and the copy itself in a SQLite file. Every part is
+   encrypted with AES-GCM (`Vault`). The key is held by the system (`IKeyStore`).
+4. `Searcher` looks through everything in memory at each letter, exact words first, then words with typing mistakes.
+5. `Pasting` puts the copy back with all its formats, and `IPaster` presses the keys in the window that was in front.
+
+## Rules
+
+- **The engine has no windows.** Everything it does can be tested without a screen, and most of it without a system.
+- **Nothing leaves the computer.** The only request is for the list of releases (`Updates.cs`), and it can be turned off.
+- **The log never contains what was copied.**
+- **A history that can't be read is put aside, never deleted.** Without a key the app keeps copies in memory only and says so.
+- **Files that end in `.Windows.cs`** are only for Windows and have a counterpart in `src/OddClipboard.Desktop`.
+- **Colors, sizes and motion come from OddSnap.** A new control is made of its parts (`UI/Parts.cs`), not beside them.
+- **Texts** are English in the code, go through `Parts.T(…)`, and are the keys of `Localization/*.json`.
+
+## Where the key is
+
+| System | Place | What that means |
+| --- | --- | --- |
+| Windows | DPAPI, tied to the user's account | Other accounts and other computers can't open the history |
+| macOS | The login keychain | Same. It is stored with macOS' own `security` tool, so other programs of the same user could ask that tool for it |
+| Linux | The keyring (Secret Service) | Same as long as the keyring is locked with the login |
+| Linux without a keyring | A file only the user can read | Protects against a copied history file, not against someone with the whole folder. The settings say so |
+
+No desktop system hides data from programs that already run as the same user, so this is about lost disks, backups and
+other accounts.
+
+## Trying it without a clipboard
+
+`ODDCLIPBOARD_STANDIN=1` gives the app a clipboard of its own that is connected to nothing, and `ODDCLIPBOARD_DATA` another folder.
+Tests always use both. `ODDCLIPBOARD_TEST_PICTURES` saves a picture of every window.
+
+```
+dotnet test src/OddClipboard.Tests
+dotnet test src/OddClipboard.Desktop.Tests
+dotnet run --project src/OddClipboard.Cli -- help
+```
+
+## Releases
+
+The version is in `Directory.Build.props`. Pushing the tag `v` plus that number runs all tests, makes the packages for six
+systems, installs, updates and removes each of them (`package.yml`), and publishes them (`release.yml`).

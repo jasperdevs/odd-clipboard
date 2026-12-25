@@ -1,0 +1,45 @@
+name: Bug report
+description: Something in OddClipboard does not work
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please leave out anything private that you copied, also in pictures.
+  - type: textarea
+    id: summary
+    attributes:
+      label: What went wrong?
+      placeholder: When I press Enter, nothing is pasted into...
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can I see it too?
+      placeholder: |
+        1. Copy...
+        2. Open OddClipboard
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of OddClipboard
+      description: In Settings, under About.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Your system
+      description: On Linux also the desktop, and whether it runs on Wayland or X11.
+      placeholder: Windows 11 25H2, macOS 26.1, or Fedora 43 with GNOME on Wayland
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log
+      description: Settings, About, Open the log. It never contains what you copied.
+      render: text

@@ -1021,25 +1021,5 @@ internal sealed class PortalShortcuts(Portal? portal)
             AppDiagnostics.LogWarning("linux.shortcuts", "The desktop did not take the shortcuts.");
     }
 
-    private static string Describe(string name) => LocalizationService.Translate(name switch
-    {
-        "capture" => "Capture",
-        "ocr" => "Text capture",
-        "picker" => "Color picker",
-        "scan" => "Scan code",
-        "ruler" => "Ruler",
-        "sticker" => "Sticker",
-        "gif" => "Record",
-        "fullscreen" => "Fullscreen",
-        "active-window" => "Active window",
-        "scroll-capture" => "Scroll capture",
-        "ai-redirect" => "AI redirect",
-        "center" => "Center",
-        "last-region" => "Last region",
-        "pin-last" => "Pin last capture",
-        "record-gif" => "Record GIF",
-        "toolbar" => "Capture toolbar",
-        "copy-only" => "Copy only",
-        _ => name
-    });
+    private static string Describe(string name) => LocalizationService.Translate(name == "plain" ? "Paste as plain text" : "Open clipboard");
 }

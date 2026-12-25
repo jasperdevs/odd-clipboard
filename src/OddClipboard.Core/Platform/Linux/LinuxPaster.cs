@@ -13,6 +13,9 @@ internal sealed class LinuxPaster(IClipboard clipboard, Func<string?> permission
     private readonly RemoteKeyboard _remote = new(permission, keepPermission);
 
     public bool CanPaste => !IsWayland || clipboard is WaylandClipboard { HasKeyboard: true } || _remote.HasPermission;
+    /// <summary>Why it can't. For the log.</summary>
+    public string? Problem => _remote.Problem;
+
     public void AskForPermission() => _ = _remote.OpenAsync();
 
     /// <summary>Wayland does not say which program is in front, and gives the focus back to it by itself.</summary>

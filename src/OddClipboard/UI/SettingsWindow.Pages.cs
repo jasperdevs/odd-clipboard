@@ -53,8 +53,8 @@ public partial class SettingsWindow
             Choice(all => all.Place, (all, value) => all.Place = value, (PopupPlace.Text, "Next to the text cursor"), (PopupPlace.Mouse, "Next to the mouse"), (PopupPlace.Center, "In the middle of the screen"))));
         page.Children.Add(Card("\uE740", "Size", "Of the text and everything else in OddClipboard.",
             Choice(all => all.UiScale, (all, value) => all.UiScale = value, (0.8, "80%"), (0.9, "90%"), (1.0, "100%"), (1.1, "110%"), (1.25, "125%"), (1.4, "140%"))));
-        if (LocalizationService.Languages.Count > 1)
-            page.Children.Add(Card("\uF2B7", "Language", "OddClipboard starts again in the new language.", LanguageChoice()));
+        if (LocalizationService.Languages.Count(language => LocalizationService.HasInterfaceTranslations(language.Code)) > 1)
+            page.Children.Add(Card("\uF2B7", "Language", "OddClipboard uses it the next time it starts.", LanguageChoice()));
 
         page.Children.Add(Section("Startup"));
         var startNote = Note();
@@ -66,9 +66,7 @@ public partial class SettingsWindow
     private ComboBox LanguageChoice()
     {
         var languages = LocalizationService.Languages.Where(language => LocalizationService.HasInterfaceTranslations(language.Code)).ToArray();
-        var box = Choice(all => all.Language, (all, value) => all.Language = value, [("auto", "Same as the system"), .. languages.Select(language => (language.Code, language.NativeName))]);
-        box.SelectionChanged += (_, _) => LocalizationService.ApplyCurrentCulture(_running.Settings.Current.Language);
-        return box;
+        return Choice(all => all.Language, (all, value) => all.Language = value, [("auto", "Same as the system"), .. languages.Select(language => (language.Code, language.NativeName))]);
     }
 
     private static TextBlock Note()

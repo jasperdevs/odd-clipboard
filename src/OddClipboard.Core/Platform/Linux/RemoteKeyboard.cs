@@ -14,6 +14,7 @@ internal sealed class RemoteKeyboard(Func<string?> permission, Action<string?> k
     private int _token;
     private readonly SemaphoreSlim _gate = new(1, 1);
 
+    public string? Problem { get; private set; }
     public bool IsOpen => _session is not null;
 
     /// <summary>Whether it would work without a question.</summary>
@@ -116,6 +117,7 @@ internal sealed class RemoteKeyboard(Func<string?> permission, Action<string?> k
         }
         catch (Exception ex) when (ex is DBusExceptionBase or IOException or TimeoutException or InvalidOperationException)
         {
+            Problem = ex.Message;
             return false;
         }
         finally

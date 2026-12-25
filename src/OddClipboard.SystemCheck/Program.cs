@@ -94,8 +94,8 @@ Check("a file with an odd name", () =>
     Outside.CopyFile(file);
     WaitFor(() => history.Newest?.Kind == ClipKind.Files, "no file");
     string path = history.Load(history.Newest!.Id)!.Files.Single();
-    // macOS writes /private/var for /var.
-    Must(Path.GetFileName(path) == Path.GetFileName(file) && File.Exists(path), path);
+    // macOS writes /private/var for /var, and ü as a u and its dots.
+    Must(Path.GetFileName(path).Normalize() == Path.GetFileName(file).Normalize() && File.Exists(path), path);
 });
 Check("a password is never kept", () =>
 {
@@ -179,7 +179,7 @@ if (!paster.CanPaste)
         Thread.Sleep(200);
 }
 
-Console.WriteLine($"Can paste: {paster.CanPaste}");
+Console.WriteLine($"Can paste: {paster.CanPaste} {(paster as OddClipboard.Platform.Linux.LinuxPaster)?.Problem}");
 // On Wayland, windows of X are another world than its own.
 foreach (var kind in Outside.IsWayland ? (string[])["tk", "gtk"] : ["tk"])
 {
@@ -192,11 +192,15 @@ foreach (var kind in Outside.IsWayland ? (string[])["tk", "gtk"] : ["tk"])
             return;
         }
 
-        string python = OperatingSystem.IsWindows() ? "python" : "python3";
-        using var window = Process.Start(new ProcessStartInfo(python, ["scripts/check/target.py", pasted, kind]) { UseShellExecute = false, CreateNoWindow = true })!;
+        // The runner's Python has no windows on macOS.
+        var program = OperatingSystem.IsMacOS()
+            ? new ProcessStartInfo("swift", ["scripts/check/target.swift", pasted])
+            : new ProcessStartInfo(OperatingSystem.IsWindows() ? "python" : "python3", ["scripts/check/target.py", pasted, kind]);
+        (program.UseShellExecute, program.CreateNoWindow) = (false, true);
+        using var window = Process.Start(program)!;
         try
         {
-            WaitFor(() => File.Exists(pasted), "the window did not open", 20);
+            WaitFor(() => File.Exists(pasted), "the window did not open", 60);
             Thread.Sleep(1500);
             var target = paster.FindTarget();
             Console.WriteLine($"  target: window {target.Window}, app {target.App ?? "unknown"}, caret {target.Caret?.ToString() ?? "unknown"}");

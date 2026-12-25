@@ -59,9 +59,9 @@ wait_for() {
 paste() {
     local name=$1 file=$work/$1.txt
     shift
-    python3 scripts/check/target.py "$file" &
+    if [ "$(uname)" = Darwin ]; then swift scripts/check/target.swift "$file" & else python3 scripts/check/target.py "$file" & fi
     local window=$!
-    wait_for "$name: the other window is there" 30 test -e "$file"
+    wait_for "$name: the other window is there" 60 test -e "$file"
     sleep 2
     "$@"
     sleep 2

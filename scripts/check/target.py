@@ -26,7 +26,7 @@ def keep(text):
 def gtk():
     import gi
     gi.require_version("Gtk", "3.0")
-    from gi.repository import GLib, Gtk
+    from gi.repository import Gdk, GLib, Gtk
 
     window = Gtk.Window(title="Paste target")
     window.set_default_size(500, 300)
@@ -34,6 +34,14 @@ def gtk():
     window.add(view)
     # For the log, when nothing arrives.
     view.connect("key-press-event", lambda _, event: print(f"  the window got key {event.keyval} ({event.hardware_keycode}), modifiers {int(event.state)}", flush=True))
+    view.connect("paste-clipboard", lambda *_: print("  the window pastes", flush=True))
+    clipboard = Gtk.Clipboard.get(Gdk.SELECTION_CLIPBOARD)
+
+    def look():
+        found, names = clipboard.wait_for_targets()
+        print(f"  the window sees {[name.name() for name in names] if found else 'nothing'}, text: {clipboard.wait_for_text()!r}", flush=True)
+
+    view.connect("key-release-event", lambda *_: GLib.timeout_add(1500, look) and False)
     window.connect("focus-in-event", lambda *_: print("  the window has the focus", flush=True))
     window.show_all()
     window.present()

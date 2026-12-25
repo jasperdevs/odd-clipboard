@@ -5,7 +5,7 @@ namespace OddSnap.Platform.Linux;
 
 /// <summary>
 /// GNOME before version 48 has no shortcuts for programs, like the one in Ubuntu 24.04. There they go to the list of
-/// custom shortcuts in its keyboard settings. One of them tells the running OddSnap, or starts it when it isn't running.
+/// custom shortcuts in its keyboard settings. One of them tells the running OddClipboard, or starts it when it isn't running.
 /// </summary>
 internal static class GnomeShortcuts
 {
@@ -41,22 +41,8 @@ internal static class GnomeShortcuts
 
     internal static string Command(string program, string id)
     {
-        // Starting it takes longer than telling it, and what should be in the picture could be gone by then.
-        string word = id switch
-        {
-            "ocr" => "text",
-            "picker" => "color",
-            "gif" => "record",
-            "record-gif" => "gif",
-            "active-window" => "window",
-            "scroll-capture" => "scroll",
-            "last-region" => "last",
-            "pin-last" => "pin",
-            "copy-only" => "copy",
-            "fullscreen" or "scan" or "sticker" or "toolbar" => id,
-            _ => "capture"
-        };
+        // Telling the one that runs is faster than starting another. The names of the shortcuts are also its commands.
         const string tell = $"gdbus call --session --dest {Portal.Name} --object-path {Portal.Place} --method {Portal.Name}.Press \"$2\" >/dev/null 2>&1 || exec \"$1\" \"$3\"";
-        return $"sh -c '{tell}' oddclipboard '{program.Replace("'", "'\\''")}' {id} {word}";
+        return $"sh -c '{tell}' oddclipboard '{program.Replace("'", "'\\''")}' {id} {id}";
     }
 }
