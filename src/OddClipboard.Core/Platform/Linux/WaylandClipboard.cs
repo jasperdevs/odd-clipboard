@@ -308,12 +308,13 @@ internal sealed unsafe class WaylandClipboard : IClipboard
             return false;
         if (_keyboard == 0)
         {
+            // GTK overlooks the last key when it looks for shortcuts, so a second one that does nothing comes after it.
             const string map = """
                 xkb_keymap {
-                xkb_keycodes "(unnamed)" { minimum = 8; maximum = 9; <K1> = 9; };
+                xkb_keycodes "(unnamed)" { minimum = 8; maximum = 10; <K1> = 9; <K2> = 10; };
                 xkb_types "(unnamed)" { include "complete" };
                 xkb_compatibility "(unnamed)" { include "complete" };
-                xkb_symbols "(unnamed)" { key <K1> {[ v, V ]}; };
+                xkb_symbols "(unnamed)" { key <K1> {[ v, V ]}; key <K2> {[ VoidSymbol ]}; };
                 };
                 """;
             var data = Encoding.UTF8.GetBytes(map + "\0");
