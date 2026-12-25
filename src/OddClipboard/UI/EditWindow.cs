@@ -15,6 +15,9 @@ namespace OddClipboard.UI;
 /// <summary>Changes a copy before it is pasted, or a snippet for good.</summary>
 internal sealed class EditWindow : Window
 {
+    /// <summary>What it can show within a few seconds.</summary>
+    internal const int MostLetters = 2_000_000;
+
     private readonly Running _running;
     private readonly ClipEntry? _entry;
     private readonly bool _isSnippet;
@@ -81,12 +84,12 @@ internal sealed class EditWindow : Window
             names.Children.Add(_title);
             Grid.SetColumn(_group, 2);
             names.Children.Add(_group);
-            var keys = ShortcutBox.Create("Shortcut", () => _keys, (modifiers, key) => _keys = IsFree(modifiers, key) ? (modifiers, key) : _keys, (modifiers, key) => ShortcutBox.ProblemOf(_running.Settings.Current, "", modifiers, key), text =>
+            var keys = ShortcutBox.Create("Shortcut", () => _keys, (modifiers, key) => _keys = IsFree(modifiers, key) ? (modifiers, key) : _keys, (modifiers, key) => ShortcutBox.ProblemOf(_running.Settings.Current, "", modifiers, key) ?? OtherWith(modifiers, key), text =>
             {
                 if (text.Length > 0 || _isTold)
                     Tell(text);
                 _isTold = false;
-            }, empty: "No shortcut");
+            }, empty: "No shortcut", then: () => _text!.Focus());
             keys.ToolTip = Parts.T("The shortcut that pastes it");
             Grid.SetColumn(keys, 4);
             names.Children.Add(keys);
@@ -169,6 +172,10 @@ internal sealed class EditWindow : Window
         _hint.SetResourceReference(TextBlock.ForegroundProperty, text.Length > 0 ? "SystemFillColorCautionBrush" : "TextFillColorSecondaryBrush");
     }
 
+    /// <summary>Two snippets can't have the same shortcut, and the other one must not lose it without a word.</summary>
+    private string? OtherWith(uint modifiers, uint key) => _running.History.SnippetWith(modifiers, key, _entry?.Id ?? 0) is { } other
+        ? Parts.T("The snippet {0} already has {1}. Choose another one.", EntryLook.TitleOf(other), HotkeyFormatter.Format(modifiers, key)) : null;
+
     /// <summary>Tried right away, so that nobody saves a shortcut that another app has.</summary>
     private bool IsFree(uint modifiers, uint key)
     {
@@ -248,10 +255,13 @@ internal sealed class EditWindow : Window
             return;
         Close();
         if (_target is not null)
-            _running.ShowPickerAt(_target, _savedAs);
+            _running.ShowPickerAt(_target, _savedAs, _former);
     }
 
     private long _savedAs;
+
+    /// <summary>What was there before, for Ctrl+Z in the list.</summary>
+    private History.Former? _former;
 
     internal bool Save()
     {
@@ -262,7 +272,10 @@ internal sealed class EditWindow : Window
             _savedAs = _running.History.AddSnippet(_title.Text, _text.Text, _group.Text, _keys).Id;
         else
         {
-            if (_text.Text != _saved.Split('\0')[2] && !_running.History.Edit(_entry.Id, _text.Text))
+            bool isNew = _text.Text != _saved.Split('\0')[2];
+            if (isNew)
+                _former ??= _running.History.Remember(_entry.Id);
+            if (isNew && !_running.History.Edit(_entry.Id, _text.Text))
             {
                 // It got too old, or was deleted, while this window was open. What was written is kept as a new one.
                 if (_isSnippet)
@@ -289,6 +302,9 @@ internal sealed class EditWindow : Window
         // A new snippet that is pasted right away was still meant to be kept.
         if (_isSnippet)
             Save();
+        // What was changed for this once is a copy of its own. The one it was made from stays as it is.
+        else if (_text.Text != _saved.Split('\0')[2] && !_running.Settings.Current.IsPausedNow)
+            _running.History.Add(ClipContent.FromText(_text.Text), _entry?.SourceApp, onlyInMemory: _entry?.IsSensitive == true);
         string text = _text.Text;
         _saved = State();
         Close();

@@ -172,11 +172,11 @@ public partial class SettingsWindow
         _shownHistory = HistoryPageOf(_running.Settings.Current);
         page.Children.Add(Section("How long", first: true));
         page.Children.Add(Card("\uE8FD", "Number of copies", "Older ones go first. What you pinned and your snippets always stay.",
-            Choice(all => all.KeepItems, (all, value) => all.KeepItems = value, (100, "100"), (500, "500"), (1000, "1,000"), (5000, "5,000"), (20000, "20,000"), (0, "No limit"))));
+            Choice(all => all.KeepItems, (all, value) => all.KeepItems = value, DeletesNow, (100, "100"), (500, "500"), (1000, "1,000"), (5000, "5,000"), (20000, "20,000"), (0, "No limit"))));
         page.Children.Add(Card("\uE823", "Age", "Copies older than this are deleted.",
-            Choice(all => all.KeepDays, (all, value) => all.KeepDays = value, (1, "1 day"), (7, "1 week"), (30, "1 month"), (90, "3 months"), (365, "1 year"), (0, "No limit"))));
+            Choice(all => all.KeepDays, (all, value) => all.KeepDays = value, DeletesNow, (1, "1 day"), (7, "1 week"), (30, "1 month"), (90, "3 months"), (365, "1 year"), (0, "No limit"))));
         page.Children.Add(Card("\uE964", "Space on the disk", "All copies together, with their pictures.",
-            Choice(all => all.KeepMegabytes, (all, value) => all.KeepMegabytes = value, (100, "100 MB"), (512, "512 MB"), (2048, "2 GB"), (10240, "10 GB"), (0, "No limit"))));
+            Choice(all => all.KeepMegabytes, (all, value) => all.KeepMegabytes = value, DeletesNow, (100, "100 MB"), (512, "512 MB"), (2048, "2 GB"), (10240, "10 GB"), (0, "No limit"))));
 
         page.Children.Add(Section("What"));
         page.Children.Add(Card("\uE91B", "Pictures", "Screenshots and pictures from websites and apps.", Switch(all => all.KeepPictures, (all, on) => all.KeepPictures = on)));
@@ -206,6 +206,16 @@ public partial class SettingsWindow
         var delete = Push("Delete...", () => { });
         delete.Click += (_, _) => ChooseWhatToDelete(delete);
         page.Children.Add(Card("\uE74D", "Delete the history", "All of it, or only the last minutes. What you pinned and your snippets stay.", delete));
+    }
+
+    /// <summary>A lower limit deletes what is over it. A slip in a list must not cost anyone their history.</summary>
+    private bool DeletesNow(Action<Settings> change)
+    {
+        var now = _running.Settings.Current;
+        var chosen = new Settings { KeepItems = now.KeepItems, KeepDays = now.KeepDays, KeepMegabytes = now.KeepMegabytes };
+        change(chosen);
+        int count = _running.History.CountOver(chosen.Limits) - _running.History.CountOver(now.Limits);
+        return count <= 0 || Confirm.Ask(this, "Delete older copies?", Parts.Count(count, "1 copy is over this limit, and is deleted for good.", "{0} copies are over this limit, and are deleted for good."), "Delete", "Cancel");
     }
 
     private void ChooseWhatToDelete(UIElement below)
@@ -282,21 +292,24 @@ public partial class SettingsWindow
             return;
         }
 
-        if (isOther)
-        {
-            await Work(button, note, "Adding the copies...", () => Parts.Count(OtherHistories.Import(_running.History, dialog.FileName), "1 copy was in the file.", "{0} copies were in the file."));
+        string? password = null;
+        if (!isOther && (password = PasswordWindow.Ask(this, "Add copies from a file", "The password that you chose when you saved it.", "Add", twice: false)) is null)
             return;
-        }
+        await Work(button, note, "Adding the copies...", () => WhatCameIn(HistoryFile.Add(_running.History, _running.Settings, dialog.FileName, password)));
+    }
 
-        if (PasswordWindow.Ask(this, "Add copies from a file", "The password that you chose when you saved it.", "Add", twice: false) is not { } password)
-            return;
-        await Work(button, note, "Adding the copies...", () =>
-        {
-            using var file = System.IO.File.OpenRead(dialog.FileName);
-            var (count, isWhole) = HistoryBackup.Import(_running.History, file, password);
-            string added = Parts.Count(count, "1 copy was in the file.", "{0} copies were in the file.");
-            return isWhole ? added : added + " " + Parts.T("The end of the file is missing.");
-        });
+    internal static string WhatCameIn(HistoryFile.Added added)
+    {
+        var said = new List<string> { Parts.Count(added.Count, "1 copy was in the file.", "{0} copies were in the file.") };
+        if (added.New < added.Count)
+            said.Add(Parts.T("{0} of them are new.", added.New.ToString("N0", LocalizationService.CurrentCulture)));
+        if (added.Secrets > 0)
+            said.Add(Parts.T("{0} more look like a password or a card number, and stayed out.", added.Secrets.ToString("N0", LocalizationService.CurrentCulture)));
+        if (added.IsRoomier)
+            said.Add(Parts.T("The limits at the top of this page are higher now, so that none of them is deleted."));
+        if (!added.IsWhole)
+            said.Add(Parts.T("The end of the file is missing."));
+        return string.Join(" ", said);
     }
 
     /// <summary>Something that takes a moment, with a word about it and about how it went.</summary>
@@ -336,8 +349,10 @@ public partial class SettingsWindow
             var (title, about) = RuleWindow.Describe(rule);
             var on = Switch(all => at < all.Rules.Count && !all.Rules[at].IsOff, (all, isOn) =>
             {
-                if (at < all.Rules.Count)
-                    all.Rules[at].IsOff = !isOn;
+                if (at >= all.Rules.Count)
+                    return;
+                all.Rules[at].IsOff = !isOn;
+                _shownHistory = HistoryPageOf(all); // the switch shows it already
             });
             AutomationProperties.SetName(on, title);
             var edit = Parts.IconButton("\uE70F", "Edit", () =>
@@ -453,7 +468,7 @@ public partial class SettingsWindow
     private string _shownHistory = "";
 
     /// <summary>What the history page is built from, besides its switches.</summary>
-    private static string HistoryPageOf(Settings all) => all.SyncFolder + "\n" + string.Join('\n', all.Rules.Select(rule => $"{rule.Find}|{rule.IsPattern}|{rule.App}|{rule.Does}|{rule.With}"));
+    private static string HistoryPageOf(Settings all) => all.SyncFolder + "\n" + string.Join('\n', all.Rules.Select(rule => $"{rule.Find}|{rule.IsPattern}|{rule.App}|{rule.Does}|{rule.With}|{rule.IsOff}"));
 
     private void FillPrivacy(StackPanel page)
     {
@@ -545,6 +560,8 @@ public partial class SettingsWindow
     private void SettingsChanged() => Dispatcher.BeginInvoke(() =>
     {
         var settings = _running.Settings.Current;
+        foreach (var (_, show) in _shows.ToArray())
+            show();
         if (_pages.ContainsKey(PrivacyTab) && (settings.IsPausedNow != _wasPaused || settings.LeftOutApps.Count != _leftOut || settings.SyncFolder is not null != _wasShared))
             Again(PrivacyTab);
         if (_pages.ContainsKey(HistoryTab) && HistoryPageOf(settings) != _shownHistory)

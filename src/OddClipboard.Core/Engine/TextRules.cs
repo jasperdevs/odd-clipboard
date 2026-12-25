@@ -228,7 +228,9 @@ public static partial class TextRules
     {
         if (PlaceOf(text, query, out _) is not { } place)
             return null;
-        int start = Math.Max(0, place - 24);
+        // Enough to fill the line, when there is not much after it.
+        const int fits = 48;
+        int start = Math.Max(0, Math.Min(place - 24, text.Length - fits));
         // From the start of a word, if there is one near.
         while (start > 0 && start < place && !char.IsWhiteSpace(text[start - 1]))
             start++;
@@ -239,6 +241,8 @@ public static partial class TextRules
     public static bool LooksLikeCode(string text)
     {
         var part = text.Length > 4000 ? text[..4000] : text;
+        if (Command().IsMatch(part) || part.Trim() is ['{', .., '}'] or ['[', .., ']'] && part.Contains("\":", StringComparison.Ordinal))
+            return true;
         var lines = part.Split('\n').Where(line => line.Trim().Length > 0).ToArray();
         if (lines.Length == 0)
             return false;
@@ -248,6 +252,10 @@ public static partial class TextRules
         double share = (double)signs / part.Length;
         return lines.Length == 1 ? share > 0.09 && part.Length > 12 : share > 0.03 && (ends * 2 >= lines.Length || indented * 3 >= lines.Length) || share > 0.08;
     }
+
+    /// <summary>A line for a terminal or a database, by how it starts.</summary>
+    [GeneratedRegex(@"\A\s*(?:(?:\$ )?(?:git|npm|npx|pnpm|docker|kubectl|ssh|scp|curl|sudo|winget|cargo|dotnet) [^\s.,]\S*[^\n]*(?<![.?!])\s*\z|SELECT\s.+\sFROM\s|INSERT INTO\s|UPDATE\s.+\sSET\s|DELETE FROM\s|CREATE TABLE\s)", RegexOptions.Singleline)]
+    private static partial Regex Command();
 
     private static string OneLineOf(string text, int limit)
     {

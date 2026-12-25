@@ -248,18 +248,31 @@ internal sealed partial class PickerWindow
             return;
         _marked.Clear();
         if (_running.History.Delete(ids) is { Items.Count: > 0 } deleted)
-            _deleted.Add(deleted);
+            _deleted.Add((deleted, null));
         (_typedSince, _sayDeleted) = (false, true);
         Refresh();
     }
 
     private void Undo()
     {
-        if (_deleted is not [.., var deleted])
+        if (_deleted is not [.., var last])
             return;
         _deleted.RemoveAt(_deleted.Count - 1);
         _sayDeleted = _deleted.Count > 0;
+        if (last.Former is { } former)
+        {
+            _running.History.PutBack(former);
+            Refresh(select: former.Id);
+            return;
+        }
+
+        var deleted = last.Deleted!;
+        long[] before = [.. deleted.Items.Select(item => item.Entry.Id)];
         _running.History.Restore(deleted);
+        // They have other numbers now, and one of them may have been edited before.
+        for (int i = 0; i < _deleted.Count; i++)
+            if (_deleted[i].Former is { } older && Array.IndexOf(before, older.Id) is >= 0 and var at)
+                _deleted[i] = (null, older with { Id = deleted.Items[at].Entry.Id });
         Refresh(select: deleted.Items[0].Entry.Id);
     }
 
@@ -285,14 +298,24 @@ internal sealed partial class PickerWindow
 
     private void EditSelected()
     {
-        if (Selected is { } entry && entry.Kind is not (ClipKind.Image or ClipKind.Files) && _running.History.Load(entry.Id)?.Text is { } text)
+        if (Selected is { } entry && entry.Kind is not (ClipKind.Image or ClipKind.Files) && _running.History.Load(entry.Id)?.Text is { } text && !IsTooLong(text))
             OpenEditor(new EditWindow(_running, entry, text, _target));
     }
 
     private void SaveAsSnippet()
     {
-        if (Selected is { } entry && _running.History.Load(entry.Id)?.Text is { Length: > 0 } text)
+        if (Selected is { } entry && _running.History.Load(entry.Id)?.Text is { Length: > 0 } text && !IsTooLong(text))
             OpenEditor(new EditWindow(_running, entry.IsSnippet ? entry : null, text, _target, isSnippet: true));
+    }
+
+    /// <summary>The editor would take many seconds to show it, and more for each letter.</summary>
+    private bool IsTooLong(string text)
+    {
+        if (text.Length <= EditWindow.MostLetters)
+            return false;
+        _note = Parts.T("Too long to edit here. The menu can save it as a file.");
+        ShowStatus();
+        return true;
     }
 
     private void NewSnippet() => OpenEditor(new EditWindow(_running, null, "", _target, isSnippet: true));
@@ -349,6 +372,13 @@ internal sealed partial class PickerWindow
             menu.Items.Add(Parts.Item("Open the folder", OpenSelected, K("Ctrl+O")));
 
         menu.Items.Add(new Separator());
+        if (entry.IsSensitive)
+            menu.Items.Add(Parts.Item("Show what is hidden", () =>
+            {
+                if (!_running.Settings.Current.ShowPreview)
+                    TogglePreview();
+                _preview.Reveal();
+            }));
         if (!entry.IsSnippet)
             menu.Items.Add(Parts.Item(entry.IsPinned ? "Unpin" : "Pin", PinSelected, K("Ctrl+P")));
         if (entry is { IsPinned: true, IsSnippet: false } && (_onTop > 1 || _filter == PickerFilter.Pinned))

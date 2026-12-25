@@ -153,7 +153,7 @@ internal sealed class PickerRow : ListBoxItem
         {
             if (start > at)
                 EmojiPicture.Add(block, text[at..start]);
-            EmojiPicture.Add(block, text.Substring(start, length), FontWeights.Bold);
+            EmojiPicture.Add(block, text.Substring(start, length), FontWeights.SemiBold);
             at = start + length;
         }
 

@@ -21,14 +21,15 @@ public static class OtherHistories
 
     /// <summary>Adds what is in the file. What is here already stays, once. Secrets are left where they are.</summary>
     /// <returns>How many copies came in.</returns>
-    public static int Import(History history, string path)
+    public static int Import(History history, string path, out int secrets)
     {
+        secrets = 0;
         try
         {
             using var database = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = path, Mode = SqliteOpenMode.ReadOnly, Pooling = false, DefaultTimeout = 5 }.ToString());
             database.Open();
-            return Has(database, "Main") && Has(database, "Data") ? Ditto(history, database)
-                : Has(database, "ZHISTORYITEM") && Has(database, "ZHISTORYITEMCONTENT") ? Maccy(history, database)
+            return Has(database, "Main") && Has(database, "Data") ? Ditto(history, database, ref secrets)
+                : Has(database, "ZHISTORYITEM") && Has(database, "ZHISTORYITEMCONTENT") ? Maccy(history, database, ref secrets)
                 : throw new SyncProblem(Unknown);
         }
         catch (SqliteException)
@@ -45,10 +46,16 @@ public static class OtherHistories
         return Convert.ToInt64(ask.ExecuteScalar()) > 0;
     }
 
-    private static bool Bring(History history, ClipContent content, DateTime copied, string? group, string? app, bool pinned)
+    private static bool Bring(History history, ClipContent content, DateTime copied, string? group, string? app, bool pinned, ref int secrets)
     {
-        if (content.Formats.Count == 0 || content.Text is { } text && SecretFinder.Find(text) != SecretKind.None)
+        if (content.Formats.Count == 0)
             return false;
+        if (content.Text is { } text && SecretFinder.Find(text) != SecretKind.None)
+        {
+            secrets++;
+            return false;
+        }
+
         copied = copied > DateTime.UtcNow || copied.Year < 1990 ? DateTime.UtcNow : copied;
         history.Bring(content, news =>
         {
@@ -70,7 +77,7 @@ public static class OtherHistories
         }
     }
 
-    private static int Ditto(History history, SqliteConnection database)
+    private static int Ditto(History history, SqliteConnection database, ref int secrets)
     {
         var clips = new List<(long Id, DateTime Copied, bool Stays, string? Group, string? Text)>();
         using (var ask = database.CreateCommand())
@@ -106,14 +113,14 @@ public static class OtherHistories
             // Very old ones have only what Ditto showed of them.
             if (content.Formats.Count == 0 && formats.Count == 0 && !string.IsNullOrWhiteSpace(one.Text))
                 content = ClipContent.FromText(one.Text);
-            if (Bring(history, content, one.Copied, one.Group, null, one.Stays))
+            if (Bring(history, content, one.Copied, one.Group, null, one.Stays, ref secrets))
                 count++;
         }
 
         return count;
     }
 
-    private static int Maccy(History history, SqliteConnection database)
+    private static int Maccy(History history, SqliteConnection database, ref int secrets)
     {
         var clips = new List<(long Id, DateTime Copied, string? App, bool IsPinned)>();
         using (var ask = database.CreateCommand())
@@ -154,7 +161,7 @@ public static class OtherHistories
                 formats = [new ClipFormat(ClipFormats.Files, Encoding.UTF8.GetBytes(string.Join('\n', files)))];
             else if (picture is not null && PictureFiles.TryReadSize(picture, out _, out _) && formats.All(format => format.Name != ClipFormats.Text))
                 formats.Add(new ClipFormat(ClipFormats.Png, picture));
-            if (Bring(history, new ClipContent(formats), one.Copied, null, one.App, one.IsPinned))
+            if (Bring(history, new ClipContent(formats), one.Copied, null, one.App, one.IsPinned, ref secrets))
                 count++;
         }
 

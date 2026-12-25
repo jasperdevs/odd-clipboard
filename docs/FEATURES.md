@@ -41,6 +41,7 @@ Everything in the window works in a terminal too. A test compares this page with
 | Fill in | `oddclipboard paste Reply --fill Name=Anna` |
 | Snippets | `oddclipboard snippets`, `oddclipboard open snippets` |
 | Pin | `oddclipboard pin 42`, `oddclipboard unpin 42` |
+| Show what is hidden | `oddclipboard get 42` |
 | Move up | `oddclipboard pin 42 --first` |
 | Move down | `oddclipboard pin 42 --first`, for those that should be above it |
 | Pinned copies on top | `oddclipboard settings pinned-first on` |

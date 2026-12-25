@@ -286,7 +286,7 @@ public static partial class CommandLine
     {
         int count = call.Number("limit") ?? 20;
         if (call.Words.Count > 0 && !(int.TryParse(call.Words[0], NumberStyles.None, CultureInfo.InvariantCulture, out count) && count > 0))
-            throw new CommandProblem($"How many? \"{call.Words[0]}\" is no number.", ExitCode.NotUnderstood);
+            throw new CommandProblem($"How many? \"{call.Words[0]}\" can't be it. It has to be a number from 1 on.", ExitCode.NotUnderstood);
         bool snippets = call.Option("kind") is not null || call.Option("group") is not null;
         return Print(call, call.Place.History(false).Entries.Where(entry => snippets || !entry.IsSnippet).Where(Asked(call)).Take(count));
     }
@@ -499,6 +499,13 @@ public static partial class CommandLine
     private static (uint Modifiers, uint Key)? KeysOf(Call call) => call.Option("keys") is not { } text ? null
         : KeyNames.Parse(text) is { } keys ? KeyNames.ProblemOf(call.Place.Settings.Current, "", keys.Modifiers, keys.Key) is { } problem ? throw new CommandProblem(SettingName.Said(problem, keys), ExitCode.NotUnderstood) : keys : throw new CommandProblem($"--keys can't be \"{text}\". It can be something like Ctrl+Alt+A, or none.", ExitCode.NotUnderstood);
 
+    /// <summary>Another snippet must not lose its shortcut without a word.</summary>
+    private static void NeedsFree(History history, (uint Modifiers, uint Key)? keys, long id)
+    {
+        if (keys is { } chosen && history.SnippetWith(chosen.Modifiers, chosen.Key, id) is { } other)
+            throw new CommandProblem($"The snippet \"{Call.NameOf(other)}\" already has that shortcut. Choose another one, or take it away there first with --keys none.");
+    }
+
     /// <summary>The running app takes them from the system, and another app may have them already.</summary>
     private static int Took(Call call, long id, int code)
     {
@@ -622,6 +629,7 @@ public static partial class CommandLine
             throw new CommandProblem("Only snippets have a shortcut.", ExitCode.NotUnderstood);
         if (text is not null && entry.Kind is ClipKind.Image or ClipKind.Files)
             throw new CommandProblem("Only texts can be edited.", ExitCode.NotUnderstood);
+        NeedsFree(history, keys, entry.Id);
         if (name is not null)
             history.SetTitle(entry.Id, name);
         if (text is not null && !history.Edit(entry.Id, text))
@@ -674,6 +682,7 @@ public static partial class CommandLine
             throw new CommandProblem("There is nothing in the text.");
         var history = call.Place.History(true);
         var entry = history.Entries.FirstOrDefault(one => one.IsSnippet && string.Equals(one.Title, name, StringComparison.CurrentCultureIgnoreCase));
+        NeedsFree(history, keys, entry?.Id ?? 0);
         if (entry is null)
             entry = history.AddSnippet(name, text, call.Option("group"));
         else
@@ -815,7 +824,7 @@ public static partial class CommandLine
     {
         int minutes = 0;
         if (call.Words.Count > 0 && !(int.TryParse(call.Words[0], NumberStyles.None, CultureInfo.InvariantCulture, out minutes) && minutes is > 0 and <= 525_600))
-            throw new CommandProblem($"How many minutes? \"{call.Words[0]}\" is no number.", ExitCode.NotUnderstood);
+            throw new CommandProblem($"How many minutes? \"{call.Words[0]}\" can't be it. It has to be a number from 1 on.", ExitCode.NotUnderstood);
         Change(call, all => (all.IsPaused, all.PausedUntil) = (true, minutes > 0 ? DateTime.UtcNow.AddMinutes(minutes) : null));
         return call.Done(minutes > 0 ? $"Paused for {minutes} {(minutes == 1 ? "minute" : "minutes")}." : "Paused. New copies are not kept.");
     }
@@ -1161,14 +1170,15 @@ public static partial class CommandLine
         string path = call.FilesOf(call.Words[0]).First();
         try
         {
-            if (OtherHistories.IsOne(path))
-                return call.Done($"{OtherHistories.Import(call.Place.History(true), path)} copies were in it.");
-            string password = Password(call, "import " + call.Words[0]);
-            using var file = File.OpenRead(path);
-            var (count, isWhole) = HistoryBackup.Import(call.Place.History(true), file, password);
-            if (!isWhole)
-                throw new CommandProblem($"The file is damaged. {count} copies were still in it.");
-            return call.Done($"{count} copies were in it.");
+            string? password = OtherHistories.IsOne(path) ? null : Password(call, "import " + call.Words[0]);
+            var added = HistoryFile.Add(call.Place.History(true), call.Place.Settings, path, password);
+            if (added.Secrets > 0)
+                call.Io.Note($"{added.Secrets} more look like a password or a card number, and stayed out.");
+            if (added.IsRoomier)
+                call.Io.Note("The limits of your history are higher now, so that none of them is deleted. See: oddclipboard settings");
+            if (!added.IsWhole)
+                throw new CommandProblem($"The file is damaged. {added.Count} copies were still in it, {added.New} of them new.");
+            return call.Done($"{added.Count} copies were in it, {added.New} of them new.");
         }
         catch (SyncProblem problem)
         {

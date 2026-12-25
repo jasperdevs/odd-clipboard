@@ -29,7 +29,8 @@ internal static partial class ShortcutBox
 
     /// <param name="problem">Says why these keys can't be taken, or null.</param>
     /// <param name="said">What to tell the user about it, or empty.</param>
-    public static TextBox Create(string name, Func<(uint Modifiers, uint Key)> get, Action<uint, uint> set, Func<uint, uint, string?> problem, Action<string> said, string empty = "None")
+    /// <param name="then">Where the keyboard goes when a shortcut was taken.</param>
+    public static TextBox Create(string name, Func<(uint Modifiers, uint Key)> get, Action<uint, uint> set, Func<uint, uint, string?> problem, Action<string> said, string empty = "None", Action? then = null)
     {
         var box = new TextBox();
         box.SetResourceReference(FrameworkElement.StyleProperty, "HotkeyBox");
@@ -104,6 +105,8 @@ internal static partial class ShortcutBox
             said("");
             set(modifiers, key);
             Stop();
+            if (get() == (modifiers, key))
+                then?.Invoke();
         };
         return box;
     }

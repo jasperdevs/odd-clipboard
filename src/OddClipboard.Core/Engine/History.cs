@@ -562,6 +562,9 @@ public sealed partial class History : IDisposable
     public void SetTitle(long id, string? title) => Update(id, entry => entry.Title = Clean(title));
     public void SetPictureText(long id, string text) => Update(id, entry => entry.PictureText = text.Length > SearchableLength ? text[..SearchableLength] : text, tellOthers: false);
 
+    /// <summary>The other snippet that has this shortcut already.</summary>
+    public ClipEntry? SnippetWith(uint modifiers, uint key, long except) => key == 0 ? null : Entries.FirstOrDefault(entry => entry.IsSnippet && entry.Id != except && (entry.KeyModifiers, entry.Key) == (modifiers, key));
+
     /// <summary>The shortcut that pastes this snippet. Another snippet that had it loses it.</summary>
     public void SetKeys(long id, uint modifiers, uint key)
     {
@@ -584,20 +587,29 @@ public sealed partial class History : IDisposable
     /// Other text for the same entry. Its formatting goes, because it belonged to the old text. False when the entry is gone:
     /// it can get too old while someone is still writing.
     /// </summary>
-    public bool Edit(long id, string text)
+    public bool Edit(long id, string text) => Change(id, ClipContent.FromText(text), null);
+
+    /// <summary>A copy as it was before it was edited.</summary>
+    public sealed record Former(long Id, ClipContent Content, string? PageTitle);
+
+    public Former? Remember(long id) => Find(id) is { } entry && Load(id) is { } content ? new Former(id, content, entry.PageTitle) : null;
+
+    /// <summary>Brings the text back that was there before an edit. False when the copy is gone.</summary>
+    public bool PutBack(Former former) => Change(former.Id, former.Content, former.PageTitle);
+
+    private bool Change(long id, ClipContent content, string? pageTitle)
     {
         IReadOnlyList<string> unshared = [];
         lock (_gate)
         {
             if (_rows.GetValueOrDefault(id) is not { } row)
                 return false;
-            var content = ClipContent.FromText(text);
             var entry = row.Entry;
             entry.Kind = TextRules.KindOf(content);
             entry.Text = Searchable(content, entry.Kind);
             entry.Size = content.Size;
-            entry.Formats = [ClipFormats.Text];
-            entry.PageTitle = null;
+            entry.Formats = [.. content.Formats.Select(format => format.Name)];
+            entry.PageTitle = pageTitle;
             entry.Modified = Now();
             // To the other computers this is another copy, except for a snippet, which stays the same one.
             if (!entry.IsSnippet && entry.Shared is { } old)
@@ -896,40 +908,69 @@ public sealed partial class History : IDisposable
         return ticks >= _believedFrom;
     }
 
+    private int _held;
+
+    /// <summary>As long as this is open, nothing goes for being too old or too much.</summary>
+    internal IDisposable Hold()
+    {
+        Interlocked.Increment(ref _held);
+        return new Held(this);
+    }
+
+    private sealed class Held(History history) : IDisposable
+    {
+        private bool _isOver;
+
+        public void Dispose()
+        {
+            if (!_isOver)
+                Interlocked.Decrement(ref history._held);
+            _isOver = true;
+        }
+    }
+
+    /// <summary>How many copies would go with these limits.</summary>
+    public int CountOver(HistoryLimits limits) => Over(limits, DateTime.UtcNow, countsAge: true, []).Count;
+
+    private List<long> Over(HistoryLimits limits, DateTime now, bool countsAge, List<long> without)
+    {
+        var gone = new List<long>();
+        var others = without.ToHashSet();
+        int items = 0;
+        long bytes = 0;
+        foreach (var entry in Entries)
+        {
+            if (IsKept(entry) || others.Contains(entry.Id))
+                continue;
+            // The newest always stays, however large it is, and does not push out the others.
+            if (++items == 1)
+                continue;
+            bytes += entry.Size;
+            if ((limits.Items > 0 && items > limits.Items) || (limits.Bytes > 0 && bytes > limits.Bytes) || (countsAge && limits.Days > 0 && now - entry.Copied > TimeSpan.FromDays(limits.Days)))
+            {
+                gone.Add(entry.Id);
+                bytes -= entry.Size;
+            }
+        }
+
+        return gone;
+    }
+
     /// <summary>Removes what is over the limits, and secrets older than this. Returns how many went.</summary>
     public int Trim(HistoryLimits limits, TimeSpan secretsFor)
     {
         int count;
         lock (_gate)
         {
-            var gone = new List<long>();
             var secrets = new List<long>();
             var now = DateTime.UtcNow;
             long ticks = Environment.TickCount64;
             bool believes = Believes(now, ticks);
-            int items = 0;
-            long bytes = 0;
             foreach (var entry in Entries)
-            {
                 // By both clocks: one can be set, and the other may stand still while the computer sleeps.
                 if (entry.IsSensitive && (now - entry.Copied > secretsFor || ticks - entry.Ticks > secretsFor.TotalMilliseconds))
-                {
                     secrets.Add(entry.Id);
-                    continue;
-                }
-
-                if (IsKept(entry))
-                    continue;
-                // The newest always stays, however large it is, and does not push out the others.
-                if (++items == 1)
-                    continue;
-                bytes += entry.Size;
-                if ((limits.Items > 0 && items > limits.Items) || (limits.Bytes > 0 && bytes > limits.Bytes) || (believes && limits.Days > 0 && now - entry.Copied > TimeSpan.FromDays(limits.Days)))
-                {
-                    gone.Add(entry.Id);
-                    bytes -= entry.Size;
-                }
-            }
+            var gone = Volatile.Read(ref _held) > 0 ? [] : Over(limits, now, believes, secrets);
 
             // Tried again in a minute.
             count = (Remove(secrets, quietly: true) ? secrets.Count : 0) + (Remove(gone, quietly: true) ? gone.Count : 0);

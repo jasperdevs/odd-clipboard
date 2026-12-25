@@ -48,7 +48,7 @@ public class OtherHistoryTests : InFolder
 
         Assert.True(OtherHistories.IsOne(path));
         using var history = History.InMemory();
-        Assert.Equal(3, OtherHistories.Import(history, path));
+        Assert.Equal(3, OtherHistories.Import(history, path, out _));
         Assert.Equal(["House.pdf", "newer", "older"], history.Entries.Select(entry => entry.Text.Contains("House", StringComparison.Ordinal) ? "House.pdf" : entry.Text));
         var (newer, older) = (history.Entries[1], history.Entries[2]);
         Assert.True(newer.IsPinned);
@@ -56,7 +56,7 @@ public class OtherHistoryTests : InFolder
         Assert.Equal("Work", older.Group);
         Assert.Equal(now - 20, new DateTimeOffset(older.Copied).ToUnixTimeSeconds());
         // A second time changes nothing.
-        OtherHistories.Import(history, path);
+        OtherHistories.Import(history, path, out _);
         Assert.Equal(3, history.Entries.Count);
     }
 
@@ -72,10 +72,35 @@ public class OtherHistoryTests : InFolder
             (item, [2, now - 8, null, null]), (content, [2, "public.file-url", "file:///Users/a/One.txt"u8.ToArray()]), (content, [2, "public.file-url", "file:///Users/a/Two.txt"u8.ToArray()]));
 
         using var history = History.InMemory();
-        Assert.Equal(2, OtherHistories.Import(history, path));
+        Assert.Equal(2, OtherHistories.Import(history, path, out _));
         Assert.Equal(ClipKind.Files, history.Entries[0].Kind);
         Assert.Equal(2, history.Load(history.Entries[0].Id)!.Files.Count);
         Assert.Equal(("hi", "com.apple.Notes", true), (history.Entries[1].Text, history.Entries[1].SourceApp, history.Entries[1].IsPinned));
+    }
+
+    [Fact]
+    public void A_history_of_years_stays_after_it_was_added()
+    {
+        long now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        string path = Made("Ditto.db",
+            "CREATE TABLE Main(lID INTEGER PRIMARY KEY, lDate INTEGER, mText TEXT, lDontAutoDelete INTEGER, bIsGroup INTEGER, lParentID INTEGER);" +
+            "CREATE TABLE Data(lID INTEGER PRIMARY KEY, lParentID INTEGER, strClipBoardFormat TEXT, ooData BLOB);" +
+            $"WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 1500) INSERT INTO Main SELECT i, {now} - i * 43200, 'clip ' || i, 0, 0, -1 FROM n",
+            ("INSERT INTO Main VALUES(9000, $a, 'secret', 0, 0, -1)", [now]), ("INSERT INTO Data VALUES(1, 9000, 'CF_UNICODETEXT', $a)", [Wide("4111 1111 1111 1111")]));
+        using var history = History.InMemory();
+        var settings = new SettingsFile(Path.Combine(Folder, "settings.json"));
+        history.Add(ClipContent.FromText("clip 1"));
+
+        var added = HistoryFile.Add(history, settings, path, null);
+
+        Assert.Equal(new HistoryFile.Added(1500, 1499, 1, true, true), added);
+        Assert.Equal((5000, 0, 512), (settings.Current.KeepItems, settings.Current.KeepDays, settings.Current.KeepMegabytes));
+        Assert.Equal(0, history.Trim(settings.Current.Limits, TimeSpan.FromMinutes(10)));
+        // Again, nothing is new, and the limits are left alone.
+        Assert.Equal((0, false), HistoryFile.Add(history, settings, path, null) is var again ? (again.New, again.IsRoomier) : default);
+        // What a lower limit would cost is said before.
+        Assert.Equal(1400, history.CountOver(new HistoryLimits(100, 0, 0)));
+        Assert.Equal(1400, history.Trim(new HistoryLimits(100, 0, 0), TimeSpan.FromMinutes(10)));
     }
 
     [Fact]
@@ -84,7 +109,7 @@ public class OtherHistoryTests : InFolder
         string path = Made("other.db", "CREATE TABLE Things(a)");
         var before = File.ReadAllBytes(path);
         using var history = History.InMemory();
-        Assert.Throws<SyncProblem>(() => OtherHistories.Import(history, path));
+        Assert.Throws<SyncProblem>(() => OtherHistories.Import(history, path, out _));
         Assert.Equal(before, File.ReadAllBytes(path));
         File.WriteAllText(Path.Combine(Folder, "words.txt"), "hello");
         Assert.False(OtherHistories.IsOne(Path.Combine(Folder, "words.txt")));

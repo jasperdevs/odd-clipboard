@@ -55,9 +55,7 @@ internal static class EntryLook
     public static string DetailsOf(ClipEntry entry, DateTime now)
     {
         var parts = new List<string>();
-        if (entry.IsSnippet)
-            parts.Add(TextRules.OneLine(entry.Text, 80));
-        else
+        if (!entry.IsSnippet)
         {
             parts.Add(Ago(entry.Copied, now));
             if (entry.SourceApp is { Length: > 0 } app)
@@ -80,6 +78,9 @@ internal static class EntryLook
             parts.Add(group);
         if (entry.IsSnippet && entry.Key != 0)
             parts.Add(OddSnap.Helpers.HotkeyFormatter.Format(entry.KeyModifiers, entry.Key));
+        // Last, because it is what may be cut off.
+        if (entry.IsSnippet)
+            parts.Add(TextRules.OneLine(entry.Text, 80));
         return string.Join("  ·  ", parts.Where(part => part.Length > 0));
     }
 

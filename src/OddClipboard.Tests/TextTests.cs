@@ -15,6 +15,17 @@ public class TextTests
     [InlineData("مرحبا بالعالم", ClipKind.Text)]
     public void Tells_what_a_text_is(string text, ClipKind kind) => Assert.Equal(kind, TextRules.KindOf(ClipContent.FromText(text)));
 
+    [Theory]
+    [InlineData("git push origin main", true)]
+    [InlineData("SELECT name FROM people WHERE age > 30", true)]
+    [InlineData("{\"name\": \"Ada\", \"age\": 36}", true)]
+    [InlineData("npm install --save-dev vite", true)]
+    [InlineData("Select a chair from the list and update it", false)]
+    [InlineData("[1] See the first note.", false)]
+    [InlineData("Git is what we use. It works well.", false)]
+    [InlineData("Best regards, Ada", false)]
+    public void Code_is_known_by_how_it_starts(string text, bool isCode) => Assert.Equal(isCode, TextRules.LooksLikeCode(text));
+
     [Fact]
     public void Reads_colors()
     {
@@ -113,6 +124,8 @@ public class TextTests
         Assert.Empty(Searcher.Find(history.Entries, "9001", history));
         Assert.Contains("Line 4155: a cup", TextRules.Around(lines, "line 4155:", 60));
         Assert.Contains("4155", TextRules.Around(lines, "4155 coffee", 60));
+        // What fits is not cut off, only because the word is at the end.
+        Assert.Contains("Delivery", TextRules.Around("Our office is closed. Delivery: Hauptstrasse 12, 10115 Berlin", "berlin", 120));
     }
 
     [Fact]

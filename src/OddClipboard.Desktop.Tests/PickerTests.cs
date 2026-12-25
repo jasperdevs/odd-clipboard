@@ -177,6 +177,26 @@ public class PickerTests
     });
 
     [Fact]
+    public void The_text_before_an_edit_comes_back() => With(open =>
+    {
+        var history = open.Running.History;
+        long id = history.Add(new ClipContent([new ClipFormat(ClipFormats.Text, "Umbrella"u8.ToArray()), new ClipFormat(ClipFormats.Html, "<b>Umbrella</b>"u8.ToArray())]))!.Id;
+        var former = history.Remember(id);
+        Assert.True(history.Edit(id, "gone"));
+        open.Window.Dismiss();
+        open.Window.OpenAt(new PasteTarget(0, null, null), id, former);
+        AppThread.Settle();
+        // Deleted after it, so it has another number when it is back.
+        AppThread.Press(open.Window, PhysicalKey.Delete);
+        AppThread.Press(open.Window, PhysicalKey.Z, AppThread.CommandKey);
+        Assert.Contains(history.Entries, entry => entry.Text == "gone");
+        AppThread.Press(open.Window, PhysicalKey.Z, AppThread.CommandKey);
+        var back = Assert.Single(history.Entries, entry => entry.Text == "Umbrella");
+        Assert.NotNull(history.Load(back.Id)!.Get(ClipFormats.Html));
+        Assert.DoesNotContain(history.Entries, entry => entry.Text == "gone");
+    });
+
+    [Fact]
     public void What_is_far_behind_the_start_of_a_text_is_shown() => With(open =>
     {
         open.Running.History.Add(ClipContent.FromText(string.Join('\n', Enumerable.Range(1, 5000).Select(i => $"Line {i}: a cup of coffee")) + "\nThe marmalade is on the shelf"));

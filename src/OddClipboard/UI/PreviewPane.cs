@@ -59,6 +59,20 @@ internal sealed class PreviewPane : Border
         ((Border)_facts.Parent).Visibility = Visibility.Collapsed;
     }
 
+    private ClipEntry? _hidden;
+    private string? _text;
+
+    /// <summary>Shows the secret that is chosen, as its button does.</summary>
+    public void Reveal()
+    {
+        if (_hidden is not { } entry)
+            return;
+        _showsSecret = true;
+        _shown = -1;
+        Show(entry, _query);
+        _showsSecret = true;
+    }
+
     /// <summary>The same copy again changes nothing, so a text that was scrolled stays where it is.</summary>
     public void Show(ClipEntry? entry, string query)
     {
@@ -68,21 +82,17 @@ internal sealed class PreviewPane : Border
             return;
         }
 
-        if (entry.Id == _shown && query == _query)
+        // An edited one has another text.
+        if (entry.Id == _shown && query == _query && ReferenceEquals(entry.Text, _text))
             return;
         if (entry.Id != _shown)
             _showsSecret = false;
-        (_shown, _query) = (entry.Id, query);
+        (_shown, _query, _text) = (entry.Id, query, entry.Text);
         int version = ++_version;
         if (entry is { IsSensitive: true } && !_showsSecret)
         {
-            var show = WindowParts.Answer("Show", () =>
-            {
-                _showsSecret = true;
-                _shown = -1;
-                Show(entry, query);
-                _showsSecret = true;
-            });
+            _hidden = entry;
+            var show = WindowParts.Answer("Show", Reveal);
             show.Focusable = false;
             show.HorizontalAlignment = HorizontalAlignment.Center;
             show.Margin = new Thickness(0, 12, 0, 0);
@@ -91,6 +101,14 @@ internal sealed class PreviewPane : Border
             Put(new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { hidden, show } });
             ShowFacts(entry, null, null);
             return;
+        }
+
+        _hidden = null;
+        // The small one from the list until the large one is read, so that nothing flashes.
+        if (entry.Kind == ClipKind.Image && _running.History.LoadThumbnail(entry.Id) is { } first && PickerRow.Decode(first) is { } early)
+        {
+            Put(Picture(early, entry));
+            ShowFacts(entry, null, null);
         }
 
         // Loading and reading takes a moment for large ones, and the list must go on moving.
@@ -111,11 +129,11 @@ internal sealed class PreviewPane : Border
                     return;
                 Put(entry.Kind switch
                 {
-                    ClipKind.Image when picture is not null => Picture(picture),
+                    ClipKind.Image when picture is not null => Picture(picture, entry),
                     ClipKind.Files => Files(files, picture),
                     ClipKind.Color => Colors(text),
                     ClipKind.Link => Link(entry, text),
-                    _ => Words(text)
+                    _ => Words(text, entry.IsSnippet)
                 });
                 ShowFacts(entry, text, page);
             });
@@ -130,15 +148,17 @@ internal sealed class PreviewPane : Border
 
     // What it is
 
-    private static Border Picture(ImageSource picture) => new()
+    /// <summary>Never larger than it is, and the same size for the small one and the large one.</summary>
+    private static Border Picture(ImageSource picture, ClipEntry entry) => new()
     {
         Padding = new Thickness(16),
-        Child = new Image { Source = picture, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, FlowDirection = System.Windows.FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
+        Child = new Image { Source = picture, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.Both, MaxWidth = entry.Width > 0 ? entry.Width : double.PositiveInfinity, MaxHeight = entry.Height > 0 ? entry.Height : double.PositiveInfinity, FlowDirection = System.Windows.FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }
     };
 
-    private ScrollViewer Words(string text)
+    private ScrollViewer Words(string text, bool isSnippet)
     {
-        bool isCode = TextRules.LooksLikeCode(text);
+        // The blanks of a snippet are no code.
+        bool isCode = TextRules.LooksLikeCode(isSnippet ? System.Text.RegularExpressions.Regex.Replace(text, @"\{[^{}\n]*\}", "") : text);
         var block = Parts.Line("", isCode ? 13 : Sizes.Text, wraps: true);
         if (isCode)
             block.FontFamily = Code;
@@ -150,7 +170,7 @@ internal sealed class PreviewPane : Border
         PickerRow.Mark(block, (from > 0 ? "…\n" : "") + text[from..to] + (to < text.Length ? "…" : ""), _query);
         if (from == 0 && to == text.Length)
             return ScrolledTo(block, text, found);
-        var note = Parts.Line(Parts.T("This is a part of it, because it is so long. {0} shows all of it.", OddSnap.Helpers.HotkeyFormatter.Shown("Ctrl+E")), Sizes.SmallText, "TextFillColorSecondaryBrush", wraps: true);
+        var note = Parts.Line(text.Length > EditWindow.MostLetters ? Parts.T("This is a part of it, because it is so long. The menu can save all of it as a file.") : Parts.T("This is a part of it, because it is so long. {0} shows all of it.", OddSnap.Helpers.HotkeyFormatter.Shown("Ctrl+E")), Sizes.SmallText, "TextFillColorSecondaryBrush", wraps: true);
         note.Margin = new Thickness(0, 12, 0, 0);
         return from > 0 ? Scrolled(new StackPanel { Children = { block, note } }) : ScrolledTo(new StackPanel { Children = { block, note } }, text, found, block);
     }

@@ -255,6 +255,7 @@ public partial class SettingsWindow : Window
         page.Children.Clear();
         _building = tab;
         _found.RemoveAll(one => one.Tab == tab);
+        _shows.RemoveAll(one => one.Tab == tab);
         if (tab == GeneralTab)
             FillGeneral(page);
         else if (tab == HistoryTab)
@@ -293,6 +294,9 @@ public partial class SettingsWindow : Window
 
     private sealed record Found(RadioButton Tab, string Title, string About, FrameworkElement Card, string Also);
     private readonly List<Found> _found = [];
+
+    /// <summary>Shows what a switch or a list is set to now.</summary>
+    private readonly List<(RadioButton Tab, Action Show)> _shows = [];
     private RadioButton? _building;
 
     private void SettingsSearchBox_TextChanged(object sender, TextChangedEventArgs e)
@@ -307,8 +311,18 @@ public partial class SettingsWindow : Window
                 PageOf(tab);
             // Every word has to be somewhere: in its name first, then in the rest of what is said about it.
             var each = words.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-            bool Has(string text) => TextRules.Fold(text) is var folded && each.All(word => folded.Contains(word, StringComparison.Ordinal));
-            foreach (var one in _found.Where(one => Has(one.Title)).Concat(_found.Where(one => Has($"{one.Title} {one.Also} {one.Tab.Content}"))).Concat(_found.Where(one => Has($"{one.Title} {one.About} {one.Also}"))).Distinct().Take(8))
+            bool forgives = false;
+            bool Has(string text) => TextRules.Fold(text) is var folded && each.All(word => folded.Contains(word, StringComparison.Ordinal) || forgives && word.Length > 4 && TextRules.Places(folded, word).Count > 0);
+            Found[] Fitting() => [.. _found.Where(one => Has(one.Title)).Concat(_found.Where(one => Has($"{one.Title} {one.Also} {one.Tab.Content}"))).Concat(_found.Where(one => Has($"{one.Title} {one.About} {one.Also}"))).Distinct().Take(8)];
+            var fitting = Fitting();
+            if (fitting.Length == 0)
+            {
+                // With a typing mistake.
+                forgives = true;
+                fitting = Fitting();
+            }
+
+            foreach (var one in fitting)
             {
                 var title = Parts.Line(one.Title);
                 var where = Parts.Line(one.Tab.Content as string ?? "", Sizes.SmallText, "TextFillColorSecondaryBrush");
@@ -320,7 +334,7 @@ public partial class SettingsWindow : Window
 
         SettingsSearchResults.SelectedIndex = SettingsSearchResults.Items.Count > 0 ? 0 : -1;
         if (words.Length > 0 && SettingsSearchResults.Items.Count == 0)
-            SettingsSearchResults.Items.Add(new ListBoxItem { Content = Parts.Line(Parts.T("No matching settings"), color: "TextFillColorSecondaryBrush"), IsEnabled = false });
+            SettingsSearchResults.Items.Add(new ListBoxItem { Content = Parts.Line(Parts.T(words.Contains("dark", StringComparison.Ordinal) || words.Contains("theme", StringComparison.Ordinal) ? "Light or dark is the same as in your system." : "No matching settings"), color: "TextFillColorSecondaryBrush"), IsEnabled = false });
         SettingsSearchPopup.IsOpen = SettingsSearchResults.Items.Count > 0;
         MenuChanged();
     }
@@ -387,11 +401,16 @@ public partial class SettingsWindow : Window
         ["Start when you sign in"] = "startup boot autostart login",
         ["Use in the terminal"] = "command line console",
         ["Size"] = "font text scale zoom larger bigger",
+        ["Number of copies"] = "limit maximum how many entries items",
+        ["Age"] = "limit expire expiry how long days keep retention",
+        ["Space on the disk"] = "limit maximum storage",
+        ["Largest copy"] = "limit maximum size",
+        ["Several copies together"] = "separator join line break merge",
         ["Disable animations"] = "motion",
         ["Show the chosen copy large"] = "preview",
         ["Pinned copies on top"] = "favorites",
         ["Where it opens"] = "position window place cursor",
-        ["Open clipboard"] = "shortcut hotkey keyboard keys",
+        ["Open clipboard"] = "shortcut hotkey keyboard keys win+v windows",
         ["Paste as plain text"] = "shortcut hotkey keyboard keys formatting",
         ["Paste the copy before the last"] = "shortcut hotkey keyboard keys previous",
         ["Paste with 1 to 9"] = "numbers digits keyboard keys",
@@ -458,16 +477,26 @@ public partial class SettingsWindow : Window
         var toggle = new Wpf.Ui.Controls.ToggleSwitch { IsChecked = get(_running.Settings.Current), OffContent = Parts.T("Off"), OnContent = Parts.T("On"), LabelPosition = "Left".ToLabelPosition() };
         void Changed()
         {
+            if (get(_running.Settings.Current) == (toggle.IsChecked == true))
+                return; // it was changed elsewhere, and is only shown here
             _running.Settings.Change(all => set(all, toggle.IsChecked == true));
             changed?.Invoke();
         }
 
         toggle.Checked += (_, _) => Changed();
         toggle.Unchecked += (_, _) => Changed();
+        _shows.Add((_building!, () =>
+        {
+            if (get(_running.Settings.Current) is var now && now != toggle.IsChecked)
+                toggle.IsChecked = now;
+        }));
         return toggle;
     }
 
-    private ComboBox Choice<T>(Func<Settings, T> get, Action<Settings, T> set, params (T Value, string Text)[] options)
+    private ComboBox Choice<T>(Func<Settings, T> get, Action<Settings, T> set, params (T Value, string Text)[] options) => Choice(get, set, null, options);
+
+    /// <param name="allows">Asks the user first, when it needs that. It gets the change.</param>
+    private ComboBox Choice<T>(Func<Settings, T> get, Action<Settings, T> set, Func<Action<Settings>, bool>? allows, params (T Value, string Text)[] options)
     {
         var box = new ComboBox { MinWidth = 160 };
         var now = get(_running.Settings.Current);
@@ -480,9 +509,29 @@ public partial class SettingsWindow : Window
         box.SelectedIndex = at;
         box.SelectionChanged += (_, _) =>
         {
-            if (box.SelectedIndex is >= 0 and var chosen && chosen < options.Length)
+            if (box.SelectedIndex is not (>= 0 and var chosen) || chosen >= options.Length || EqualityComparer<T>.Default.Equals(options[chosen].Value, get(_running.Settings.Current)))
+                return;
+            if (allows is null)
                 _running.Settings.Change(all => set(all, options[chosen].Value));
+            else
+                // The list has to close first.
+                Dispatcher.BeginInvoke(() =>
+                {
+                    if (box.SelectedIndex == chosen && allows(all => set(all, options[chosen].Value)))
+                        _running.Settings.Change(all => set(all, options[chosen].Value));
+                    else
+                        ShowNow();
+                });
         };
+        // It can be changed in the terminal, or by adding a file.
+        void ShowNow()
+        {
+            var value = get(_running.Settings.Current);
+            if (Array.FindIndex(options, option => EqualityComparer<T>.Default.Equals(option.Value, value)) is >= 0 and var index && index != box.SelectedIndex)
+                box.SelectedIndex = index;
+        }
+
+        _shows.Add((_building!, ShowNow));
         return box;
     }
 

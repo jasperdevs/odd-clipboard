@@ -66,6 +66,16 @@ internal sealed class BlanksWindow : BareWindow
         };
         PreviewKeyDown += (_, e) =>
         {
+            // Enter goes to the next blank, and pastes in the last one.
+            if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.None && boxes.Values.ToList().FindIndex(box => box.IsKeyboardFocusWithin) is >= 0 and var at && at < boxes.Count - 1)
+            {
+                e.Handled = true;
+                var next = boxes.Values.ElementAt(at + 1);
+                next.Focus();
+                next.SelectAll();
+                return;
+            }
+
             if (e.Key != Key.Escape)
                 return;
             e.Handled = true;

@@ -77,7 +77,8 @@ internal sealed partial class PickerWindow : BareWindow
     internal bool StaysOpen { get; init; }
 
     /// <summary>What was deleted here, the last at the end. Ctrl+Z brings it back one after the other, also shortly after closing.</summary>
-    private readonly List<History.Deleted> _deleted = [];
+    /// <summary>What Ctrl+Z brings back, the last at the end: what was deleted, or a text as it was before an edit.</summary>
+    private readonly List<(History.Deleted? Deleted, History.Former? Former)> _deleted = [];
     private readonly DispatcherTimer _forget = new() { Interval = TimeSpan.FromMinutes(1) };
     private bool _typedSince;
 
@@ -108,7 +109,6 @@ internal sealed partial class PickerWindow : BareWindow
             _search.Focus();
         });
         _more = Parts.IconButton("\uE71C", "Show only", OpenFilters);
-        _more.Focusable = false;
         _more.ToolTip = Parts.T("Show only") + "  " + HotkeyFormatter.Shown("Ctrl+F");
         _plus = Parts.IconButton("\uE710", "New snippet", NewSnippet);
         _plus.ToolTip = Parts.T("New snippet") + "  " + HotkeyFormatter.Shown("Ctrl+N");
@@ -406,7 +406,7 @@ internal sealed partial class PickerWindow : BareWindow
     }
 
     /// <summary>After it was edited or made in another window: back in the list, with this one chosen.</summary>
-    public void OpenAt(PasteTarget target, long id)
+    public void OpenAt(PasteTarget target, long id, History.Former? former = null)
     {
         Open(target);
         if (_running.History.Find(id) is not { } entry)
@@ -416,6 +416,12 @@ internal sealed partial class PickerWindow : BareWindow
         if (IndexOf(_shown, id) is >= 0 and var at)
             Select(at);
         _note = Parts.T("Saved");
+        if (former is not null)
+        {
+            _deleted.Add((null, former));
+            _note += "  ·  " + Parts.T("{0} brings the old text back", HotkeyFormatter.Shown("Ctrl+Z"));
+        }
+
         ShowStatus();
     }
 
@@ -1001,7 +1007,7 @@ internal sealed partial class PickerWindow : BareWindow
         string? problem = _running.Keeper.Clipboard.Problem;
         _status.ToolTip = problem is null ? null : Parts.T(problem);
         _status.Text = _note is { } note ? note
-            : _deleted is [.., var deleted] && !_typedSince && _sayDeleted ? Parts.Count(deleted.Items.Count, "Deleted", "{0} deleted") + "  ·  " + Parts.T("{0} brings it back", HotkeyFormatter.Shown("Ctrl+Z"))
+            : _deleted is [.., (not null, _) and var last] && !_typedSince && _sayDeleted ? Parts.Count(last.Deleted.Items.Count, "Deleted", "{0} deleted") + "  ·  " + Parts.T("{0} brings it back", HotkeyFormatter.Shown("Ctrl+Z"))
             : _marked.Count > 0 ? Parts.Count(_marked.Count, "1 marked", "{0} marked") + "  ·  " + Parts.T("Enter pastes them in this order")
             : settings.IsPausedNow ? settings.PausedUntil is { } until ? Parts.T("Paused until {0}", until.ToLocalTime().ToString("t", LocalizationService.CurrentCulture)) : Parts.T("Paused. New copies are not kept.")
             : problem is not null ? Parts.T("Not every copy can be kept here")

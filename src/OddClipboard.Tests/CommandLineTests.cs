@@ -233,7 +233,10 @@ public class CommandLineTests : InFolder
         Assert.Contains("piped", Run("list", "--group", "work").Output);
         Run("ungroup", one.ToString());
         Assert.Null(History.Find(one)!.Group);
-        Run("snippet", "Address", "12 Hill Street");
+        Run("snippet", "Address", "12 Hill Street", "--keys", "Ctrl+Alt+J");
+        // Another one doesn't take its shortcut away.
+        Assert.Contains("\"Address\" already has", Run("snippet", "Phone", "555 0100", "--keys", "Ctrl+Alt+J").Notes);
+        Assert.DoesNotContain(History.Entries, entry => entry.Title == "Phone");
         Run("snippet", "address", "14 Hill Street", "--group", "Home");
         var snippet = Assert.Single(History.Entries, entry => entry.IsSnippet);
         Assert.Equal(("14 Hill Street", "Home"), (snippet.Text, snippet.Group));

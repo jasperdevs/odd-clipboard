@@ -179,11 +179,11 @@ internal sealed partial class Running : IDisposable
     }
 
     /// <summary>The list again, with this copy chosen.</summary>
-    public void ShowPickerAt(PasteTarget target, long id)
+    public void ShowPickerAt(PasteTarget target, long id, History.Former? former)
     {
         var picker = _picker ??= new PickerWindow(this);
         if (!picker.IsVisible)
-            picker.OpenAt(target, id);
+            picker.OpenAt(target, id, former);
     }
 
     public void ShowSettings(string? page = null)

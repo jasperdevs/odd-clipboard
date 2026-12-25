@@ -17,7 +17,7 @@ public static class Searcher
     private static long _last;
 
     /// <summary>So much of one text is searched, and of all long ones together. A book has about 500,000 letters.</summary>
-    internal const int MostLetters = 2_000_000, MostLettersTogether = 40_000_000;
+    internal const int MostLetters = 10_000_000, MostLettersTogether = 40_000_000;
 
     /// <summary>The ones that fit, the best first. Among equally good ones the order stays as it was.</summary>
     /// <param name="history">Where the rest of long texts is. Without it only their start is searched.</param>
