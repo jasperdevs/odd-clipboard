@@ -54,9 +54,21 @@ if [ "$desktop" = gnome ]; then
 fi
 echo "Desktop: $desktop, Wayland $WAYLAND_DISPLAY, X $DISPLAY"
 kill -0 $session || echo "It is not running anymore."
-timeout -k 5 300 "$@"
-result=$?
-[ $result = 124 ] && echo "::error::It hung."
+"$@" &
+check=$!
+for _ in $(seq 240); do
+    kill -0 $check 2> /dev/null || break
+    sleep 1
+done
+if kill -0 $check 2> /dev/null; then
+    echo "::error::It hung. This is where:"
+    timeout 20 "$HOME/.dotnet/tools/dotnet-stack" report -p $check | tail -60
+    kill -9 $check
+    result=1
+else
+    wait $check
+    result=$?
+fi
 echo "--- the last words of $desktop"
 tail -25 "$XDG_RUNTIME_DIR/desktop.log"
 kill $session ${keyboard:-}

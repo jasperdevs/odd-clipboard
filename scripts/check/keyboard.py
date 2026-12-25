@@ -11,7 +11,7 @@ def call(path, kind, method, values=None):
 
 session = call("/org/gnome/Mutter/RemoteDesktop", NAME, "CreateSession").unpack()[0]
 call(session, NAME + ".Session", "Start")
-for down in (True, False):  # Shift, which does nothing alone
-    call(session, NAME + ".Session", "NotifyKeyboardKeycode", GLib.Variant("(ub)", (42, down)))
+for down in (True, False):  # Escape, because GNOME starts with its overview, where no window has the focus
+    call(session, NAME + ".Session", "NotifyKeyboardKeycode", GLib.Variant("(ub)", (1, down)))
 print("The desktop has a keyboard.", flush=True)
 GLib.MainLoop().run()

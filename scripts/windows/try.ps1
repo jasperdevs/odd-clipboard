@@ -40,6 +40,9 @@ function Wait-For([string] $What, [scriptblock] $Test, [int] $Seconds = 30) {
     Write-Host "TRY ok: $What ($([int]$time.ElapsedMilliseconds) ms)"
 }
 
+# New Windows machines ask about privacy first, above every other window.
+Stop-Process -Name WWAHost -Force -ErrorAction SilentlyContinue
+
 function Get-App { Get-Process OddClipboard -ErrorAction SilentlyContinue }
 function Send-Command([string] $Command) { & $app $Command | Out-Null }
 function Read-History { dotnet run --no-build --project src/OddClipboard.Cli -- list --folder $data 2>&1 | Out-String }
@@ -89,9 +92,13 @@ Set-Clipboard 'Zoë ordered three plants'
 Start-Sleep 1
 Set-Clipboard 'https://example.com/a?utm_source=x'
 Start-Sleep 1
-[Windows.Forms.Clipboard]::SetImage([Drawing.Image]::FromFile((Resolve-Path assets/oddclipboard-square.png).Path))
-Start-Sleep 2
-Wait-For 'three copies in the history' { (Read-History) -match 'plants' }
+$note = [Drawing.Bitmap]::new(640, 200)
+$canvas = [Drawing.Graphics]::FromImage($note)
+$canvas.Clear([Drawing.Color]::White)
+$canvas.DrawString('Watering plan', [Drawing.Font]::new('Segoe UI', 40), [Drawing.Brushes]::Black, 40, 50)
+[Windows.Forms.Clipboard]::SetImage($note)
+Wait-For 'the copies are in the history' { (Read-History) -match 'plants' }
+Wait-For 'words in a picture are found' { (dotnet run --no-build --project src/OddClipboard.Cli -- search watering --folder $data 2>&1 | Out-String) -match 'Watering' }
 Test-Paste '2-command' { Send-Command show }
 Test-Paste '3-shortcut' {
     foreach ($key in @(0x5B, 0), @(0x56, 0), @(0x56, 2), @(0x5B, 2)) { [Try.Keys]::keybd_event($key[0], 0, $key[1], [UIntPtr]::Zero); Start-Sleep -Milliseconds 30 }
@@ -107,7 +114,7 @@ Start-Process $app -ArgumentList '--background'
 Start-Sleep 30
 $process = Get-App
 $private = (Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Filter "IDProcess=$($process.Id)").WorkingSetPrivate
-Write-Host "TRY memory in the background: $([int]($private / 1MB)) MB (as in Task Manager), $([int]($process.WorkingSet64 / 1MB)) MB with what it shares"
+Write-Host "TRY memory in the background: $([int]($private / 1MB)) MB (as in Task Manager), $([int]($process.WorkingSet64 / 1MB)) MB with what it shares, $([int]($process.PrivateMemorySize64 / 1MB)) MB reserved"
 
 # Update
 $version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup[0].Version

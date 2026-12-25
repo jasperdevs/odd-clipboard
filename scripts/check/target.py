@@ -32,6 +32,9 @@ def gtk():
     window.set_default_size(500, 300)
     view = Gtk.TextView()
     window.add(view)
+    # For the log, when nothing arrives.
+    view.connect("key-press-event", lambda _, event: print(f"  the window got key {event.keyval} ({event.hardware_keycode}), modifiers {int(event.state)}", flush=True))
+    window.connect("focus-in-event", lambda *_: print("  the window has the focus", flush=True))
     window.show_all()
     window.present()
     view.grab_focus()
