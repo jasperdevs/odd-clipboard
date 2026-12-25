@@ -1,0 +1,11 @@
+/.claude/
+bin/
+obj/
+artifacts/
+dist/
+pictures/
+publish/
+node_modules/
+TestResults/
+*.user
+.vs/

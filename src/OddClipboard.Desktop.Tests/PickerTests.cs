@@ -1,0 +1,153 @@
+using Avalonia.Input;
+using OddClipboard.Platform;
+using OddClipboard.UI;
+using OddClipboard.WindowTests;
+using Xunit;
+
+namespace OddClipboard.Desktop.Tests;
+
+/// <summary>The clipboard window with real key presses, in memory.</summary>
+public class PickerTests
+{
+    private sealed record Open(Services.Running Running, PickerWindow Window, StandInClipboard Clipboard, StandInPaster Paster);
+
+    private static void With(Action<Open> test, Action<Settings>? change = null) => AppThread.Run(() =>
+    {
+        AppThread.UseLook(mac: false, dark: true);
+        var running = Demo.Start(change: change);
+        var window = (PickerWindow)Demo.Open("Clipboard", running);
+        AppThread.Settle();
+        try { test(new Open(running, window, (StandInClipboard)running.Keeper.Clipboard, (StandInPaster)running.Paster)); }
+        finally { window.Close(); AppThread.Settle(); }
+    });
+
+    private static void WaitForPaste(Open open, int pastes = 1)
+    {
+        for (int i = 0; i < 200 && open.Paster.Pastes < pastes; i++)
+            Thread.Sleep(10);
+        AppThread.Settle();
+        Assert.Equal(pastes, open.Paster.Pastes);
+    }
+
+    [Fact]
+    public void Enter_pastes_the_newest_and_the_window_goes() => With(open =>
+    {
+        AppThread.Press(open.Window, PhysicalKey.Enter);
+        WaitForPaste(open);
+        Assert.Equal("See you at half past seven!", open.Clipboard.Content!.Text);
+        Assert.False(open.Window.IsVisible);
+    });
+
+    [Fact]
+    public void Typing_searches_with_a_mistake_and_Enter_pastes_what_is_found() => With(open =>
+    {
+        AppThread.Type(open.Window, "wikipdia");
+        AppThread.Press(open.Window, PhysicalKey.Enter);
+        WaitForPaste(open);
+        Assert.Equal("https://en.wikipedia.org/wiki/Clipboard_(computing)", open.Clipboard.Content!.Text);
+    });
+
+    [Fact]
+    public void Words_in_a_picture_find_it() => With(open =>
+    {
+        AppThread.Type(open.Window, "croissant");
+        AppThread.Press(open.Window, PhysicalKey.Enter);
+        WaitForPaste(open);
+        Assert.True(open.Clipboard.Content!.Has(ClipFormats.Png));
+    });
+
+    [Fact]
+    public void Shift_and_Enter_leave_the_formatting_out() => With(open =>
+    {
+        AppThread.Type(open.Window, "meeting on thursday");
+        AppThread.Press(open.Window, PhysicalKey.Enter, RawInputModifiers.Shift);
+        WaitForPaste(open);
+        Assert.Equal([ClipFormats.Text], open.Clipboard.Content!.Formats.Select(format => format.Name));
+    });
+
+    [Fact]
+    public void Control_and_a_number_paste_that_one() => With(open =>
+    {
+        AppThread.Press(open.Window, PhysicalKey.Digit3, AppThread.CommandKey);
+        WaitForPaste(open);
+        Assert.StartsWith("https://en.wikipedia.org", open.Clipboard.Content!.Text);
+    });
+
+    [Fact]
+    public void A_number_alone_is_typed_unless_the_setting_says_otherwise()
+    {
+        With(open =>
+        {
+            AppThread.Press(open.Window, PhysicalKey.Digit2);
+            Assert.Equal(0, open.Paster.Pastes);
+            Assert.True(open.Window.IsVisible);
+        });
+        With(open =>
+        {
+            AppThread.Press(open.Window, PhysicalKey.Digit2);
+            WaitForPaste(open);
+            Assert.StartsWith("def greet", open.Clipboard.Content!.Text);
+        }, settings => settings.NumbersPaste = true);
+    }
+
+    [Fact]
+    public void Several_are_pasted_in_the_order_they_were_marked() => With(open =>
+    {
+        AppThread.Press(open.Window, PhysicalKey.ArrowDown);
+        AppThread.Press(open.Window, PhysicalKey.ArrowUp, RawInputModifiers.Shift);
+        AppThread.Press(open.Window, PhysicalKey.Enter);
+        WaitForPaste(open);
+        var text = open.Clipboard.Content!.Text!;
+        Assert.InRange(text.IndexOf("def greet", StringComparison.Ordinal), 0, text.IndexOf("See you", StringComparison.Ordinal));
+    });
+
+    [Fact]
+    public void Deleting_can_be_undone() => With(open =>
+    {
+        int before = open.Running.History.Entries.Count;
+        AppThread.Press(open.Window, PhysicalKey.Delete);
+        Assert.Equal(before - 1, open.Running.History.Entries.Count);
+        AppThread.Press(open.Window, PhysicalKey.Z, AppThread.CommandKey);
+        Assert.Equal(before, open.Running.History.Entries.Count);
+        Assert.Equal("See you at half past seven!", open.Running.History.Newest!.Text);
+    });
+
+    [Fact]
+    public void Pinning_and_filters_work_from_the_keyboard() => With(open =>
+    {
+        AppThread.Press(open.Window, PhysicalKey.P, AppThread.CommandKey);
+        Assert.True(open.Running.History.Newest!.IsPinned);
+        for (int i = 0; i < 5; i++)
+            AppThread.Press(open.Window, PhysicalKey.ArrowRight); // to the colors
+        AppThread.Press(open.Window, PhysicalKey.Enter);
+        WaitForPaste(open);
+        Assert.Equal("#0B2FB8", open.Clipboard.Content!.Text);
+    });
+
+    [Fact]
+    public void Where_pasting_is_not_allowed_it_is_copied_and_says_so() => With(open =>
+    {
+        open.Paster.CanPaste = false;
+        AppThread.Press(open.Window, PhysicalKey.Enter);
+        WaitForPaste(open);
+        Assert.Equal("See you at half past seven!", open.Clipboard.Content!.Text);
+        var message = System.Windows.Application.Current!.Windows.OfType<MessageWindow>().Last();
+        Assert.True(message.IsVisible);
+        message.Close();
+    });
+
+    [Fact]
+    public void Escape_closes_it() => With(open =>
+    {
+        AppThread.Press(open.Window, PhysicalKey.Escape);
+        Assert.False(open.Window.IsVisible);
+        Assert.Equal(0, open.Clipboard.Writes);
+    });
+
+    [Theory]
+    [InlineData(100, 100, 100, 128)] // below
+    [InlineData(100, 1000, 100, 392)] // above, where there is no room below
+    [InlineData(1900, 100, 1512, 128)] // not over the right side
+    public void It_opens_next_to_the_text(double x, double y, double left, double top) =>
+        Assert.Equal((left, top), PickerWindow.NextTo(new System.Windows.Rect(x, y, 1, 20), new System.Windows.Rect(0, 0, 1920, 1040), 400, 600));
+}

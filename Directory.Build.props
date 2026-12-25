@@ -1,0 +1,14 @@
+<Project>
+  <!-- The one place for the version. A release is this number as a tag: v0.1.0. -->
+  <PropertyGroup>
+    <Version>0.1.0</Version>
+    <Authors>jasperdevs</Authors>
+    <Product>OddClipboard</Product>
+    <RepositoryUrl>https://github.com/jasperdevs/odd-clipboard</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <RestoreDisableParallel>true</RestoreDisableParallel>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <OddSnap>$(MSBuildThisFileDirectory)external\odd-snap\src\</OddSnap>
+  </PropertyGroup>
+</Project>

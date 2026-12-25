@@ -1,0 +1,92 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
+using OddSnap.Helpers;
+using OddSnap.Services;
+using OddSnap.UI;
+using HorizontalAlignment = System.Windows.HorizontalAlignment;
+using TextBlock = System.Windows.Controls.TextBlock;
+
+namespace OddClipboard.UI;
+
+/// <summary>A small message in the corner, like those of OddSnap. It never takes the keyboard, and goes by itself.</summary>
+internal sealed class MessageWindow : BareWindow
+{
+    private static MessageWindow? _open;
+    private readonly DispatcherTimer _time;
+
+    internal MessageWindow(string title, string text, string? action, Action? clicked)
+    {
+        Title = Parts.T(title);
+        SizeToContent = SizeToContent.WidthAndHeight;
+        ResizeMode = ResizeMode.NoResize;
+        ShowInTaskbar = false;
+        ShowActivated = false;
+        Topmost = true;
+        Focusable = false;
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        FontFamily = UiChrome.UiFontFamily;
+        OddSnapWindowChrome.Apply(this);
+
+        var heading = Parts.Line(Title, wraps: true);
+        heading.FontWeight = FontWeights.SemiBold;
+        AutomationProperties.SetLiveSetting(heading, AutomationLiveSetting.Polite);
+        var message = Parts.Line(Parts.T(text), wraps: true);
+        message.Margin = new Thickness(0, 2, 0, 0);
+        AutomationProperties.SetLiveSetting(message, AutomationLiveSetting.Polite);
+        var words = new StackPanel { Children = { heading, message }, MaxWidth = 292, HorizontalAlignment = HorizontalAlignment.Left };
+        if (action is not null)
+        {
+            var button = WindowParts.Answer(action, () =>
+            {
+                Close();
+                clicked?.Invoke();
+            });
+            button.Margin = new Thickness(0, 12, 0, 4);
+            button.HorizontalAlignment = HorizontalAlignment.Left;
+            words.Children.Add(button);
+        }
+
+        var close = Parts.IconButton("\uE711", "Close", Close, Sizes.SmallIcon);
+        close.VerticalAlignment = VerticalAlignment.Top;
+        close.Margin = new Thickness(8, -4, -4, 0);
+        DockPanel.SetDock(close, Dock.Right);
+        var content = new Border { BorderThickness = Look.Outline, Padding = new Thickness(16, 12, 12, 12), MinWidth = 196, MaxWidth = 360, Child = new DockPanel { Children = { close, words } } };
+        content.SetResourceReference(Border.BorderBrushProperty, "SurfaceStrokeColorFlyoutBrush");
+        Content = content;
+        Parts.Read(this);
+        UiScale.ApplyToWindow(this, content, scaleWindowBounds: false);
+
+        SizeChanged += (_, _) => PutInCorner();
+        Loaded += (_, _) => PutInCorner();
+        // Time to read it. One with a button waits longer.
+        _time = new DispatcherTimer { Interval = TimeSpan.FromSeconds(action is null ? 4 + message.Text.Length / 40.0 : 20) };
+        _time.Tick += (_, _) => Close();
+        Loaded += (_, _) => _time.Start();
+        MouseEnter += (_, _) => _time.Stop();
+        MouseLeave += (_, _) => _time.Start();
+        Closed += (_, _) =>
+        {
+            _time.Stop();
+            if (_open == this)
+                _open = null;
+            Services.Running.Current?.RestSoon();
+        };
+    }
+
+    /// <summary>The texts are translated here. A new one takes the place of the last.</summary>
+    public static void Show(string title, string text, string? action = null, Action? clicked = null)
+    {
+        _open?.Close();
+        _open = new MessageWindow(title, text, action, clicked);
+        _open.Show();
+    }
+
+    private void PutInCorner()
+    {
+        var area = WindowPlacement.WorkAreaOf(this);
+        WindowPlacement.Put(this, area.Right - ActualWidth - 16, area.Bottom - ActualHeight - 16);
+    }
+}

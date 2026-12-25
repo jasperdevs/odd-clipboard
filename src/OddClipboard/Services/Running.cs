@@ -1,0 +1,322 @@
+using System.Windows;
+using System.Windows.Threading;
+using OddClipboard.Platform;
+using OddClipboard.UI;
+using OddSnap.Services;
+
+namespace OddClipboard.Services;
+
+/// <summary>OddClipboard while it runs: the clipboard, the history, the shortcuts, the icon and the windows, put together.</summary>
+internal sealed partial class Running : IDisposable
+{
+    private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
+    private readonly DispatcherTimer _rest;
+    private Tray? _tray;
+    private PickerWindow? _picker;
+    private SettingsWindow? _settingsWindow;
+    private bool _isDisposed;
+    private bool _toldAboutSaving;
+
+    /// <summary>The one that runs. Null in tests, which make the windows from parts of their own.</summary>
+    public static Running? Current { get; private set; }
+
+    public SettingsFile Settings { get; }
+    public History History { get; }
+    public Keeper Keeper { get; }
+    public IPaster Paster { get; }
+    public Pasting Pasting { get; }
+    public Shortcuts Shortcuts { get; } = new();
+    public PictureReader Pictures { get; }
+
+    private Running(SettingsFile settings, History history, IClipboard clipboard, IPaster paster)
+    {
+        (Settings, History, Paster) = (settings, history, paster);
+        Pasting = new Pasting(clipboard, Paster, History, settings);
+        Keeper = new Keeper(clipboard, History, settings);
+        Pictures = new PictureReader(History, () => settings.Current.ReadPictures);
+        _rest = new DispatcherTimer(DispatcherPriority.Background, _dispatcher) { Interval = TimeSpan.FromSeconds(8) };
+        _rest.Tick += (_, _) => Rest();
+    }
+
+    /// <summary>For tests: the parts, without an icon, shortcuts or a place on the disk.</summary>
+    internal static Running WithoutSystem(SettingsFile settings, History history, IClipboard clipboard, IPaster paster) => new(settings, history, clipboard, paster);
+
+    public static Running Start(AppCommand? first)
+    {
+        var settings = new SettingsFile(AppPaths.SettingsFile);
+        settings.Load();
+        if (!settings.Current.IsSetUp && settings.Current.OpenKey == 0)
+            (settings.Current.OpenModifiers, settings.Current.OpenKey) = Shortcuts.Usual;
+        OddSnap.App.ApplyLook(settings.Current.Language, settings.Current.UiScale);
+        OddSnap.App.FollowTheme();
+
+        var clipboard = Systems.OpenClipboard();
+        var running = Current = new Running(settings, History.Open(AppPaths.Data, Systems.OpenKeyStore(AppPaths.Data)), clipboard, Systems.OpenPaster(clipboard, settings));
+        running.Begin(first);
+        return running;
+    }
+
+    private void Begin(AppCommand? first)
+    {
+        Log.Info("start", $"{AppInfo.Name} {AppInfo.Version}, history {History.Start}, key {History.KeyPlace}");
+        Keeper.Failed += problem => Log.Error("keeper", problem);
+        History.SaveFailed += problem => OnWindows(() => SavingFailed(problem));
+        Keeper.Recorder.Done += (result, entry) =>
+        {
+            if (entry is not null)
+                Pictures.Add(entry);
+            if (result is Recorded.TooLarge)
+                Log.Info("copy", "Too large to keep.");
+        };
+        Settings.Changed += () => OnWindows(SettingsChanged);
+        Keeper.Start();
+        if (Keeper.Clipboard.Problem is { } problem)
+            Log.Warning("clipboard", problem);
+
+        _picker = new PickerWindow(this);
+        _tray = new Tray(this);
+        SingleInstance.Listen(command => OnWindows(() => Do(command)));
+        TakeShortcuts();
+        AddToMenu();
+
+        if (!Settings.Current.IsSetUp)
+        {
+            StartEntry.TrySet(Settings.Current.StartWithSystem);
+            ShowSetup();
+        }
+        else if (first is { } command && command != AppCommand.Started)
+            Do(command);
+        else if (first == AppCommand.Started)
+            _tray.Say(LocalizationService.Translate("OddClipboard is running"), ShortcutHint());
+
+        if (History.Start is HistoryStart.StartedOver)
+            MessageWindow.Show("Your old history could not be opened", "Its key is gone or the file is damaged. It was put aside, and OddClipboard starts with a new one.", "Show it", () => AppInfo.Open(AppPaths.Data));
+        else if (History.Start is HistoryStart.OnlyInMemory)
+            MessageWindow.Show("Your copies are not saved this time", "OddClipboard can't write to its folder. Copies stay until you close it.", "Open the folder", () => AppInfo.Open(AppPaths.Data));
+        ShowNews();
+        _ = LookForUpdatesNowAndThen();
+        RestSoon();
+    }
+
+    partial void AddToMenu();
+
+    private void OnWindows(Action work)
+    {
+        if (!_isDisposed)
+            _dispatcher.BeginInvoke(() =>
+            {
+                if (!_isDisposed)
+                    work();
+            });
+    }
+
+    public void Do(AppCommand command)
+    {
+        switch (command)
+        {
+            case AppCommand.Show or AppCommand.Started: ShowPicker(); break;
+            case AppCommand.Plain: PastePlain(); break;
+            case AppCommand.Settings: ShowSettings(); break;
+            case AppCommand.Pause: Pause(null); break;
+            case AppCommand.Resume: Resume(); break;
+            case AppCommand.Forget: ForgetNewest(); break;
+            case AppCommand.Quit: Quit(); break;
+        }
+    }
+
+    public string ShortcutHint() => Settings.Current.OpenKey == 0
+        ? LocalizationService.Translate("Click the icon to see everything you copied.")
+        : LocalizationService.Format("Press {0} to see everything you copied.", OddSnap.Helpers.HotkeyFormatter.Format(Settings.Current.OpenModifiers, Settings.Current.OpenKey));
+
+    // Windows
+
+    /// <summary>Opens the window, or closes it when it is open: the same shortcut does both.</summary>
+    public void ShowPicker()
+    {
+        if (_picker is not { } picker)
+            return;
+        if (picker.IsVisible)
+        {
+            picker.Dismiss();
+            return;
+        }
+
+        var target = Paster.FindTarget();
+        picker.Open(target);
+    }
+
+    public void ShowSettings(string? page = null)
+    {
+        _picker?.Dismiss();
+        if (_settingsWindow is null)
+        {
+            _settingsWindow = new SettingsWindow(this);
+            _settingsWindow.Closed += (_, _) =>
+            {
+                _settingsWindow = null;
+                RestSoon();
+            };
+            _settingsWindow.Show();
+        }
+
+        if (_settingsWindow.WindowState == WindowState.Minimized)
+            _settingsWindow.WindowState = WindowState.Normal;
+        _settingsWindow.Activate();
+        if (page is not null)
+            _settingsWindow.OpenPage(page);
+    }
+
+    private void ShowSetup()
+    {
+        var setup = new SetupWindow(this);
+        setup.Closed += (_, _) => RestSoon();
+        setup.Show();
+        setup.Activate();
+    }
+
+    private void ShowNews()
+    {
+        string? before = Settings.Current.LastVersion;
+        if (before == AppInfo.Version)
+            return;
+        Settings.Change(all => all.LastVersion = AppInfo.Version);
+        if (before is not null && Settings.Current.ShowNews && ReleaseNotes.Load(AppInfo.Version) is { Count: > 0 } notes)
+            new WhatsNewWindow(notes, () => Settings.Change(all => all.ShowNews = false)).Show();
+    }
+
+    // What the menu and the shortcuts do
+
+    private void PastePlain()
+    {
+        var target = Paster.FindTarget();
+        Task.Run(() => Pasting.PastePlainNow(target));
+    }
+
+    public void Pause(TimeSpan? time)
+    {
+        Settings.Change(all => (all.IsPaused, all.PausedUntil) = (true, time is { } length ? DateTime.UtcNow + length : null));
+    }
+
+    public void Resume() => Settings.Change(all => (all.IsPaused, all.PausedUntil) = (false, null));
+
+    public void ForgetNewest()
+    {
+        if (History.ForgetNewest())
+            MessageWindow.Show("Forgotten", "The last copy is gone from the history.");
+    }
+
+    public void Quit() => Application.Current.Shutdown();
+
+    /// <summary>Tries the shortcuts again. Returns the names of those that another program has.</summary>
+    public IReadOnlyList<string> TakeShortcuts()
+    {
+        var chosen = Settings.Current;
+        var missing = new List<string>();
+        if (!Shortcuts.Set(Shortcuts.Show, chosen.OpenModifiers, chosen.OpenKey, ShowPicker))
+            missing.Add(Shortcuts.Show);
+        if (!Shortcuts.Set(Shortcuts.Plain, chosen.PlainModifiers, chosen.PlainKey, PastePlain))
+            missing.Add(Shortcuts.Plain);
+        foreach (var name in missing)
+            Log.Warning("shortcuts", $"Another program has the shortcut for {name}.");
+        return missing;
+    }
+
+    private void SettingsChanged()
+    {
+        if (OddSnap.UI.UiScale.Current != Settings.Current.UiScale)
+            OddSnap.UI.UiScale.Set(Settings.Current.UiScale);
+        _tray?.Refresh();
+    }
+
+    private void SavingFailed(Exception problem)
+    {
+        Log.Error("history.save", problem);
+        if (_toldAboutSaving)
+            return;
+        _toldAboutSaving = true; // once is enough, a full disk stays full
+        MessageWindow.Show("Your copies can't be saved", problem.Message + "\n" + LocalizationService.Translate("They stay until you close OddClipboard."));
+    }
+
+    // Updates
+
+    private Velopack.UpdateInfo? _update;
+
+    private async Task LookForUpdatesNowAndThen()
+    {
+        if (Systems.UsesStandIn)
+            return;
+        await Task.Delay(TimeSpan.FromMinutes(1));
+        while (!_isDisposed)
+        {
+            if (Settings.Current.LookForUpdates && _update is null)
+            {
+                try
+                {
+                    if (await Updates.FindAsync() is { } update)
+                    {
+                        _update = update;
+                        MessageWindow.Show(LocalizationService.Format("OddClipboard {0} is here", update.TargetFullRelease.Version), "It takes a moment, and your history stays.", "Update", () => _ = InstallUpdateAsync(update));
+                    }
+                }
+                catch (Exception ex)
+                {
+                    Log.Warning("updates", ex.Message); // offline, most of the time
+                }
+            }
+
+            await Task.Delay(TimeSpan.FromHours(24));
+        }
+    }
+
+    public async Task InstallUpdateAsync(Velopack.UpdateInfo update, Action<int>? progress = null)
+    {
+        try
+        {
+            await Updates.InstallAsync(update, progress ?? (_ => { }), () => OnWindows(Quit));
+        }
+        catch (Exception ex)
+        {
+            Log.Error("updates.install", ex);
+            MessageWindow.Show("The update did not work", ex.Message, "Open the downloads", () => AppInfo.Open(AppInfo.Repository + "/releases/latest"));
+        }
+    }
+
+    // Memory
+
+    /// <summary>After a window was closed, everything it needed goes back to the system.</summary>
+    public void RestSoon()
+    {
+        _rest.Stop();
+        _rest.Start();
+    }
+
+    private void Rest()
+    {
+        if (Application.Current.Windows.Cast<Window>().Any(window => window.IsActive))
+            return; // tried again in a moment
+        _rest.Stop();
+        Task.Run(() =>
+        {
+            History.Rest();
+            System.Runtime.GCSettings.LargeObjectHeapCompactionMode = System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect(GC.MaxGeneration, GCCollectionMode.Aggressive, blocking: true, compacting: true);
+            OddSnap.Native.ProcessMemory.TrimCurrentProcessWorkingSet();
+        });
+    }
+
+    public void Dispose()
+    {
+        if (_isDisposed)
+            return;
+        _isDisposed = true;
+        _rest.Stop();
+        Shortcuts.Dispose();
+        Pictures.Dispose();
+        _tray?.Dispose();
+        Keeper.Dispose();
+        (Paster as IDisposable)?.Dispose();
+        Current = null;
+    }
+}

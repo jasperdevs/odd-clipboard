@@ -1,0 +1,105 @@
+name: Test
+
+# Builds and tests on every system, with the real clipboard and keyboard of machines that nobody uses.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['site/**', '**.md']
+  pull_request:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, name: Windows }
+          - { os: ubuntu-22.04, name: Linux }
+          - { os: macos-15, name: macOS }
+    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.name }}
+    timeout-minutes: 40
+    env:
+      ODDCLIPBOARD_TEST_PICTURES: ${{ github.workspace }}/pictures
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Engine
+        run: dotnet test src/OddClipboard.Tests
+
+      - name: Every window of the Linux and macOS version, and its keyboard
+        run: dotnet test src/OddClipboard.Desktop.Tests
+
+      - name: Every window of the Windows version
+        if: runner.os == 'Windows'
+        run: dotnet test src/OddClipboard.Windows.Tests
+
+      - name: The real clipboard of Windows
+        if: runner.os == 'Windows'
+        run: dotnet run --project src/OddClipboard.SystemCheck
+
+      - name: The real clipboard of macOS
+        if: runner.os == 'macOS'
+        run: dotnet run --project src/OddClipboard.SystemCheck
+
+      - name: The real clipboard of X11
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq xvfb openbox xclip python3-tk dbus-x11 gnome-keyring libxtst6
+          dotnet build src/OddClipboard.SystemCheck -v q
+          xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- bash -c '
+            openbox & sleep 1
+            echo -n "" | gnome-keyring-daemon --unlock --components=secrets > /dev/null
+            sleep 1
+            dotnet run --no-build --project src/OddClipboard.SystemCheck'
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Pictures-${{ matrix.name }}
+          path: pictures/
+          if-no-files-found: ignore
+
+  # Each kind of desktop on Wayland has its own rules about the clipboard.
+  wayland:
+    strategy:
+      fail-fast: false
+      matrix:
+        desktop: [sway, kwin, gnome]
+    runs-on: ubuntu-24.04
+    name: Wayland (${{ matrix.desktop }})
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - run: |
+          sudo apt-get update -q
+          case ${{ matrix.desktop }} in
+            sway) sudo apt-get install -yq sway xwayland ;;
+            kwin) sudo apt-get install -yq kwin-wayland xwayland ;;
+            gnome) sudo apt-get install -yq gnome-shell xwayland ;;
+          esac
+          sudo apt-get install -yq wl-clipboard xclip python3-tk dbus-x11 gnome-keyring libxtst6
+          dotnet build src/OddClipboard.SystemCheck -v q
+      - run: scripts/check/wayland.sh ${{ matrix.desktop }} dotnet run --no-build --project src/OddClipboard.SystemCheck

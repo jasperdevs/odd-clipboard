@@ -1,0 +1,143 @@
+using System.Globalization;
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace OddClipboard;
+
+/// <summary>What a piece of text is, and how it is shown on one line.</summary>
+public static partial class TextRules
+{
+    [GeneratedRegex(@"^(https?|ftp|file|mailto):[^\s]+$", RegexOptions.IgnoreCase)]
+    private static partial Regex Address();
+
+    [GeneratedRegex(@"^www\.[^\s.]+\.[^\s]+$", RegexOptions.IgnoreCase)]
+    private static partial Regex BareAddress();
+
+    [GeneratedRegex(@"^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$", RegexOptions.IgnoreCase)]
+    private static partial Regex HexColor();
+
+    [GeneratedRegex(@"^(rgb|hsl)a?\(\s*(-?[\d.]+)(deg|%)?\s*[, ]\s*(-?[\d.]+)%?\s*[, ]\s*(-?[\d.]+)%?\s*(?:[,/]\s*([\d.]+%?)\s*)?\)$", RegexOptions.IgnoreCase)]
+    private static partial Regex FunctionColor();
+
+    public static ClipKind KindOf(ClipContent content)
+    {
+        if (content.Files.Count > 0)
+            return ClipKind.Files;
+        var text = content.Text;
+        if (string.IsNullOrWhiteSpace(text))
+            return content.Has(ClipFormats.Png) ? ClipKind.Image : ClipKind.Text;
+        // A cell copied from a spreadsheet is a picture too, but it was the text that was meant.
+        var trimmed = text.Trim();
+        if (trimmed.Length <= 2048 && IsLink(trimmed))
+            return ClipKind.Link;
+        if (trimmed.Length <= 64 && TryReadColor(trimmed, out _))
+            return ClipKind.Color;
+        return ClipKind.Text;
+    }
+
+    public static bool IsLink(string text) => Address().IsMatch(text) || BareAddress().IsMatch(text);
+
+    /// <summary>#rgb, #rrggbb, #rrggbbaa, rgb() and hsl(), as they are written in CSS.</summary>
+    public static bool TryReadColor(string text, out (byte R, byte G, byte B, byte A) color)
+    {
+        color = default;
+        text = text.Trim();
+        if (HexColor().IsMatch(text))
+        {
+            var hex = text[1..];
+            if (hex.Length <= 4)
+                hex = string.Concat(hex.Select(letter => $"{letter}{letter}"));
+            byte At(int index) => byte.Parse(hex.AsSpan(index, 2), NumberStyles.HexNumber, CultureInfo.InvariantCulture);
+            color = (At(0), At(2), At(4), hex.Length == 8 ? At(6) : (byte)255);
+            return true;
+        }
+
+        if (FunctionColor().Match(text) is not { Success: true } match)
+            return false;
+        static double Number(Group group) => double.TryParse(group.Value.TrimEnd('%'), NumberStyles.Float, CultureInfo.InvariantCulture, out var value) ? value : double.NaN;
+        double a = Number(match.Groups[2]), b = Number(match.Groups[4]), c = Number(match.Groups[5]);
+        if (double.IsNaN(a) || double.IsNaN(b) || double.IsNaN(c))
+            return false;
+        double alpha = match.Groups[6].Success ? Number(match.Groups[6]) / (match.Groups[6].Value.EndsWith('%') ? 100 : 1) : 1;
+        static byte Byte(double value) => (byte)Math.Clamp(Math.Round(value), 0, 255);
+        if (match.Groups[1].Value.Equals("rgb", StringComparison.OrdinalIgnoreCase))
+        {
+            if (a > 255 || b > 255 || c > 255 || a < 0 || b < 0 || c < 0)
+                return false;
+            color = (Byte(a), Byte(b), Byte(c), Byte(alpha * 255));
+            return true;
+        }
+
+        if (b > 100 || c > 100 || b < 0 || c < 0)
+            return false;
+        double hue = ((a % 360) + 360) % 360 / 360, saturation = b / 100, light = c / 100;
+        double q = light < 0.5 ? light * (1 + saturation) : light + saturation - light * saturation, p = 2 * light - q;
+        double Channel(double t)
+        {
+            t = (t % 1 + 1) % 1;
+            return t < 1d / 6 ? p + (q - p) * 6 * t : t < 0.5 ? q : t < 2d / 3 ? p + (q - p) * (2d / 3 - t) * 6 : p;
+        }
+
+        color = (Byte(Channel(hue + 1d / 3) * 255), Byte(Channel(hue) * 255), Byte(Channel(hue - 1d / 3) * 255), Byte(alpha * 255));
+        return true;
+    }
+
+    /// <summary>The start of a text on one line: line breaks and runs of spaces become one space.</summary>
+    public static string OneLine(string text, int limit)
+    {
+        var line = new StringBuilder(Math.Min(text.Length, limit));
+        bool space = false;
+        foreach (char letter in text)
+        {
+            if (char.IsWhiteSpace(letter) || char.IsControl(letter))
+            {
+                space = line.Length > 0;
+                continue;
+            }
+
+            if (space)
+                line.Append(' ');
+            space = false;
+            line.Append(letter);
+            if (line.Length >= limit)
+            {
+                // Not in the middle of an emoji or another letter of two parts.
+                if (char.IsHighSurrogate(letter))
+                    line.Length--;
+                line.Append('…');
+                break;
+            }
+        }
+
+        return line.ToString();
+    }
+
+    /// <summary>Lowercase and without accents, so that "resume" finds "Résumé".</summary>
+    public static string Fold(string text)
+    {
+        bool plain = true;
+        foreach (char letter in text)
+            if (letter > 127 || letter is >= 'A' and <= 'Z')
+            {
+                plain = false;
+                break;
+            }
+
+        if (plain)
+            return text;
+        var folded = new StringBuilder(text.Length);
+        foreach (char letter in text.Normalize(NormalizationForm.FormD))
+            if (CharUnicodeInfo.GetUnicodeCategory(letter) != UnicodeCategory.NonSpacingMark)
+                folded.Append(char.ToLowerInvariant(letter));
+        return folded.ToString();
+    }
+
+    /// <summary>The words of HTML, for copies that came without plain text.</summary>
+    public static string TextOfHtml(string html)
+    {
+        var text = Regex.Replace(html, @"<(script|style)\b[^>]*>.*?</\1>", "", RegexOptions.Singleline | RegexOptions.IgnoreCase);
+        text = Regex.Replace(text, @"<(br|/p|/div|/tr|/h[1-6]|/li)\b[^>]*>", "\n", RegexOptions.IgnoreCase);
+        text = Regex.Replace(text, "<[^>]+>", "");
+        return System.Net.WebUtility.HtmlDecode(text).Trim();
+    }
+}

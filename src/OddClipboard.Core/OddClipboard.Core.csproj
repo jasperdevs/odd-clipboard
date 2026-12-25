@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- The engine: what is kept, how it is found, changed and protected, and how each system's clipboard is read.
+       No window code. The app, the command line and the tests all use this. -->
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RootNamespace>OddClipboard</RootNamespace>
+    <RollForward>Major</RollForward>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="OddClipboard" />
+    <InternalsVisibleTo Include="OddClipboard.Cli" />
+    <InternalsVisibleTo Include="OddClipboard.Tests" />
+    <InternalsVisibleTo Include="OddClipboard.Desktop.Tests" />
+    <InternalsVisibleTo Include="OddClipboard.SystemCheck" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="9.0.10" />
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="2.1.12" />
+    <PackageReference Include="System.IO.Hashing" Version="9.0.10" />
+    <PackageReference Include="Tmds.DBus.Protocol" Version="0.94.1" />
+  </ItemGroup>
+
+</Project>

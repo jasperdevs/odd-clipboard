@@ -1,0 +1,80 @@
+using OddClipboard.Platform;
+
+namespace OddClipboard;
+
+/// <summary>Puts copies on the clipboard as they should be pasted, and has them pasted. Used on a background thread.</summary>
+public sealed class Pasting(IClipboard clipboard, IPaster paster, History history, SettingsFile settings)
+{
+    /// <summary>Programs read the clipboard only some time after they were told to paste. The next copy has to wait for that.</summary>
+    internal TimeSpan BetweenPastes { get; set; } = TimeSpan.FromMilliseconds(250);
+
+    /// <summary>
+    /// Pastes these copies in this order. Several texts are put together, one per line, and pasted at once. Anything else
+    /// goes one after the other.
+    /// </summary>
+    public PasteResult Paste(IReadOnlyList<long> ids, EnterDoes how, PasteTarget target, DateTime? now = null)
+    {
+        var parts = new List<(ClipEntry Entry, ClipContent Content)>();
+        foreach (long id in ids)
+            if (history.Find(id) is { } entry && history.Load(id) is { } content)
+                parts.Add((entry, Prepare(entry, content, how, now ?? DateTime.Now)));
+        if (parts.Count == 0)
+            return PasteResult.Failed;
+
+        bool secret = parts.Exists(part => part.Entry.IsSensitive);
+        var result = PasteResult.OnlyCopied;
+        if (parts.Count == 1 || parts.TrueForAll(part => part.Entry.Kind is ClipKind.Text or ClipKind.Link or ClipKind.Color && part.Content.Text is not null) || how == EnterDoes.Copy)
+        {
+            var content = parts.Count == 1 ? parts[0].Content : Join([.. parts.Select(part => part.Content)]);
+            if (!clipboard.Write(content, secret))
+                return PasteResult.Failed;
+            if (how != EnterDoes.Copy)
+                result = paster.Paste(target);
+        }
+        else
+        {
+            for (int i = 0; i < parts.Count; i++)
+            {
+                if (i > 0)
+                    Thread.Sleep(BetweenPastes);
+                if (!clipboard.Write(parts[i].Content, parts[i].Entry.IsSensitive))
+                    return PasteResult.Failed;
+                result = paster.Paste(target);
+                if (result != PasteResult.Pasted)
+                    break; // only one fits on the clipboard, so the user pastes the first one
+            }
+        }
+
+        foreach (var (entry, _) in parts)
+            history.MarkPasted(entry.Id, settings.Current.MovePastedUp && parts.Count == 1);
+        return result;
+    }
+
+    /// <summary>Pastes a changed text. The copy it came from stays as it was.</summary>
+    public PasteResult PasteText(string text, PasteTarget target, bool secret = false)
+        => clipboard.Write(ClipContent.FromText(text), secret) ? paster.Paste(target) : PasteResult.Failed;
+
+    /// <summary>Pastes the text of a snippet, with what it stands for filled in.</summary>
+    public PasteResult PasteSnippet(string text, PasteTarget target) => PasteText(FillIn(text, DateTime.Now), target);
+
+    /// <summary>What is on the clipboard now, without its looks. For the shortcut that pastes plain text without a window.</summary>
+    public PasteResult PastePlainNow(PasteTarget target)
+        => clipboard.ReadText() is { Length: > 0 } text ? PasteText(text, target) : PasteResult.Failed;
+
+    private ClipContent Prepare(ClipEntry entry, ClipContent content, EnterDoes how, DateTime now)
+    {
+        if (entry.IsSnippet && content.Text is { } snippet)
+            return ClipContent.FromText(FillIn(snippet, now));
+        return how == EnterDoes.PastePlain ? content.AsPlainText() : content;
+    }
+
+    private string FillIn(string snippet, DateTime now) => Transforms.FillIn(snippet, now, snippet.Contains("{clipboard}", StringComparison.OrdinalIgnoreCase) ? clipboard.ReadText() : null);
+
+    private static ClipContent Join(IReadOnlyList<ClipContent> parts)
+    {
+        // Files stay files when all of them are.
+        if (parts.All(part => part.Files.Count > 0))
+            return ClipContent.FromFiles(parts.SelectMany(part => part.Files).Distinct());
+        return ClipContent.FromText(string.Join(Environment.NewLine, parts.Select(part => part.AsPlainText().Text).OfType<string>()));
+    }
+}

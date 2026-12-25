@@ -1,0 +1,662 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Threading;
+using OddClipboard.Platform;
+using OddClipboard.Services;
+using OddSnap.Helpers;
+using OddSnap.Services;
+using OddSnap.UI;
+using Brushes = System.Windows.Media.Brushes;
+using Button = Wpf.Ui.Controls.Button;
+using Control = System.Windows.Controls.Control;
+using HorizontalAlignment = System.Windows.HorizontalAlignment;
+using KeyEventArgs = System.Windows.Input.KeyEventArgs;
+using ListBox = System.Windows.Controls.ListBox;
+using Orientation = System.Windows.Controls.Orientation;
+using Rectangle = System.Drawing.Rectangle;
+using SelectionMode = System.Windows.Controls.SelectionMode;
+using TextBlock = System.Windows.Controls.TextBlock;
+
+namespace OddClipboard.UI;
+
+/// <summary>What the list shows.</summary>
+internal enum PickerFilter { All, Text, Links, Pictures, Files, Colors, Pinned, Snippets }
+
+/// <summary>
+/// The window of the shortcut: everything that was copied, newest first, with the keyboard in the search box all the
+/// time. It is made once and only hidden after that, so that it is there at once.
+/// </summary>
+internal sealed partial class PickerWindow : BareWindow
+{
+    private const double FullWidth = 440, FullHeight = 540;
+
+    /// <summary>Rows are made when they come into view, this many at a time. The first ones fill the window.</summary>
+    private const int FirstPage = 12, NextPage = 30;
+
+    private static readonly (PickerFilter Filter, string Glyph, string Name)[] Filters =
+    [
+        (PickerFilter.All, "\uE8FD", "Everything"), (PickerFilter.Text, "\uE8D2", "Text"), (PickerFilter.Links, "\uE71B", "Links"), (PickerFilter.Pictures, "\uE91B", "Pictures"),
+        (PickerFilter.Files, "\uE8B7", "Files"), (PickerFilter.Colors, "\uE790", "Colors"), (PickerFilter.Pinned, "\uE718", "Pinned"), (PickerFilter.Snippets, "\uE70B", "Snippets")
+    ];
+
+    private readonly Running _running;
+    private readonly Wpf.Ui.Controls.TextBox _search = new() { Height = 36, FontSize = Sizes.Text, ClearButtonEnabled = false, VerticalContentAlignment = VerticalAlignment.Center, Padding = new Thickness(8, 4, 8, 4) };
+    private readonly ListBox _list = new() { BorderThickness = new Thickness(0), Background = Brushes.Transparent, SelectionMode = SelectionMode.Single, Focusable = false, Padding = new Thickness(0) };
+    private readonly TextBlock _empty = Parts.Line("", color: "TextFillColorSecondaryBrush", wraps: true);
+    private readonly TextBlock _status = Parts.Line("", Sizes.SmallText, "TextFillColorSecondaryBrush");
+    private readonly TextBlock _spoken = new() { FontSize = 1, Opacity = 0, IsHitTestVisible = false, Height = 1, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom };
+    private readonly Button _pause, _groups;
+    private readonly Dictionary<PickerFilter, FilterButton> _filters = [];
+    private readonly Border _content;
+
+    private PasteTarget _target = new(0, null, null);
+    private IReadOnlyList<ClipEntry> _shown = [];
+    private readonly List<long> _marked = [];
+    private PickerFilter _filter;
+    private string? _group;
+    private int _version;
+    private int _holds;
+
+    /// <summary>For pictures of it: it does not close when something else is in front.</summary>
+    internal bool StaysOpen { get; init; }
+    private History.Deleted? _deleted;
+
+    public PickerWindow(Running running)
+    {
+        _running = running;
+        Title = "OddClipboard";
+        Width = FullWidth;
+        Height = FullHeight;
+        MinWidth = 340;
+        MinHeight = 300;
+        ShowInTaskbar = false;
+        Topmost = true;
+        ResizeMode = ResizeMode.NoResize;
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        SetResourceReference(FontFamilyProperty, "UiFontFamily");
+        SetResourceReference(ForegroundProperty, "TextFillColorPrimaryBrush");
+
+        _pause = Parts.IconButton("\uE769", "Pause", () =>
+        {
+            if (_running.Settings.Current.IsPausedNow)
+                _running.Resume();
+            else
+                _running.Pause(null);
+            _search.Focus();
+        });
+        _groups = Parts.IconButton("\uE8EC", "Groups", OpenGroups);
+        _groups.Focusable = false;
+
+        var layout = new Grid();
+        foreach (var height in (GridLength[])[GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto])
+            layout.RowDefinitions.Add(new RowDefinition { Height = height });
+        void Put(UIElement part, int row)
+        {
+            Grid.SetRow(part, row);
+            layout.Children.Add(part);
+        }
+
+        Put(BuildSearch(), 0);
+        Put(BuildFilters(), 1);
+        Put(BuildList(), 2);
+        Put(BuildFooter(), 3);
+
+        _content = new Border { Child = layout, BorderThickness = Look.Outline };
+        _content.SetResourceReference(Border.BackgroundProperty, "SolidBackgroundFillColorBaseBrush");
+        _content.SetResourceReference(Border.BorderBrushProperty, "SurfaceStrokeColorFlyoutBrush");
+        Content = _content;
+        Parts.Read(this);
+        OddSnapWindowChrome.Apply(this);
+
+        PreviewKeyDown += KeyPressed;
+        Deactivated += (_, _) =>
+        {
+            if (_holds == 0 && !StaysOpen)
+                Dismiss();
+        };
+        Closing += (_, e) =>
+        {
+            // Alt+F4 is only for now, too.
+            if (Running.Current is not null && Application.Current?.Dispatcher.HasShutdownStarted == false)
+            {
+                e.Cancel = true;
+                Dismiss();
+            }
+        };
+        _running.History.Changed += HistoryChanged;
+        _running.Settings.Changed += SettingsChanged;
+        Closed += (_, _) =>
+        {
+            _running.History.Changed -= HistoryChanged;
+            _running.Settings.Changed -= SettingsChanged;
+        };
+    }
+
+    // The parts
+
+    private Grid BuildSearch()
+    {
+        var row = new Grid { Margin = new Thickness(12, 12, 12, 8) };
+        row.ColumnDefinitions.Add(new ColumnDefinition());
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _search.PlaceholderText = Parts.T("Search what you copied");
+        _search.Icon = new Wpf.Ui.Controls.SymbolIcon(Wpf.Ui.Controls.SymbolRegular.Search16);
+        AutomationProperties.SetName(_search, Parts.T("Search what you copied"));
+        _search.TextChanged += (_, _) =>
+        {
+            _deleted = null; // from now on Ctrl+Z is about the words in the box
+            Refresh(selectFirst: true);
+        };
+        row.Children.Add(_search);
+        return row;
+    }
+
+    private Grid BuildFilters()
+    {
+        var row = new Grid { Margin = new Thickness(12, 0, 12, 8) };
+        row.ColumnDefinitions.Add(new ColumnDefinition());
+        row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal };
+        foreach (var (filter, glyph, name) in Filters)
+        {
+            var button = new FilterButton(glyph, Parts.T(name), () => Choose(filter));
+            _filters[filter] = button;
+            buttons.Children.Add(button.Root);
+        }
+
+        _filters[PickerFilter.All].IsChosen = true;
+        row.Children.Add(buttons);
+        Grid.SetColumn(_groups, 1);
+        row.Children.Add(_groups);
+        return row;
+    }
+
+    private Grid BuildList()
+    {
+        _list.SetResourceReference(Control.ForegroundProperty, "TextFillColorPrimaryBrush");
+        _list.ItemContainerStyle = PickerRow.ItemStyle();
+        _list.Margin = new Thickness(8, 0, 4, 0);
+        ScrollViewer.SetHorizontalScrollBarVisibility(_list, ScrollBarVisibility.Disabled);
+        ScrollByPixels(_list);
+        KeyboardNavigation.SetTabNavigation(_list, KeyboardNavigationMode.None);
+        AutomationProperties.SetName(_list, Parts.T("Copies"));
+        _list.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, e) =>
+        {
+            if (e.VerticalOffset + e.ViewportHeight * 2 >= e.ExtentHeight)
+                ShowMore(NextPage);
+        }));
+        _list.SelectionChanged += (_, _) => SelectionMoved();
+
+        _empty.HorizontalAlignment = HorizontalAlignment.Center;
+        _empty.VerticalAlignment = VerticalAlignment.Center;
+        _empty.TextAlignment = TextAlignment.Center;
+        _empty.Margin = new Thickness(32, 0, 32, 32);
+        AutomationProperties.SetLiveSetting(_empty, AutomationLiveSetting.Polite);
+        AutomationProperties.SetLiveSetting(_spoken, AutomationLiveSetting.Assertive);
+        return new Grid { Children = { _list, _empty, _spoken } };
+    }
+
+    private Grid BuildFooter()
+    {
+        var footer = new Grid { Margin = new Thickness(16, 6, 12, 8), Height = Sizes.ControlHeight };
+        footer.ColumnDefinitions.Add(new ColumnDefinition());
+        footer.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+        _status.VerticalAlignment = VerticalAlignment.Center;
+        footer.Children.Add(_status);
+        var settings = Parts.IconButton("\uE713", "Settings", () => _running.ShowSettings());
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Children = { _pause, settings } };
+        Grid.SetColumn(buttons, 1);
+        footer.Children.Add(buttons);
+        return footer;
+    }
+
+    // Opening and closing
+
+    /// <summary>Shows it next to where the user types, with everything as at the start.</summary>
+    public void Open(PasteTarget target)
+    {
+        _target = target;
+        _marked.Clear();
+        _deleted = null;
+        _group = null;
+        SetFilter(PickerFilter.All);
+        if (_search.Text.Length > 0)
+            _search.Text = "";
+        ApplyScale();
+        Place(target);
+        Refresh(selectFirst: true, atOnce: true);
+        ShowPause();
+        Show();
+        Activate();
+        _search.Focus();
+        // The rest of the rows, once the window is there.
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, () => ShowMore(NextPage));
+    }
+
+    // For pictures of it and tests
+    internal void TypeForPicture(string text) => _search.Text = text;
+    internal void MarkForPicture(int count)
+    {
+        _marked.AddRange(_shown.Where(entry => !entry.IsSnippet).Take(count).Select(entry => entry.Id));
+        ShowMarks();
+    }
+
+    public void Dismiss()
+    {
+        if (!IsVisible)
+            return;
+        Hide();
+        _version++;
+        _shown = [];
+        _list.Items.Clear(); // the pictures in it take the most room
+        _running.RestSoon();
+    }
+
+    private void ApplyScale()
+    {
+        double scale = UiScale.Current;
+        UiScale.ApplyToWindow(this, _content, scaleWindowBounds: false);
+        (Width, Height) = (FullWidth * scale, FullHeight * scale);
+    }
+
+    private void Place(PasteTarget target)
+    {
+        var place = _running.Settings.Current.Place;
+        var pointer = System.Windows.Forms.Cursor.Position;
+        // Some programs say nothing about their text cursor. Then next to the mouse is the best guess.
+        var at = place == PopupPlace.Text && target.Caret is { } caret ? new Rectangle(caret.X, caret.Y, Math.Max(1, caret.Width), Math.Max(1, caret.Height)) : new Rectangle(pointer, new System.Drawing.Size(1, 1));
+        var area = System.Windows.Forms.Screen.FromPoint(at.Location).WorkingArea;
+        var room = WindowPlacement.MoveTo(this, area);
+        var units = WindowPlacement.ToUnitsOf(this, at);
+        Height = Math.Min(Height, room.Height - 16);
+        var (left, top) = place == PopupPlace.Center
+            ? (room.Left + (room.Width - Width) / 2, room.Top + (room.Height - Height) / 2)
+            : NextTo(units, room, Width, Height);
+        WindowPlacement.Put(this, left, top);
+    }
+
+    /// <summary>Below what is typed, or above it where there is no room below. It never covers it, if that can be helped.</summary>
+    internal static (double Left, double Top) NextTo(Rect at, Rect room, double width, double height)
+    {
+        const double gap = 8, edge = 8;
+        double left = Math.Clamp(at.Left, room.Left + edge, Math.Max(room.Left + edge, room.Right - width - edge));
+        double below = at.Bottom + gap, above = at.Top - gap - height;
+        if (below + height <= room.Bottom - edge)
+            return (left, below);
+        if (above >= room.Top + edge)
+            return (left, above);
+        // Neither fits: beside it.
+        double top = Math.Clamp(at.Top - height / 2, room.Top + edge, Math.Max(room.Top + edge, room.Bottom - height - edge));
+        double right = at.Right + gap;
+        if (right + width <= room.Right - edge)
+            return (right, top);
+        return (Math.Max(room.Left + edge, at.Left - gap - width), top);
+    }
+
+    // What is shown
+
+    private void HistoryChanged() => Dispatcher.BeginInvoke(() =>
+    {
+        if (IsVisible)
+            Refresh();
+    });
+
+    private void SettingsChanged() => Dispatcher.BeginInvoke(ShowPause);
+
+    private void ShowPause()
+    {
+        bool paused = _running.Settings.Current.IsPausedNow;
+        ((TextBlock)_pause.Content!).Text = paused ? "\uE768" : "\uE769";
+        string name = Parts.T(paused ? "Resume" : "Pause");
+        _pause.ToolTip = name;
+        AutomationProperties.SetName(_pause, name);
+        ShowStatus();
+    }
+
+    private void Choose(PickerFilter filter)
+    {
+        _group = null;
+        SetFilter(filter);
+        Refresh(selectFirst: true);
+        _search.Focus();
+    }
+
+    private void SetFilter(PickerFilter filter)
+    {
+        _filter = filter;
+        foreach (var (which, button) in _filters)
+            button.IsChosen = which == filter && _group is null;
+    }
+
+    private void OpenGroups()
+    {
+        var menu = Parts.Menu();
+        foreach (var group in _running.History.Groups)
+        {
+            var item = Parts.Item(group, () =>
+            {
+                _group = group;
+                SetFilter(PickerFilter.All);
+                Refresh(selectFirst: true);
+            }, isTranslated: true);
+            menu.Items.Add(item);
+        }
+
+        OpenMenu(menu, _groups);
+    }
+
+    private bool Matches(ClipEntry entry)
+    {
+        if (_group is not null)
+            return string.Equals(entry.Group, _group, StringComparison.CurrentCultureIgnoreCase);
+        return _filter switch
+        {
+            PickerFilter.All => !entry.IsSnippet,
+            PickerFilter.Snippets => entry.IsSnippet,
+            PickerFilter.Pinned => entry.IsPinned,
+            _ => !entry.IsSnippet && entry.Kind == _filter switch
+            {
+                PickerFilter.Links => ClipKind.Link,
+                PickerFilter.Pictures => ClipKind.Image,
+                PickerFilter.Files => ClipKind.Files,
+                PickerFilter.Colors => ClipKind.Color,
+                _ => ClipKind.Text
+            }
+        };
+    }
+
+    private void Refresh(bool selectFirst = false, bool atOnce = false)
+    {
+        int version = ++_version;
+        var entries = _running.History.Entries;
+        string query = _search.Text;
+        long? before = selectFirst ? null : Selected?.Id;
+        // Typing searches the snippets too. Someone who looks for a word does not care which of the two it is.
+        bool everything = query.Trim().Length > 0 && _filter == PickerFilter.All && _group is null;
+
+        IReadOnlyList<ClipEntry> Find()
+        {
+            IReadOnlyList<ClipEntry> some = everything ? entries : [.. entries.Where(Matches)];
+            return query.Trim().Length == 0 ? some : [.. Searcher.Find(some, query).Select(hit => hit.Entry)];
+        }
+
+        if (atOnce || query.Trim().Length == 0 || entries.Count < 300)
+        {
+            Fill(Find(), before);
+            return;
+        }
+
+        Task.Run(Find).ContinueWith(found => Dispatcher.BeginInvoke(() =>
+        {
+            if (version == _version && found.IsCompletedSuccessfully)
+                Fill(found.Result, before);
+        }), TaskScheduler.Default);
+    }
+
+    private void Fill(IReadOnlyList<ClipEntry> entries, long? selected)
+    {
+        _version++; // pictures of the last list are not wanted any more
+        int index = selected is { } id ? IndexOf(entries, id) : 0;
+        if (index < 0)
+            index = Math.Min(Math.Max(0, _list.SelectedIndex), entries.Count - 1);
+        _shown = entries;
+        _marked.RemoveAll(mark => _running.History.Find(mark) is null);
+        _list.Items.Clear();
+        ShowMore(Math.Max(FirstPage, index + 1));
+        _list.SelectedIndex = entries.Count == 0 ? -1 : index;
+        (_list.SelectedItem as PickerRow)?.BringIntoView();
+        _groups.Visibility = _running.History.Groups.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _groups.SetResourceReference(Control.ForegroundProperty, _group is null ? "TextFillColorPrimaryBrush" : "AccentTextFillColorPrimaryBrush");
+
+        _empty.Text = entries.Count > 0 ? "" : Parts.T(
+            _running.Keeper.Clipboard.Problem is { } problem && _running.History.Entries.Count == 0 ? problem
+            : _search.Text.Trim().Length > 0 ? "Nothing found"
+            : _filter == PickerFilter.Snippets ? "No snippets yet. Select a copy and press Ctrl+S to make one, or add them in the settings."
+            : _filter == PickerFilter.Pinned ? "Nothing pinned yet. Select a copy and press Ctrl+P."
+            : _filter != PickerFilter.All ? "Nothing here yet"
+            : "Copy something, and it shows up here.").Replace("Ctrl+P", HotkeyFormatter.Shown("Ctrl+P")).Replace("Ctrl+S", HotkeyFormatter.Shown("Ctrl+S"));
+        ShowStatus();
+    }
+
+    private static int IndexOf(IReadOnlyList<ClipEntry> entries, long id)
+    {
+        for (int i = 0; i < entries.Count; i++)
+            if (entries[i].Id == id)
+                return i;
+        return -1;
+    }
+
+    private void ShowMore(int count)
+    {
+        int from = _list.Items.Count, to = Math.Min(_shown.Count, from + count);
+        if (from >= to || !(IsVisible || from == 0))
+            return;
+        var now = DateTime.Now;
+        for (int i = from; i < to; i++)
+        {
+            var row = new PickerRow(_shown[i], now, i, this);
+            row.ShowMark(_marked.IndexOf(_shown[i].Id));
+            _list.Items.Add(row);
+        }
+
+        LoadPictures(_shown.Skip(from).Take(to - from).Where(entry => entry.Kind == ClipKind.Image).Select(entry => entry.Id).ToArray(), _version);
+    }
+
+    private void LoadPictures(long[] ids, int version)
+    {
+        if (ids.Length > 0)
+            Task.Run(() =>
+            {
+                foreach (long id in ids)
+                {
+                    if (version != _version)
+                        return;
+                    if (_running.History.LoadThumbnail(id) is { } png && PickerRow.Decode(png) is { } picture)
+                        Dispatcher.BeginInvoke(() =>
+                        {
+                            if (version == _version)
+                                _list.Items.OfType<PickerRow>().FirstOrDefault(row => row.Entry.Id == id)?.ShowPicture(picture);
+                        });
+                }
+            });
+    }
+
+    private void ShowStatus()
+    {
+        var settings = _running.Settings.Current;
+        _status.Text = _deleted is { } deleted ? Parts.Count(deleted.Items.Count, "Deleted", "{0} deleted") + "  ·  " + Parts.T("{0} brings it back", HotkeyFormatter.Shown("Ctrl+Z"))
+            : _marked.Count > 0 ? Parts.Count(_marked.Count, "1 marked", "{0} marked") + "  ·  " + Parts.T("Enter pastes them in this order")
+            : settings.IsPausedNow ? settings.PausedUntil is { } until ? Parts.T("Paused until {0}", until.ToLocalTime().ToString("t", LocalizationService.CurrentCulture)) : Parts.T("Paused. New copies are not kept.")
+            : _group is not null ? _group + "  ·  " + _shown.Count.ToString("N0", LocalizationService.CurrentCulture)
+            : _shown.Count == 0 ? "" : _filter == PickerFilter.Snippets ? Parts.Count(_shown.Count, "1 snippet", "{0} snippets") : Parts.Count(_shown.Count, "1 copy", "{0} copies");
+    }
+
+    // Selecting
+
+    private ClipEntry? Selected => (_list.SelectedItem as PickerRow)?.Entry;
+
+    private void SelectionMoved()
+    {
+        if (Selected is not { } entry)
+            return;
+        // The keyboard stays in the search box, so screen readers are told what is selected.
+        _spoken.Text = EntryLook.SpokenOf(entry, DateTime.Now);
+        SayAloud(_spoken);
+    }
+
+    static partial void SayAloud(TextBlock text);
+
+    /// <summary>The rows have different heights, and Windows would scroll by whole rows.</summary>
+    static partial void ScrollByPixels(ListBox list);
+
+    private void Move(int by, bool wrap = false)
+    {
+        if (_shown.Count == 0)
+            return;
+        int to = _list.SelectedIndex + by;
+        if (wrap && _list.SelectedIndex == 0 && by == -1)
+            to = Math.Min(_shown.Count, _list.Items.Count) - 1;
+        else if (wrap && _list.SelectedIndex == _shown.Count - 1 && by == 1)
+            to = 0;
+        to = Math.Clamp(to, 0, _shown.Count - 1);
+        if (to >= _list.Items.Count)
+            ShowMore(to - _list.Items.Count + NextPage);
+        _list.SelectedIndex = to;
+        (_list.SelectedItem as PickerRow)?.BringIntoView();
+    }
+
+    private void Mark(long id)
+    {
+        if (!_marked.Remove(id))
+            _marked.Add(id);
+        ShowMarks();
+    }
+
+    private void ShowMarks()
+    {
+        foreach (var row in _list.Items.OfType<PickerRow>())
+            row.ShowMark(_marked.IndexOf(row.Entry.Id));
+        ShowStatus();
+    }
+
+    internal void RowClicked(PickerRow row)
+    {
+        _list.SelectedItem = row;
+        _search.Focus();
+        if ((Keyboard.Modifiers & ModifierKeys.Control) != 0)
+            Mark(row.Entry.Id);
+        else if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0)
+            PasteSelected(OtherWay());
+        else
+            PasteSelected();
+    }
+
+    internal void RowMenu(PickerRow row)
+    {
+        _list.SelectedItem = row;
+        OpenMenu(MenuFor(row.Entry), null);
+    }
+
+    // Keys
+
+    private void KeyPressed(object sender, KeyEventArgs e)
+    {
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        var held = Keyboard.Modifiers;
+        bool control = held == ModifierKeys.Control, none = held == ModifierKeys.None, isEmpty = _search.Text.Length == 0;
+        bool inSearch = _search.IsKeyboardFocusWithin;
+        // Buttons reached with Tab keep their own keys.
+        if (!inSearch && key is Key.Enter or Key.Space && Keyboard.FocusedElement is System.Windows.Controls.Primitives.ButtonBase)
+            return;
+
+        int digit = key is >= Key.D1 and <= Key.D9 ? key - Key.D0 : key is >= Key.NumPad1 and <= Key.NumPad9 ? key - Key.NumPad0 : 0;
+        bool digitPastes = digit > 0 && (control || none && isEmpty && _running.Settings.Current.NumbersPaste);
+        e.Handled = true;
+        switch (key)
+        {
+            case Key.Escape when _marked.Count > 0: _marked.Clear(); ShowMarks(); break;
+            case Key.Escape: Dismiss(); break;
+            case Key.Enter when control: PasteSelected(EnterDoes.Copy); break;
+            case Key.Enter when held == ModifierKeys.Shift: PasteSelected(OtherWay()); break;
+            case Key.Enter when none: PasteSelected(); break;
+            case Key.Down when none: Move(1, wrap: true); break;
+            case Key.Up when none: Move(-1, wrap: true); break;
+            case Key.Down or Key.Up when held == ModifierKeys.Shift && Selected is { } from:
+                if (!_marked.Contains(from.Id))
+                    Mark(from.Id);
+                Move(key == Key.Down ? 1 : -1);
+                if (Selected is { } reached && !_marked.Contains(reached.Id))
+                    Mark(reached.Id);
+                break;
+            case Key.PageDown: Move(7); break;
+            case Key.PageUp: Move(-7); break;
+            case Key.Home when control || isEmpty && none: Move(-_shown.Count); break;
+            case Key.End when control || isEmpty && none: Move(_shown.Count); break;
+            case Key.Left or Key.Right when none && isEmpty && inSearch: NextFilter(key == Key.Right != LocalizationService.ReadsFromTheRight ? 1 : -1); break;
+            case Key.Tab when control: NextFilter(1); break;
+            case Key.Tab when held == (ModifierKeys.Control | ModifierKeys.Shift): NextFilter(-1); break;
+            case Key.Space when control && Selected is { } marked: Mark(marked.Id); break;
+            case Key.Delete when control || none && _search.CaretIndex >= _search.Text.Length && _search.SelectionLength == 0: DeleteSelected(); break;
+            // A Mac has only the one that OddSnap calls Backspace.
+            case Key.Back when control && isEmpty: DeleteSelected(); break;
+            case Key.P when control: PinSelected(); break;
+            case Key.E when control: EditSelected(); break;
+            case Key.S when control: SaveAsSnippet(); break;
+            case Key.Z when control && _deleted is not null: Undo(); break;
+            case Key.C when control && _search.SelectionLength == 0: PasteSelected(EnterDoes.Copy); break;
+            case Key.OemComma when control: _running.ShowSettings(); break;
+            case Key.Apps or Key.F10 when key == Key.Apps || held == ModifierKeys.Shift:
+                if (_list.SelectedItem is PickerRow row)
+                    OpenMenu(MenuFor(row.Entry), row);
+                break;
+            default:
+                if (digitPastes && digit <= _list.Items.Count)
+                {
+                    _list.SelectedIndex = digit - 1;
+                    _marked.Clear();
+                    PasteSelected();
+                }
+                else
+                {
+                    e.Handled = false;
+                    // Typing goes into the search box from wherever the keyboard is.
+                    if (!inSearch && (none || held == ModifierKeys.Shift) && key is >= Key.D0 and <= Key.Z)
+                        _search.Focus();
+                }
+
+                break;
+        }
+    }
+
+    private void NextFilter(int by)
+    {
+        int at = Array.FindIndex(Filters, one => one.Filter == _filter);
+        Choose(Filters[(at + by + Filters.Length) % Filters.Length].Filter);
+    }
+}
+
+/// <summary>One of the icons above the list. The chosen one is in the accent color, as the tabs of OddSnap's history.</summary>
+internal sealed class FilterButton
+{
+    private readonly Button _button;
+    private bool _isChosen;
+
+    public FilterButton(string glyph, string name, Action clicked)
+    {
+        _button = Parts.IconButton(glyph, name, clicked);
+        _button.Width = 36;
+        _button.Focusable = false; // Left, Right and Ctrl+Tab are for them
+        _button.Margin = new Thickness(0, 0, 4, 0);
+        var line = new Border { Width = 16, Height = 3, CornerRadius = new CornerRadius(1.5), VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 4, 0), IsHitTestVisible = false, Visibility = Visibility.Collapsed };
+        line.SetResourceReference(Border.BackgroundProperty, "AccentFillColorDefaultBrush");
+        Root = new Grid { Children = { _button, line } };
+        _line = line;
+        Show();
+    }
+
+    private readonly Border _line;
+    public Grid Root { get; }
+
+    public bool IsChosen
+    {
+        get => _isChosen;
+        set
+        {
+            if (_isChosen == value)
+                return;
+            _isChosen = value;
+            Show();
+        }
+    }
+
+    private void Show()
+    {
+        _button.SetResourceReference(Control.ForegroundProperty, _isChosen ? "TextFillColorPrimaryBrush" : "TextFillColorSecondaryBrush");
+        ((TextBlock)_button.Content!).SetResourceReference(TextBlock.ForegroundProperty, _isChosen ? "TextFillColorPrimaryBrush" : "TextFillColorSecondaryBrush");
+        _line.Visibility = _isChosen ? Visibility.Visible : Visibility.Collapsed;
+        AutomationProperties.SetHelpText(_button, _isChosen ? Parts.T("Selected") : "");
+    }
+}
