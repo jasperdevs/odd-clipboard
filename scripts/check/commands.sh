@@ -31,6 +31,7 @@ ends() {
 everything() {
     echo "TRY command, app $1"
     local id
+    rm -f "with space.txt"
     id=$(c add "Zoë bought 3 € of 茶")
     is "$1: what was added comes back" "Zoë bought 3 € of 茶" "$(c get "$id")"
     id=$(printf 'line one\nline two\n' | c add)

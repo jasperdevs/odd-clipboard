@@ -65,12 +65,18 @@ pub fn start(app: &Path, pipe: &str) -> io::Result<Child> {
     Command::new(app).args(["--serve", pipe]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).creation_flags(CREATE_NO_WINDOW).spawn()
 }
 
+/// Whether an app or a command holds the lock of the data folder.
+pub fn is_locked(lock: &Path) -> bool {
+    const SHARING_VIOLATION: i32 = 32;
+    File::open(lock).is_err_and(|e| e.raw_os_error() == Some(SHARING_VIOLATION))
+}
+
 /// The way to the app. Only a pipe that this user made is one.
 pub struct Pipe(File);
 
 impl Pipe {
-    /// None when there is none. With `serving` it waits until that process has made it.
-    pub fn open(name: &str, mut serving: Option<&mut Child>) -> Result<Option<Self>, String> {
+    /// None when there is none. While there `may_come` one, it waits.
+    pub fn open(name: &str, mut may_come: impl FnMut() -> bool) -> Result<Option<Self>, String> {
         const NOT_THERE: i32 = 2;
         const BUSY: i32 = 231;
         const SECURITY_IDENTIFICATION: u32 = 0x0001_0000;
@@ -92,8 +98,7 @@ impl Pipe {
                     unsafe { WaitNamedPipeW(wide.as_ptr(), 1000) };
                 }
                 Err(e) if e.raw_os_error() == Some(NOT_THERE) => {
-                    let runs = serving.as_mut().is_some_and(|child| matches!(child.try_wait(), Ok(None)));
-                    if !runs || began.elapsed() > Duration::from_secs(20) {
+                    if !may_come() || began.elapsed() > Duration::from_secs(20) {
                         return Ok(None);
                     }
                     std::thread::sleep(Duration::from_millis(5));

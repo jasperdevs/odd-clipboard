@@ -130,8 +130,8 @@ wait_for "updated to $version" 90 eval 'logged | grep -q "OddClipboard '"$versio
 wait_for "running after the update" 30 running
 wait_for "the history is still there" 20 remembers plants
 look 5-updated
-tell update
-wait_for "it is the newest now" 30 eval 'logged | grep -q "This is the newest version"'
+newest() { "$program" update --check 2>&1 | grep -q "$version is the newest version"; }
+wait_for "it is the newest now" 30 newest
 tell quit
 wait_for "closed at the end" 20 closed
 

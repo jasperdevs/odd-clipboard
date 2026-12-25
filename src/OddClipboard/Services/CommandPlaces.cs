@@ -14,7 +14,7 @@ internal static class CommandHost
     public static int Run(string[] arguments)
     {
         using var io = new ConsoleIo();
-        if (CommandLine.NeedsPlace(arguments) && SingleInstance.Reach(TimeSpan.FromMilliseconds(1)) is { } pipe)
+        if (CommandLine.NeedsPlace(arguments) && SingleInstance.ReachOrWait() is { } pipe)
             using (pipe)
             {
                 try
@@ -258,7 +258,11 @@ internal sealed class OpenPlace(Running running) : ICommandPlace
     public void Show() => running.OnWindowsNow(() => running.ShowPicker());
     public void ShowSettings(string? page) => running.OnWindowsNow(() => { if (page is null) running.ShowSettings(); else running.ShowSettings(page); });
     public void Start() { }
-    public void Quit() => _afterwards = () => running.OnWindowsSoon(running.Quit);
+    public void Quit()
+    {
+        SingleInstance.StopListening(); // the next command waits until it is closed, and is not half answered
+        _afterwards = () => running.OnWindowsSoon(running.Quit);
+    }
     public void Open(string address) => AppInfo.Open(address);
 
     public string? FindUpdate()

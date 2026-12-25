@@ -37,12 +37,15 @@ fn run() -> Result<i32, String> {
     let app = here.parent().and_then(|folder| folder.parent()).map(|folder| folder.join("OddClipboard.exe")).unwrap_or_default();
     let app = std::env::var_os("ODDCLIPBOARD_APP").map_or(app, PathBuf::from);
 
-    let pipe = if let Some(pipe) = win::Pipe::open(&talk::pipe_name(&talk::data_folder(&app)), None)? {
+    let data = talk::data_folder(&app);
+    // Who holds the lock is the app that is just starting, and answers soon, or another command that is done soon.
+    let lock = std::path::Path::new(&data).join("running.lock");
+    let pipe = if let Some(pipe) = win::Pipe::open(&talk::pipe_name(&data), || win::is_locked(&lock))? {
         pipe
     } else {
         let name = talk::own_pipe_name();
         let mut serving = win::start(&app, &name).map_err(|e| format!("{} couldn't start: {e}", app.display()))?;
-        win::Pipe::open(&name, Some(&mut serving))?.ok_or("OddClipboard doesn't answer. Its log may say why.")?
+        win::Pipe::open(&name, || matches!(serving.try_wait(), Ok(None)))?.ok_or("OddClipboard doesn't answer. Its log may say why.")?
     };
     talk::talk(pipe, &words).map_err(|e| match e.kind() {
         std::io::ErrorKind::Other => e.to_string(),

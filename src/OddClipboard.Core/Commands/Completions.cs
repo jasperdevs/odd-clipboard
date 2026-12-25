@@ -78,6 +78,7 @@ internal static class Completions
     {
         static string Quote(string text) => "'" + text.Replace("\\", "\\\\").Replace("'", "\\'") + "'";
         var text = new StringBuilder("# Completions for oddclipboard\n");
+        text.Append("complete -c oddclipboard -n __fish_use_subcommand -f\n"); // a command comes first, not a file
         foreach (var command in CommandLine.All)
         {
             text.Append($"complete -c oddclipboard -n __fish_use_subcommand -a {command.Name} -d {Quote(command.About)}\n");

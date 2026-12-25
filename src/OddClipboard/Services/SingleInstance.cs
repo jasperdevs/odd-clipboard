@@ -12,6 +12,7 @@ namespace OddClipboard.Services;
 internal static class SingleInstance
 {
     private const int AtOnce = 8;
+    private static string LockFile => Path.Combine(AppPaths.Data, "running.lock");
     private static FileStream? _lock;
     private static CancellationTokenSource? _stop;
 
@@ -35,7 +36,7 @@ internal static class SingleInstance
             try
             {
                 Directory.CreateDirectory(AppPaths.Data);
-                _lock = new FileStream(Path.Combine(AppPaths.Data, "running.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+                _lock = new FileStream(LockFile, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
                 return true;
             }
             catch (IOException) when (time.Elapsed < wait)
@@ -55,7 +56,7 @@ internal static class SingleInstance
 
     public static void Release()
     {
-        _stop?.Cancel();
+        StopListening();
         _lock?.Dispose();
         _lock = null;
     }
@@ -66,6 +67,8 @@ internal static class SingleInstance
         _stop = new CancellationTokenSource();
         _ = Task.Run(() => ListenAsync(answer, _stop.Token));
     }
+
+    public static void StopListening() => _stop?.Cancel();
 
     private static NamedPipeServerStream Open(string name) => new(name, PipeDirection.InOut, AtOnce, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
 
@@ -127,6 +130,35 @@ internal static class SingleInstance
             Serve(pipe, answer);
         }
         catch (OperationCanceledException) { }
+    }
+
+    /// <summary>
+    /// The open app for a command, or null when it is closed. Who holds the lock is the app that is just starting, and
+    /// answers soon, or another command that is done soon.
+    /// </summary>
+    public static NamedPipeClientStream? ReachOrWait()
+    {
+        for (var time = System.Diagnostics.Stopwatch.StartNew(); ;)
+        {
+            if (Reach(TimeSpan.FromMilliseconds(1)) is { } pipe)
+                return pipe;
+            if (!IsLocked() || time.Elapsed > TimeSpan.FromSeconds(20))
+                return null;
+            Thread.Sleep(20);
+        }
+    }
+
+    private static bool IsLocked()
+    {
+        try
+        {
+            using var probe = new FileStream(LockFile, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            return false;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return ex is IOException and not (FileNotFoundException or DirectoryNotFoundException);
+        }
     }
 
     /// <summary>The open app, or null when none answers.</summary>
