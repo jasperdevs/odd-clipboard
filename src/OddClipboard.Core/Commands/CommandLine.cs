@@ -1151,10 +1151,13 @@ public static partial class CommandLine
     {
         if (call.Words.Count == 0)
             throw new CommandProblem("From which file?", ExitCode.NotUnderstood);
-        string password = Password(call, "import " + call.Words[0]);
+        string path = call.FilesOf(call.Words[0]).First();
         try
         {
-            using var file = File.OpenRead(call.FilesOf(call.Words[0]).First());
+            if (OtherHistories.IsOne(path))
+                return call.Done($"{OtherHistories.Import(call.Place.History(true), path)} copies were in it.");
+            string password = Password(call, "import " + call.Words[0]);
+            using var file = File.OpenRead(path);
             var (count, isWhole) = HistoryBackup.Import(call.Place.History(true), file, password);
             if (!isWhole)
                 throw new CommandProblem($"The file is damaged. {count} copies were still in it.");

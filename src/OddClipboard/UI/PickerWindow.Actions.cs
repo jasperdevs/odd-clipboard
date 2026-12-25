@@ -18,14 +18,14 @@ internal sealed partial class PickerWindow
     /// <summary>What was marked, in the order it was marked in, or else the selected one.</summary>
     private IReadOnlyList<long> Chosen => _marked.Count > 0 ? [.. _marked] : Selected is { } entry ? [entry.Id] : [];
 
-    private void PasteSelected(EnterDoes? how = null, JoinWith? join = null)
+    private void PasteSelected(EnterDoes? how = null, JoinWith? join = null, bool staysOpen = false)
     {
         var ids = Chosen;
         if (ids.Count == 0)
             return;
         var does = how ?? _running.Settings.Current.Enter;
         var target = _target;
-        WithBlanks(ids, answers => Finish(() => _running.Pasting.Paste(ids, does, target, answers: answers, join: join), copies: does == EnterDoes.Copy));
+        WithBlanks(ids, answers => Finish(() => _running.Pasting.Paste(ids, does, target, answers: answers, join: join), copies: does == EnterDoes.Copy, again: staysOpen ? target : null));
     }
 
     /// <summary>A snippet can ask for something first, such as a name.</summary>
@@ -212,7 +212,8 @@ internal sealed partial class PickerWindow
     }
 
     /// <summary>Goes away first, so that the program below is in front again when it should paste.</summary>
-    private void Finish(Func<PasteResult> work, bool copies = false)
+    /// <param name="again">Opens again for this one afterwards, for filling in a form.</param>
+    private void Finish(Func<PasteResult> work, bool copies = false, PasteTarget? again = null)
     {
         Dismiss();
         Task.Run(() =>
@@ -234,6 +235,8 @@ internal sealed partial class PickerWindow
                     MessageWindow.Show("That didn't work", "Another app is using the clipboard right now. Try again in a moment.");
                 else if (result == PasteResult.OnlyCopied && !copies)
                     MessageWindow.Show("It is on the clipboard", Parts.T("Press {0} where you want it.", HotkeyFormatter.Shown("Ctrl+V")));
+                else if (result == PasteResult.Pasted && again is not null && !IsVisible)
+                    Open(again);
             });
         });
     }
@@ -359,6 +362,8 @@ internal sealed partial class PickerWindow
         var more = Parts.Item("More");
         if (!entry.IsSnippet)
             more.Items.Add(Parts.Item("Name", NameSelected, "F2"));
+        if (_running.Paster.CanPaste)
+            more.Items.Add(Parts.Item("Paste and stay open", () => PasteSelected(staysOpen: true), HotkeyFormatter.Shown("Alt+Enter")));
         if (hasText && _running.Paster.CanType)
             more.Items.Add(Parts.Item("Type it", TypeSelected));
         if (entry.Kind != ClipKind.Files)

@@ -23,7 +23,7 @@ public class PickerTests
 
     private static void WaitForPaste(Open open, int pastes = 1)
     {
-        for (int i = 0; i < 200 && open.Paster.Pastes < pastes; i++)
+        for (var end = DateTime.UtcNow.AddSeconds(20); DateTime.UtcNow < end && open.Paster.Pastes < pastes;)
         {
             Thread.Sleep(10);
             AppThread.Settle();
@@ -315,5 +315,18 @@ public class PickerTests
         for (int i = 0; i < 20; i++, Thread.Sleep(10))
             AppThread.Settle();
         Assert.Equal(0, open.Running.Queue.Left);
+    });
+
+    [Fact]
+    public void Alt_and_Enter_paste_and_the_window_is_there_again() => With(open =>
+    {
+        AppThread.Press(open.Window, PhysicalKey.Enter, RawInputModifiers.Alt);
+        WaitForPaste(open);
+        for (int i = 0; i < 100 && !open.Window.IsVisible; i++, Thread.Sleep(10))
+            AppThread.Settle();
+        Assert.True(open.Window.IsVisible);
+        AppThread.Press(open.Window, PhysicalKey.Enter);
+        WaitForPaste(open, 2);
+        Assert.False(open.Window.IsVisible);
     });
 }

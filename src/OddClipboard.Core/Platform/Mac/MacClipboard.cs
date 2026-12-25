@@ -152,6 +152,18 @@ internal sealed class MacClipboard : IClipboard
         return null;
     }
 
+    /// <summary>Any picture that macOS knows.</summary>
+    internal static byte[]? ToPng(byte[] picture)
+    {
+        byte[]? png = null;
+        Apple.Pool(() =>
+        {
+            png = Convert(Apple.Data(picture), 4);
+            return 0;
+        });
+        return png;
+    }
+
     /// <param name="format">4 for PNG and 0 for TIFF, as Apple counts them.</param>
     private static byte[]? Convert(nint data, nint format)
     {

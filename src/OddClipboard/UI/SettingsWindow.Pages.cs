@@ -201,7 +201,7 @@ public partial class SettingsWindow
         save.Click += (_, _) => _ = SaveHistory(save, note);
         add.Click += (_, _) => _ = AddHistory(add, note);
         page.Children.Add(Card("\uE74E", "Save the history in a file", "All of it with your snippets, for a backup or a new computer. A password protects it.", save));
-        page.Children.Add(Card("\uE8F4", "Add copies from a file", "From a history you saved. What is here already stays.", add));
+        page.Children.Add(Card("\uE8F4", "Add copies from a file", "From a history you saved, or from Ditto or Maccy. What is here already stays.", add));
         page.Children.Add(note);
         var delete = Push("Delete...", () => { });
         delete.Click += (_, _) => ChooseWhatToDelete(delete);
@@ -258,8 +258,32 @@ public partial class SettingsWindow
     private async Task AddHistory(Wpf.Ui.Controls.Button button, TextBlock note)
     {
         ShowNote(note, "");
-        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = HistoryFiles, CheckFileExists = true };
-        if (dialog.ShowDialog(this) != true || PasswordWindow.Ask(this, "Add copies from a file", "The password that you chose when you saved it.", "Add", twice: false) is not { } password)
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = Parts.T("Histories") + "|*.oddclipboard;*.db;*.sqlite", CheckFileExists = true };
+        // Where the other app keeps them on this system, for who has it.
+        string other = OperatingSystem.IsWindows() ? System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Ditto") : OperatingSystem.IsMacOS()
+            ? System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Library/Containers/org.p0deje.Maccy/Data/Library/Application Support/Maccy") : "";
+        if (System.IO.Directory.Exists(other))
+            dialog.InitialDirectory = other;
+        if (dialog.ShowDialog(this) != true)
+            return;
+        bool isOther;
+        try
+        {
+            isOther = OtherHistories.IsOne(dialog.FileName);
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            ShowNote(note, Parts.T("That didn't work") + ": " + ex.Message);
+            return;
+        }
+
+        if (isOther)
+        {
+            await Work(button, note, "Adding the copies...", () => Parts.Count(OtherHistories.Import(_running.History, dialog.FileName), "1 copy was in the file.", "{0} copies were in the file."));
+            return;
+        }
+
+        if (PasswordWindow.Ask(this, "Add copies from a file", "The password that you chose when you saved it.", "Add", twice: false) is not { } password)
             return;
         await Work(button, note, "Adding the copies...", () =>
         {

@@ -33,7 +33,7 @@ Made from the commands themselves. Don't edit it by hand. [FEATURES.md](FEATURES
 | [`rules`](#rules) | Lists your rules for new copies, or adds, tries, turns off, or removes one. |
 | [`sync`](#sync) | Shares copies with your other computers through a folder, or says how it goes. |
 | [`export`](#export) | Writes the whole history into a file, encrypted with a password. |
-| [`import`](#import) | Adds the copies from such a file. |
+| [`import`](#import) | Adds the copies from such a file, or from the database of Ditto or Maccy. |
 | [`settings`](#settings) | Shows all settings, shows one, or changes one. |
 | [`status`](#status) | Says whether OddClipboard runs, and how much is kept. |
 | [`open`](#open) | Opens the window with your copies, or the settings. |
@@ -714,7 +714,7 @@ echo my-password | oddclipboard export history.oddclipboard
 
 ## import
 
-Adds the copies from such a file.
+Adds the copies from such a file, or from the database of Ditto or Maccy.
 
 ```
 oddclipboard import FILE
@@ -728,6 +728,7 @@ oddclipboard import FILE
 
 ```
 echo my-password | oddclipboard import history.oddclipboard
+oddclipboard oddclipboard import Ditto.db
 ```
 
 ## settings

@@ -986,6 +986,7 @@ internal sealed partial class PickerWindow : BareWindow
             case Key.Enter when control: WhenFound(() => PasteSelected(EnterDoes.Copy)); break;
             case Key.Enter when held == ModifierKeys.Shift: WhenFound(() => PasteSelected(OtherWay())); break;
             case Key.Enter when none: WhenFound(() => PasteSelected()); break;
+            case Key.Enter when held == ModifierKeys.Alt: WhenFound(() => PasteSelected(staysOpen: true)); break;
             case Key.Down when none: Move(1, wrap: true); break;
             case Key.Up when none: Move(-1, wrap: true); break;
             case Key.Down or Key.Up when held == ModifierKeys.Shift && Selected is { } from:

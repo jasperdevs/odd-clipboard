@@ -17,6 +17,7 @@ Everything in the window works in a terminal too. A test compares this page with
 | Paste | `oddclipboard paste 42` |
 | Paste several in a row | `oddclipboard paste 41 42` |
 | Paste one after the other | `oddclipboard paste 41 42 --in-turn` |
+| Paste and stay open | `oddclipboard paste 42`, as often as you like |
 | Put together with | `oddclipboard paste 41 42 --join comma` |
 | Several copies together | `oddclipboard settings join-with comma` |
 | Paste the copy before the last | `oddclipboard paste-previous`, `oddclipboard settings previous-shortcut Ctrl+Alt+B` |
@@ -73,7 +74,7 @@ Everything in the window works in a terminal too. A test compares this page with
 | Back up settings | `oddclipboard settings export settings.json`, `oddclipboard settings import settings.json` |
 | Reset settings | `oddclipboard settings reset` |
 | Save the history in a file | `oddclipboard export history.oddclipboard` |
-| Add copies from a file | `oddclipboard import history.oddclipboard` |
+| Add copies from a file | `oddclipboard import history.oddclipboard`, `oddclipboard import Ditto.db` |
 | Number of copies | `oddclipboard settings keep-items 1000` |
 | Age | `oddclipboard settings keep-days 90` |
 | Space on the disk | `oddclipboard settings keep-megabytes 512` |
