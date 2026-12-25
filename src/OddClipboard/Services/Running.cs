@@ -119,7 +119,7 @@ internal sealed partial class Running : IDisposable
     }
 
     /// <summary>Set by scripts/*/try.*, which measure the packages.</summary>
-    internal static bool Measures { get; } = Environment.GetEnvironmentVariable("ODDCLIPBOARD_MEASURE") is { Length: > 0 };
+    private static bool Measures { get; } = Environment.GetEnvironmentVariable("ODDCLIPBOARD_MEASURE") is { Length: > 0 };
 
     partial void AddToMenu();
 

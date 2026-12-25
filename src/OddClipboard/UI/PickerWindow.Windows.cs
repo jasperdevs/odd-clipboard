@@ -27,6 +27,8 @@ internal sealed partial class PickerWindow
         Activate();
     }
 
+    partial void IsInFront(ref bool isInFront) => isInFront = GetForegroundWindow() == new WindowInteropHelper(this).Handle;
+
     [DllImport("user32")] private static extern nint GetForegroundWindow();
     [DllImport("user32")] private static extern bool SetForegroundWindow(nint window);
     [DllImport("user32")] private static extern uint SendInput(uint count, byte[] inputs, int size);

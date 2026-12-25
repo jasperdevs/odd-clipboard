@@ -115,11 +115,8 @@ internal sealed partial class PickerWindow : BareWindow
         PreviewKeyDown += KeyPressed;
         Deactivated += (_, _) =>
         {
-            if (_holds > 0 || StaysOpen)
-                return;
-            if (Running.Measures)
-                Log.Info("window", $"Something else is in front after {_openFor.ElapsedMilliseconds} ms: {_running.Paster.FindTarget()}");
-            Dismiss();
+            if (_holds == 0 && !StaysOpen && IsVisible)
+                LeftBehind();
         };
         Closing += (_, e) =>
         {
@@ -252,7 +249,7 @@ internal sealed partial class PickerWindow : BareWindow
         else
             Refresh(selectFirst: true, atOnce: true);
         ShowPause();
-        _openFor.Restart();
+        _opened++;
         Show();
         Activate();
         TakeKeyboard();
@@ -263,10 +260,41 @@ internal sealed partial class PickerWindow : BareWindow
     }
 
     partial void TakeKeyboard();
+    partial void IsInFront(ref bool isInFront);
+
+    /// <summary>
+    /// Something else has the keyboard, so this closes. But when a window only flashed up, such as the console of a program
+    /// that runs now and then, this one is in front again already. It must not vanish while someone types into it.
+    /// </summary>
+    private async void LeftBehind()
+    {
+        bool isInFront = false;
+        IsInFront(ref isInFront);
+        if (isInFront)
+        {
+            int version = _opened;
+            await Task.Delay(150);
+            if (!IsVisible || version != _opened)
+                return;
+            isInFront = false;
+            IsInFront(ref isInFront);
+            if (isInFront || _holds > 0)
+            {
+                Log.Info("window", "Something flashed up, and it stays open");
+                if (_holds > 0)
+                    return;
+                Activate();
+                _search.Focus();
+                return;
+            }
+        }
+
+        Dismiss();
+    }
 
     /// <summary>The list is as it is at the start, laid out, and only has to be shown.</summary>
     private bool _isReady;
-    private readonly System.Diagnostics.Stopwatch _openFor = new();
+    private int _opened;
     private readonly DispatcherTimer _soon = new() { Interval = TimeSpan.FromMilliseconds(400) };
 
     /// <summary>Not at once: after a copy the next one often follows, and after closing the program below comes first.</summary>
