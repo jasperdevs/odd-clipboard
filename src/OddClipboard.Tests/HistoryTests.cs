@@ -120,10 +120,93 @@ public class HistoryTests : InFolder
             history.Add(Text($"copy {i}"));
         Assert.Equal(7, history.Trim(new HistoryLimits(Items: 3), TenMinutes));
         Assert.Equal(["copy 9", "copy 8", "copy 7", "snippet", "pinned"], history.Entries.Select(entry => entry.Text));
-        history.Trim(new HistoryLimits(Items: 0, Days: 0, Bytes: 12), TenMinutes);
+        history.Trim(new HistoryLimits(Items: 0, Days: 0, Bytes: 6), TenMinutes); // the newest, and one more with 6
         Assert.Equal(2, history.Copies.Count(entry => !entry.IsPinned));
         history.Trim(new HistoryLimits(Items: 0, Days: 0, Bytes: 1), TenMinutes);
         Assert.Equal("copy 9", Assert.Single(history.Copies, entry => !entry.IsPinned).Text);
+    }
+
+    [Fact]
+    public void One_large_copy_does_not_push_out_all_the_others()
+    {
+        using var history = History.InMemory();
+        history.Add(Text("a"));
+        history.Add(Text("b"));
+        history.Add(Text(new string('x', 5000)));
+        Assert.Equal(0, history.Trim(new HistoryLimits(Items: 0, Days: 0, Bytes: 100), TenMinutes));
+    }
+
+    [Fact]
+    public void Forgets_what_was_copied_last_and_not_what_was_pasted_last()
+    {
+        using (var history = Open())
+        {
+            var old = history.Add(Text("old"))!;
+            history.Add(Text("the password"));
+            history.MarkPasted(old.Id, moveUp: true);
+            Assert.Equal("old", history.Newest!.Text);
+        }
+
+        using var again = Open();
+        Assert.True(again.ForgetNewest());
+        Assert.Equal(["old"], again.Entries.Select(entry => entry.Text));
+        Assert.True(again.ForgetNewest());
+        Assert.False(again.ForgetNewest());
+    }
+
+    [Fact]
+    public void A_clock_that_jumps_does_not_empty_the_history_at_once()
+    {
+        using var history = History.InMemory();
+        history.Add(Text("a"));
+        var now = DateTime.UtcNow;
+        long hour = (long)TimeSpan.FromHours(1).TotalMilliseconds;
+        Assert.True(history.Believes(now, 0));
+        Assert.False(history.Believes(now.AddYears(5), 1000));
+        Assert.False(history.Believes(now.AddYears(5).AddMinutes(1), 60_000));
+        Assert.True(history.Believes(now.AddYears(5).AddHours(1), 1000 + hour));
+    }
+
+    [Fact]
+    public void Changing_one_that_is_gone_says_so()
+    {
+        using var history = Open();
+        long id = history.Add(Text("a"))!.Id;
+        Assert.True(history.Edit(id, "b"));
+        history.Delete(id);
+        Assert.False(history.Edit(id, "c"));
+    }
+
+    [Fact]
+    public void A_key_that_cannot_be_opened_is_kept()
+    {
+        string path = Path.Combine(Folder, "history.key");
+        using (var history = History.Open(Folder, new FileKeyStore(path)))
+            history.Add(Text("old"));
+        var damaged = File.ReadAllBytes(path)[..5];
+        File.WriteAllBytes(path, damaged);
+        using (var history = History.Open(Folder, new FileKeyStore(path)))
+        {
+            Assert.Equal(HistoryStart.StartedOver, history.Start);
+            history.Add(Text("new"));
+        }
+
+        Assert.Equal(damaged, File.ReadAllBytes(Assert.Single(Directory.GetFiles(Folder, "history-unreadable-*.key"))));
+        using var again = History.Open(Folder, new FileKeyStore(path));
+        Assert.Equal("new", Assert.Single(again.Entries).Text);
+    }
+
+    [Fact]
+    public void Letters_that_are_none_do_no_harm()
+    {
+        using var history = Open();
+        foreach (var odd in (string[])["a\uFFFEb", "a\uD800b", "\uDC00", "x\uFFFF", "\uFDD0"])
+        {
+            Assert.NotNull(history.Add(Text(odd)));
+            _ = TextRules.Fold(odd);
+        }
+
+        Assert.Equal("ab", TextRules.Fold("ÀB"));
     }
 
     [Fact]

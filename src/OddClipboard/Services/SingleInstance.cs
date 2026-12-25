@@ -90,6 +90,9 @@ internal static class SingleInstance
         {
             using var pipe = new NamedPipeClientStream(".", PipeName.Value, PipeDirection.Out, PipeOptions.CurrentUserOnly);
             pipe.Connect(2000);
+            // Whoever started this one is in front. Without passing that on, Windows would not give the window the keyboard.
+            if (OperatingSystem.IsWindows())
+                AllowSetForegroundWindow(-1);
             pipe.WriteByte((byte)command);
             pipe.Flush();
             return true;
@@ -100,6 +103,8 @@ internal static class SingleInstance
             return false;
         }
     }
+
+    [System.Runtime.InteropServices.DllImport("user32")] private static extern bool AllowSetForegroundWindow(int process);
 
     /// <summary>The first word that is a command, also with - or / in front.</summary>
     internal static AppCommand? FromArguments(IEnumerable<string> arguments)

@@ -21,9 +21,14 @@ public interface IClipboard : IDisposable
     /// <summary>Puts something on the clipboard. With <paramref name="secret"/> other clipboard programs are asked not to keep it.</summary>
     bool Write(ClipContent content, bool secret = false);
 
-    /// <summary>The text that is there now, or null.</summary>
-    string? ReadText();
+    /// <summary>The text that is there now, or null, and whether a password manager marked it as secret.</summary>
+    ClipText ReadText();
+
+    /// <summary>Whether it says which program copied something. Wayland does not.</summary>
+    bool KnowsPrograms => true;
 }
+
+public readonly record struct ClipText(string? Text, bool IsSecret = false);
 
 /// <summary>
 /// Nobody's clipboard, for tests and for trying the app where the real one is off limits. Copies are made by calling
@@ -44,6 +49,7 @@ public sealed class StandInClipboard : IClipboard
     public void Copy(ClipSnapshot snapshot)
     {
         Content = snapshot.Content;
+        WasSecret = snapshot.IsSecret;
         Copied?.Invoke(snapshot);
     }
 
@@ -56,7 +62,7 @@ public sealed class StandInClipboard : IClipboard
         return true;
     }
 
-    public string? ReadText() => Content?.Text;
+    public ClipText ReadText() => new(Content?.Text, WasSecret);
     public void Dispose() { }
 }
 

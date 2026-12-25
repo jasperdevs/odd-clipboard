@@ -54,6 +54,9 @@ public interface IKeyStore
     byte[]? Load();
     void Save(byte[] key);
     KeyPlace Place { get; }
+
+    /// <summary>Before a new key is saved: one that is there but can't be opened is kept under another name.</summary>
+    void PutAside() { }
 }
 
 public sealed class KeyUnavailableException(string message, Exception? inner = null) : Exception(message, inner);
@@ -76,6 +79,13 @@ public sealed class FileKeyStore(string path) : IKeyStore
     }
 
     public void Save(byte[] key) => WriteOnlyForUser(path, key);
+    public void PutAside() => PutAside(path);
+
+    internal static void PutAside(string path)
+    {
+        if (File.Exists(path))
+            File.Move(path, Path.Combine(Path.GetDirectoryName(path)!, $"history-unreadable-{DateTime.Now:yyyyMMdd-HHmmss-fff}.key"));
+    }
 
     internal static void WriteOnlyForUser(string path, byte[] data)
     {

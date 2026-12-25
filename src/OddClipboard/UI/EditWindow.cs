@@ -186,9 +186,15 @@ internal sealed class EditWindow : Window
             _running.History.AddSnippet(_title.Text, _text.Text, _group.Text);
         else
         {
-            if (_text.Text != _saved.Split('\0', 3)[2])
-                _running.History.Edit(_entry.Id, _text.Text);
-            if (_isSnippet)
+            if (_text.Text != _saved.Split('\0', 3)[2] && !_running.History.Edit(_entry.Id, _text.Text))
+            {
+                // It got too old, or was deleted, while this window was open. What was written is kept as a new one.
+                if (_isSnippet)
+                    _running.History.AddSnippet(_title.Text, _text.Text, _group.Text);
+                else
+                    _running.History.Add(ClipContent.FromText(_text.Text), _entry.SourceApp, onlyInMemory: _entry.IsSensitive);
+            }
+            else if (_isSnippet)
             {
                 _running.History.SetTitle(_entry.Id, _title.Text);
                 _running.History.SetGroup(_entry.Id, _group.Text);

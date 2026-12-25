@@ -57,7 +57,7 @@ internal sealed partial class PickerWindow
         if (ids.Count == 0)
             return;
         _marked.Clear();
-        _deleted = _running.History.Delete(ids);
+        _deleted = _running.History.Delete(ids) is { Items.Count: > 0 } deleted ? deleted : null;
         Refresh();
     }
 

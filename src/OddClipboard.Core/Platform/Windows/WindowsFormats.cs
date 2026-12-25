@@ -46,6 +46,16 @@ internal static class WindowsFormats
 
     public static ClipContent Read(ISource source, long largest, bool remote, out bool wasTooLarge)
     {
+        (var content, wasTooLarge) = Take(source, largest, remote)();
+        return content;
+    }
+
+    /// <summary>
+    /// Takes everything out of the clipboard. What comes back makes the copy of it, which can take a second for a large
+    /// picture, and should only be called when the clipboard is closed again: until then no other program can use it.
+    /// </summary>
+    public static Func<(ClipContent Content, bool WasTooLarge)> Take(ISource source, long largest, bool remote)
+    {
         var formats = new List<ClipFormat>();
         long left = largest;
         bool tooLarge = false;
@@ -94,6 +104,8 @@ internal static class WindowsFormats
         if (Named(Rtf) is { } rtfId && Get(rtfId, largest) is { } rtf)
             Keep(ClipFormats.Rtf, rtf.AsSpan().TrimEnd((byte)0).ToArray());
 
+        int place = formats.Count;
+        byte[]? bitmap = null;
         // Excel and Word offer a picture of what is text. Making it takes them long, and the text is what was meant.
         if (!hasText && formats.All(format => format.Name != ClipFormats.Files))
             Keep(ClipFormats.Png, ReadPicture());
@@ -103,17 +115,33 @@ internal static class WindowsFormats
                 if (name is not null && Kept.Contains(name) && Get(id, 4 << 20) is { } data)
                     Keep(ClipFormats.Native(System, name), data);
 
-        wasTooLarge = tooLarge;
-        // Something of a program alone can't be shown or found.
-        return new ClipContent(formats.Any(format => !format.Name.StartsWith(ClipFormats.NativePrefix, StringComparison.Ordinal) && format.Name != ClipFormats.HtmlSource) ? formats : []);
+        return () =>
+        {
+            if (bitmap is not null && Dib.Read(bitmap) is { } picture)
+            {
+                Keep(ClipFormats.Png, Png.Write(picture));
+                if (formats[^1].Name == ClipFormats.Png)
+                {
+                    formats.Insert(place, formats[^1]);
+                    formats.RemoveAt(formats.Count - 1);
+                }
+            }
+
+            // Something of a program alone can't be shown or found.
+            return (new ClipContent(formats.Any(format => !format.Name.StartsWith(ClipFormats.NativePrefix, StringComparison.Ordinal) && format.Name != ClipFormats.HtmlSource) ? formats : []), tooLarge);
+        };
 
         byte[]? ReadPicture()
         {
             if ((Named(PngName) ?? Named("image/png")) is { } png && Get(png, largest) is { } file && Png.TryReadSize(file, out _, out _))
                 return file;
             foreach (uint id in (ReadOnlySpan<uint>)[DeviceIndependentBitmap5, DeviceIndependentBitmap])
-                if (Has(id) && Get(id, 1L << 30) is { } data && Dib.Read(data) is { } picture)
-                    return Png.Write(picture);
+                if (Has(id) && Get(id, 1L << 30) is { } data)
+                {
+                    bitmap = data;
+                    break;
+                }
+
             return null;
         }
     }

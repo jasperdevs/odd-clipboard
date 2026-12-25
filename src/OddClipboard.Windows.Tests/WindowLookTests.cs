@@ -47,7 +47,12 @@ internal static class AppThread
 
     private static Dispatcher Start()
     {
-        Services.AppPaths.Override = Directory.CreateTempSubdirectory("oddclipboard-look-").FullName;
+        string folder = Services.AppPaths.Override = Directory.CreateTempSubdirectory("oddclipboard-look-").FullName;
+        AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+        {
+            try { Directory.Delete(folder, true); }
+            catch (IOException) { }
+        };
         using var ready = new ManualResetEventSlim();
         Dispatcher? dispatcher = null;
         var thread = new Thread(() =>

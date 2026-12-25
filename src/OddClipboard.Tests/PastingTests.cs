@@ -104,6 +104,28 @@ public class PastingTests : InFolder
     }
 
     [Fact]
+    public void A_password_stays_one_when_it_is_pasted_as_plain_text_or_in_a_snippet()
+    {
+        var (pasting, history, paster) = Set();
+        paster.Clipboard.Copy(new ClipSnapshot(ClipContent.FromText("hunter2")) { IsSecret = true });
+        Assert.Equal(PasteResult.Pasted, pasting.PastePlainNow(new(1, null, null)));
+        Assert.True(paster.Clipboard.WasSecret);
+        long id = history.AddSnippet("", "password: {clipboard}").Id;
+        pasting.Paste([id], EnterDoes.Paste, new(1, null, null));
+        Assert.True(paster.Clipboard.WasSecret);
+        paster.Clipboard.Copy(new ClipSnapshot(ClipContent.FromText("no secret")));
+        pasting.PastePlainNow(new(1, null, null));
+        Assert.False(paster.Clipboard.WasSecret);
+    }
+
+    [Fact]
+    public void Files_as_plain_text_are_their_paths()
+    {
+        var content = new ClipContent([.. ClipContent.FromFiles(["/a/b.txt"]).Formats.Where(format => format.Name == ClipFormats.Files), new(ClipFormats.Text, "b.txt"u8.ToArray())]);
+        Assert.Equal("/a/b.txt", content.AsPlainText().Text);
+    }
+
+    [Fact]
     public void Fills_in_snippets()
     {
         var (pasting, history, paster) = Set();

@@ -62,7 +62,7 @@ public sealed class ClipContent
             .Prepend(new ClipFormat(ClipFormats.Text, Encoding.UTF8.GetBytes(text))));
 
     /// <summary>Only the words: no fonts, colors or links.</summary>
-    public ClipContent AsPlainText() => Text is { } text ? FromText(text) : Files.Count > 0 ? FromText(string.Join(Environment.NewLine, Files)) : this;
+    public ClipContent AsPlainText() => Files.Count > 0 ? FromText(string.Join(Environment.NewLine, Files)) : Text is { } text ? FromText(text) : this;
 }
 
 /// <summary>What a system's clipboard held at one moment, with what the system said about it.</summary>
@@ -84,6 +84,9 @@ public sealed class ClipSnapshot(ClipContent content)
 
     /// <summary>Something was there that was too large to read. Nothing of it is in <see cref="Content"/>.</summary>
     public bool WasTooLarge { get; init; }
+
+    /// <summary>It could not be read, for this reason. The clipboard goes on listening all the same.</summary>
+    public Exception? Failure { get; init; }
 }
 
 /// <summary>What the list shows of a copy and what search looks through. The forms themselves stay on disk until it is pasted.</summary>
@@ -110,7 +113,14 @@ public sealed class ClipEntry
     /// <summary>It looks like a key or a card number: shown hidden, never written to disk, and gone after a few minutes.</summary>
     public bool IsSensitive { get; internal set; }
 
+    /// <summary>What the list is sorted by: when it was copied, or pasted since then.</summary>
     public DateTime Copied { get; internal set; }
+
+    /// <summary>When it really was copied. Pasting does not change it.</summary>
+    public DateTime Added { get; internal set; }
+
+    /// <summary>The same for secrets, by a clock that nobody can set.</summary>
+    internal long Ticks { get; set; } = Environment.TickCount64;
     public DateTime? LastPasted { get; internal set; }
     public int TimesPasted { get; internal set; }
 
@@ -142,7 +152,22 @@ public sealed class ClipEntry
 /// <summary>Lists of files, as clipboards pass them around.</summary>
 public static class FileLists
 {
-    public static string ToAddress(string path) => path.StartsWith("file://", StringComparison.OrdinalIgnoreCase) ? path : new Uri(Path.GetFullPath(path)).AbsoluteUri;
+    /// <summary>
+    /// Not with the Uri of .NET, which does not take every path: not \\wsl$\, not \\?\C:\, and 100%41.txt comes back with
+    /// another name.
+    /// </summary>
+    public static string ToAddress(string path)
+    {
+        if (path.StartsWith("file://", StringComparison.OrdinalIgnoreCase))
+            return path;
+        static string Escape(string some, char separator) => string.Join('/', some.Split(separator).Select(Uri.EscapeDataString));
+        if (path.StartsWith('/'))
+            return "file://" + Escape(path, '/');
+        if (path.Length >= 3 && char.IsAsciiLetter(path[0]) && path[1] == ':' && path[2] is '\\' or '/')
+            return "file:///" + path[..2] + Escape(path[2..].Replace('/', '\\'), '\\');
+        // On another computer, or something only this system knows. As it is, it finds its way back too.
+        return path;
+    }
 
     public static IReadOnlyList<string> Parse(string list)
     {
@@ -152,9 +177,15 @@ public static class FileLists
             var line = raw.Trim('\r', ' ', '\0');
             if (line.Length == 0 || line[0] == '#')
                 continue;
-            if (line.StartsWith("file:", StringComparison.OrdinalIgnoreCase) && Uri.TryCreate(line, UriKind.Absolute, out var address))
+            const string here = "file:///", local = "file://localhost/";
+            if (line.StartsWith(here, StringComparison.OrdinalIgnoreCase) || line.StartsWith(local, StringComparison.OrdinalIgnoreCase))
+            {
+                var path = Uri.UnescapeDataString(line[(line.IndexOf('/', 7))..]);
+                paths.Add(path.Length >= 3 && char.IsAsciiLetter(path[1]) && path[2] == ':' ? path[1..].Replace('/', '\\') : path);
+            }
+            else if (line.StartsWith("file:", StringComparison.OrdinalIgnoreCase) && Uri.TryCreate(line, UriKind.Absolute, out var address))
                 paths.Add(address.LocalPath);
-            else if (Path.IsPathRooted(line))
+            else if (Path.IsPathRooted(line) || line.StartsWith(@"\\", StringComparison.Ordinal))
                 paths.Add(line);
         }
 

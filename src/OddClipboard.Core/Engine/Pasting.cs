@@ -14,14 +14,14 @@ public sealed class Pasting(IClipboard clipboard, IPaster paster, History histor
     /// </summary>
     public PasteResult Paste(IReadOnlyList<long> ids, EnterDoes how, PasteTarget target, DateTime? now = null)
     {
-        var parts = new List<(ClipEntry Entry, ClipContent Content)>();
+        var parts = new List<(ClipEntry Entry, ClipContent Content, bool IsSecret)>();
         foreach (long id in ids)
             if (history.Find(id) is { } entry && history.Load(id) is { } content)
-                parts.Add((entry, Prepare(entry, content, how, now ?? DateTime.Now)));
+                parts.Add((entry, Prepare(entry, content, how, now ?? DateTime.Now, out bool fromSecret), entry.IsSensitive || fromSecret));
         if (parts.Count == 0)
             return PasteResult.Failed;
 
-        bool secret = parts.Exists(part => part.Entry.IsSensitive);
+        bool secret = parts.Exists(part => part.IsSecret);
         var result = PasteResult.OnlyCopied;
         if (parts.Count == 1 || parts.TrueForAll(part => part.Entry.Kind is ClipKind.Text or ClipKind.Link or ClipKind.Color && part.Content.Text is not null) || how == EnterDoes.Copy)
         {
@@ -37,7 +37,7 @@ public sealed class Pasting(IClipboard clipboard, IPaster paster, History histor
             {
                 if (i > 0)
                     Thread.Sleep(BetweenPastes);
-                if (!clipboard.Write(parts[i].Content, parts[i].Entry.IsSensitive))
+                if (!clipboard.Write(parts[i].Content, parts[i].IsSecret))
                     return PasteResult.Failed;
                 result = paster.Paste(target);
                 if (result != PasteResult.Pasted)
@@ -45,7 +45,7 @@ public sealed class Pasting(IClipboard clipboard, IPaster paster, History histor
             }
         }
 
-        foreach (var (entry, _) in parts)
+        foreach (var (entry, _, _) in parts)
             history.MarkPasted(entry.Id, settings.Current.MovePastedUp && parts.Count == 1);
         return result;
     }
@@ -55,20 +55,29 @@ public sealed class Pasting(IClipboard clipboard, IPaster paster, History histor
         => clipboard.Write(ClipContent.FromText(text), secret) ? paster.Paste(target) : PasteResult.Failed;
 
     /// <summary>Pastes the text of a snippet, with what it stands for filled in.</summary>
-    public PasteResult PasteSnippet(string text, PasteTarget target) => PasteText(FillIn(text, DateTime.Now), target);
+    public PasteResult PasteSnippet(string text, PasteTarget target) => PasteText(FillIn(text, DateTime.Now, out bool secret), target, secret);
 
-    /// <summary>What is on the clipboard now, without its looks. For the shortcut that pastes plain text without a window.</summary>
+    /// <summary>
+    /// What is on the clipboard now, without its looks. For the shortcut that pastes plain text without a window. A password
+    /// stays marked as one, so that other programs still do not keep it.
+    /// </summary>
     public PasteResult PastePlainNow(PasteTarget target)
-        => clipboard.ReadText() is { Length: > 0 } text ? PasteText(text, target) : PasteResult.Failed;
+        => clipboard.ReadText() is { Text.Length: > 0 } now ? PasteText(now.Text, target, now.IsSecret) : PasteResult.Failed;
 
-    private ClipContent Prepare(ClipEntry entry, ClipContent content, EnterDoes how, DateTime now)
+    private ClipContent Prepare(ClipEntry entry, ClipContent content, EnterDoes how, DateTime now, out bool secret)
     {
+        secret = false;
         if (entry.IsSnippet && content.Text is { } snippet)
-            return ClipContent.FromText(FillIn(snippet, now));
+            return ClipContent.FromText(FillIn(snippet, now, out secret));
         return how == EnterDoes.PastePlain ? content.AsPlainText() : content;
     }
 
-    private string FillIn(string snippet, DateTime now) => Transforms.FillIn(snippet, now, snippet.Contains("{clipboard}", StringComparison.OrdinalIgnoreCase) ? clipboard.ReadText() : null);
+    private string FillIn(string snippet, DateTime now, out bool secret)
+    {
+        var there = snippet.Contains("{clipboard}", StringComparison.OrdinalIgnoreCase) ? clipboard.ReadText() : default;
+        secret = there.IsSecret;
+        return Transforms.FillIn(snippet, now, there.Text);
+    }
 
     private static ClipContent Join(IReadOnlyList<ClipContent> parts)
     {

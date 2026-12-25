@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -23,6 +24,7 @@ internal sealed unsafe partial class X11Clipboard : IClipboard
     private bool _changed, _ownsIt;
     private nint _ownedSince;
     private List<(string Name, byte[] Data)> _offered = [];
+    private bool _ownIsSecret;
     private ClipContent? _last;
     private long _largestPart = 256 * 1024;
     private static readonly ErrorHandler IgnoreErrors = (_, _) => 0;
@@ -114,7 +116,15 @@ internal sealed unsafe partial class X11Clipboard : IClipboard
             if (_changed)
             {
                 _changed = false;
-                ReadNow();
+                try
+                {
+                    ReadNow();
+                }
+                catch (Exception ex)
+                {
+                    Copied?.Invoke(new ClipSnapshot(new ClipContent([])) { Failure = ex });
+                }
+
                 continue;
             }
 
@@ -171,12 +181,9 @@ internal sealed unsafe partial class X11Clipboard : IClipboard
     {
         string? app = ActiveApp();
         _last = null;
-        if (Ask("TARGETS", 1 << 20, out _) is not { } list)
+        var names = Names();
+        if (names.Count == 0)
             return;
-        var names = new List<string>();
-        foreach (nint atom in MemoryMarshal.Cast<byte, nint>(list.AsSpan(0, list.Length / 8 * 8)))
-            if (atom != 0 && NameOf(atom) is { } name)
-                names.Add(name);
         var nothing = new ClipContent([]);
         if (names.Contains(LinuxFormats.Own))
         {
@@ -302,6 +309,7 @@ internal sealed unsafe partial class X11Clipboard : IClipboard
     private bool Offer(ClipContent content, bool secret)
     {
         _offered = LinuxFormats.Write(content, secret);
+        _ownIsSecret = secret;
         _ownedSince = ServerTime();
         XSetSelectionOwner(_display, _clipboard, _window, _ownedSince);
         XFlush(_display);
@@ -375,17 +383,31 @@ internal sealed unsafe partial class X11Clipboard : IClipboard
             _sending[(window, property)] = sending with { At = sending.At + length };
     }
 
-    public string? ReadText() => Run(() =>
+    public ClipText ReadText() => Run(() =>
     {
         if (_ownsIt)
-            return _offered.FirstOrDefault(format => format.Name == "UTF8_STRING").Data is { } own ? Encoding.UTF8.GetString(own) : null;
-        return Ask("UTF8_STRING", 16 << 20, out _) is { } text ? Encoding.UTF8.GetString(text) : null;
+            return new ClipText(_offered.FirstOrDefault(format => format.Name == "UTF8_STRING").Data is { } own ? Encoding.UTF8.GetString(own) : null, _ownIsSecret);
+        return new ClipText(Ask("UTF8_STRING", 16 << 20, out _) is { } text ? Encoding.UTF8.GetString(text) : null, LinuxFormats.IsSecret(Names(), name => Ask(name, 4096, out _)));
     });
+
+    /// <summary>The forms that what is on the clipboard comes in.</summary>
+    private List<string> Names()
+    {
+        var names = new List<string>();
+        if (Ask("TARGETS", 1 << 20, out _) is { } list)
+            foreach (nint atom in MemoryMarshal.Cast<byte, nint>(list.AsSpan(0, list.Length / 8 * 8)))
+                if (atom != 0 && NameOf(atom) is { } name)
+                    names.Add(name);
+        return names;
+    }
+
+    public bool KnowsPrograms => !IsWayland;
+    private static bool IsWayland => Environment.GetEnvironmentVariable("XDG_SESSION_TYPE") == "wayland";
 
     // The programs around
 
     /// <summary>What the window in front calls its kind, like firefox. On Wayland there is no such thing.</summary>
-    private string? ActiveApp() => Environment.GetEnvironmentVariable("XDG_SESSION_TYPE") == "wayland" ? null : AppOf(ActiveWindow());
+    private string? ActiveApp() => IsWayland ? null : AppOf(ActiveWindow());
 
     private nint ActiveWindow()
     {
@@ -430,6 +452,9 @@ internal sealed unsafe partial class X11Clipboard : IClipboard
                 XFlush(_display);
                 for (int i = 0; i < 50 && ActiveWindow() != target.Window; i++)
                     Thread.Sleep(10);
+                // Something else came to the front. It must not get what was meant for another program.
+                if (ActiveWindow() != target.Window)
+                    return false;
             }
 
             Thread.Sleep(30);
@@ -465,7 +490,11 @@ internal sealed unsafe partial class X11Clipboard : IClipboard
         if (Thread.CurrentThread == _thread)
             return work();
         var done = new TaskCompletionSource<T?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _work.Enqueue(() => done.TrySetResult(work()));
+        _work.Enqueue(() =>
+        {
+            try { done.TrySetResult(work()); }
+            catch (Exception ex) { Trace.TraceError(ex.ToString()); done.TrySetResult(default); }
+        });
         Wake();
         return done.Task.Wait(TimeSpan.FromSeconds(8)) ? done.Task.Result : default;
     }

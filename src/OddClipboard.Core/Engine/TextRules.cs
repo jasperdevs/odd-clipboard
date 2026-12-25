@@ -126,10 +126,26 @@ public static partial class TextRules
         if (plain)
             return text;
         var folded = new StringBuilder(text.Length);
-        foreach (char letter in text.Normalize(NormalizationForm.FormD))
+        foreach (char letter in Decompose(text))
             if (CharUnicodeInfo.GetUnicodeCategory(letter) != UnicodeCategory.NonSpacingMark)
                 folded.Append(char.ToLowerInvariant(letter));
         return folded.ToString();
+    }
+
+    /// <summary>Anything can be on a clipboard, also halves of letters and numbers that are none. .NET refuses to take those apart.</summary>
+    private static string Decompose(string text)
+    {
+        try
+        {
+            return text.Normalize(NormalizationForm.FormD);
+        }
+        catch (ArgumentException)
+        {
+            var clean = new StringBuilder(text.Length);
+            foreach (var letter in text.EnumerateRunes()) // halves become U+FFFD
+                clean.Append((letter.Value & 0xFFFE) == 0xFFFE || letter.Value is >= 0xFDD0 and <= 0xFDEF ? "\uFFFD" : letter.ToString());
+            return clean.ToString().Normalize(NormalizationForm.FormD);
+        }
     }
 
     /// <summary>The words of HTML, for copies that came without plain text.</summary>

@@ -60,23 +60,25 @@ internal sealed partial class Running : IDisposable
     {
         Log.Info("start", $"{AppInfo.Name} {AppInfo.Version}, history {History.Start}, key {History.KeyPlace}");
         Keeper.Failed += problem => Log.Error("keeper", problem);
+        Keeper.Troubled += problem => OnWindows(() => CantSee(problem));
         History.SaveFailed += problem => OnWindows(() => SavingFailed(problem));
+        History.DeleteFailed += problem => OnWindows(() => DeletingFailed(problem));
         Keeper.Recorder.Done += (result, entry) =>
         {
             if (entry is not null)
                 Pictures.Add(entry);
+            if (Measures)
+                Log.Info("copy", result.ToString());
             if (result is Recorded.TooLarge)
                 Log.Info("copy", "Too large to keep.");
         };
         Settings.Changed += () => OnWindows(SettingsChanged);
         Keeper.Start();
-        if (Keeper.Clipboard.Problem is { } problem)
-            Log.Warning("clipboard", problem);
 
         _picker = new PickerWindow(this);
         _tray = new Tray(this);
         SingleInstance.Listen(command => OnWindows(() => Do(command)));
-        TakeShortcuts();
+        var missing = TakeShortcuts();
         AddToMenu();
 
         if (!Settings.Current.IsSetUp)
@@ -86,13 +88,23 @@ internal sealed partial class Running : IDisposable
         }
         else if (first is { } command && command != AppCommand.Started)
             Do(command);
+        // Desktops on Wayland that have none for programs say so in the settings.
+        else if (missing.Count > 0 && !(OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable("WAYLAND_DISPLAY") is { Length: > 0 }))
+            MessageWindow.Show("Another program has your shortcut", "It does not open OddClipboard now. Choose other keys in the settings.", "Settings", () => ShowSettings());
         else if (first == AppCommand.Started)
             _tray.Say(LocalizationService.Translate("OddClipboard is running"), ShortcutHint());
 
         if (History.Start is HistoryStart.StartedOver)
             MessageWindow.Show("Your old history could not be opened", "Its key is gone or the file is damaged. It was put aside, and OddClipboard starts with a new one.", "Show it", () => AppInfo.Open(AppPaths.Data));
         else if (History.Start is HistoryStart.OnlyInMemory)
-            MessageWindow.Show("Your copies are not saved this time", "OddClipboard can't write to its folder. Copies stay until you close it.", "Open the folder", () => AppInfo.Open(AppPaths.Data));
+        {
+            if (History.HasNoKey)
+                MessageWindow.Show("Your copies are not saved this time", OperatingSystem.IsWindows() ? "Windows did not give OddClipboard the key of your history. Copies stay until you close it."
+                    : OperatingSystem.IsMacOS() ? "Your keychain did not give OddClipboard the key of your history. Copies stay until you close it." : "Your keyring did not give OddClipboard the key of your history. Copies stay until you close it.");
+            else
+                MessageWindow.Show("Your copies are not saved this time", "OddClipboard can't write to its folder. Copies stay until you close it.", "Open the folder", () => AppInfo.Open(AppPaths.Data));
+        }
+
         ShowNews();
         Log.Info("start", $"Ready after {(DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalMilliseconds:0} ms");
         _ = LookForUpdatesNowAndThen();
@@ -244,6 +256,22 @@ internal sealed partial class Running : IDisposable
         MessageWindow.Show("Your copies can't be saved", problem.Message + "\n" + LocalizationService.Translate("They stay until you close OddClipboard."));
     }
 
+    private void DeletingFailed(Exception problem)
+    {
+        Log.Error("history.delete", problem);
+        MessageWindow.Show("That could not be deleted", problem.Message + "\n" + LocalizationService.Translate("It is still in your history. Try again in a moment."));
+    }
+
+    private void CantSee(string problem)
+    {
+        Log.Warning("clipboard", problem);
+        // On some desktops it is always like that, and once is enough. The window goes on saying it.
+        if (Settings.Current.ToldProblem == problem)
+            return;
+        Settings.Change(all => all.ToldProblem = problem);
+        MessageWindow.Show("Not every copy can be kept", problem);
+    }
+
     // Updates
 
     private Velopack.UpdateInfo? _update;
@@ -262,7 +290,7 @@ internal sealed partial class Running : IDisposable
                     if (await Updates.FindAsync() is { } update)
                     {
                         _update = update;
-                        MessageWindow.Show(LocalizationService.Format("OddClipboard {0} is here", update.TargetFullRelease.Version), "It takes a moment, and your history stays.", "Update", () => _ = InstallUpdateAsync(update));
+                        MessageWindow.Show(LocalizationService.Format("OddClipboard {0} is here", update.TargetFullRelease.Version), Settings.Current.ClearOnExit ? "It takes a moment. OddClipboard closes for it, so your history is deleted as you chose." : "It takes a moment, and your history stays.", "Update", () => _ = InstallUpdateAsync(update));
                     }
                 }
                 catch (Exception ex)

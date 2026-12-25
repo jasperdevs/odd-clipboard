@@ -108,6 +108,15 @@ public class FormatTests
     }
 
     [Fact]
+    public void Every_path_finds_its_way_back()
+    {
+        // Each on every system: a history can hold them from anywhere.
+        foreach (var path in (string[])[@"C:\a b\ü#1.txt", @"C:\100%41.txt", @"\\server name\share\x", @"\\wsl$\Ubuntu\home\a", @"\\?\C:\very\long", "/a b/ü?.txt", "/100%41.txt", "C:\\"])
+            Assert.Equal([path], ClipContent.FromFiles([path]).Files);
+        Assert.Equal("file:///C:/a%20b/%C3%BC%231.txt", FileLists.ToAddress(@"C:\a b\ü#1.txt"));
+    }
+
+    [Fact]
     public void A_picture_of_text_is_not_even_asked_for()
     {
         var source = new Made((WindowsFormats.UnicodeText, Wide("cell")), (WindowsFormats.DeviceIndependentBitmap, new byte[100]), ("Unknown Format", new byte[10]));

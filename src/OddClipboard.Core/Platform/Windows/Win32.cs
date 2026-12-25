@@ -110,7 +110,7 @@ internal sealed unsafe class WindowsKeyStore(string path) : IKeyStore
             return null;
         try
         {
-            // Null when Windows can't open it, after the password was reset from outside for example: that key is lost.
+            // Null when Windows can't open it, after the password was reset from outside for example: that key is lost, until it can again.
             return Convert(File.ReadAllBytes(path), protect: false) is { Length: 32 } key ? key : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
@@ -119,6 +119,7 @@ internal sealed unsafe class WindowsKeyStore(string path) : IKeyStore
         }
     }
 
+    public void PutAside() => FileKeyStore.PutAside(path);
     public void Save(byte[] key) => FileKeyStore.WriteOnlyForUser(path, Convert(key, protect: true) ?? throw new KeyUnavailableException("Windows can't protect the key.", new Win32Exception()));
 
     private static byte[]? Convert(byte[] data, bool protect)

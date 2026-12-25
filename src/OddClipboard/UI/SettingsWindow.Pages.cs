@@ -35,7 +35,7 @@ public partial class SettingsWindow
             Box("Paste as plain text", Shortcuts.Plain, all => (all.PlainModifiers, all.PlainKey), (all, modifiers, key) => (all.PlainModifiers, all.PlainKey) = (modifiers, key))));
         page.Children.Add(said);
         if (OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable("WAYLAND_DISPLAY") is { Length: > 0 })
-            page.Children.Add(Card("\uE946", "Your desktop decides about shortcuts", "On Wayland it may ask you to allow them, and may give you others. Where it has none for programs, make a shortcut in its settings that runs: oddclipboard show"));
+            page.Children.Add(Card("\uE946", "Your desktop decides about shortcuts", "On Wayland it may ask you to allow them, and may give you others. Where it has none for programs, make a shortcut in its settings that starts OddClipboard with the word: show"));
 
         page.Children.Add(Section("Pasting"));
         if (!_running.Paster.CanPaste)
@@ -149,6 +149,7 @@ public partial class SettingsWindow
         page.Children.Add(Section("Your copies stay here", first: true));
         page.Children.Add(Card("\uE72E", _running.History.Start == HistoryStart.OnlyInMemory ? "The history is only in memory" : "The history is encrypted", _running.History switch
         {
+            { HasNoKey: true } => "The system did not give OddClipboard the key, so nothing is on the disk. It is gone when OddClipboard closes.",
             { Start: HistoryStart.OnlyInMemory } => "OddClipboard could not write to its folder, so nothing is on the disk. It is gone when OddClipboard closes.",
             { KeyPlace: KeyPlace.System } => OperatingSystem.IsWindows() ? "Windows keeps the key for your account. Nothing you copy leaves this computer."
                 : OperatingSystem.IsMacOS() ? "macOS keeps the key in your keychain. Nothing you copy leaves this computer." : "Your desktop keeps the key in its keyring. Nothing you copy leaves this computer.",
@@ -159,7 +160,7 @@ public partial class SettingsWindow
             : [Push("For 15 minutes", () => _running.Pause(TimeSpan.FromMinutes(15))), Push("Pause", () => _running.Pause(null))]));
 
         page.Children.Add(Section("Secrets"));
-        page.Children.Add(Card("\uEA18", "Passwords from password managers", "They mark what you copy as secret, and OddClipboard never reads it. This is always on."));
+        page.Children.Add(Card("\uEA18", "Passwords from password managers", "They mark what you copy as secret, and OddClipboard never keeps it. This is always on."));
         page.Children.Add(Card("\uE8D7", "Look for keys and card numbers", "Hides what looks like a card number, a private key or an access key, and never saves it to the disk.", Switch(all => all.FindSecrets, (all, on) => all.FindSecrets = on)));
         page.Children.Add(Card("\uE916", "What to do with them", "Pin one, and it stays like any other copy.", Choice(all => all.SkipSecrets ? 0 : all.SecretMinutes, (all, value) =>
         {
@@ -167,7 +168,7 @@ public partial class SettingsWindow
             if (value > 0)
                 all.SecretMinutes = value;
         }, (0, "Don't keep them"), (1, "Forget after 1 minute"), (10, "Forget after 10 minutes"), (60, "Forget after 1 hour"))));
-        page.Children.Add(Card("\uE7E8", "Delete the history when OddClipboard closes", "Also when you sign out or shut down. What you pinned and your snippets stay.", Switch(all => all.ClearOnExit, (all, on) => all.ClearOnExit = on)));
+        page.Children.Add(Card("\uE7E8", "Delete the history when OddClipboard closes", "Also when you sign out or shut down, or at the latest when it starts again. What you pinned and your snippets stay.", Switch(all => all.ClearOnExit, (all, on) => all.ClearOnExit = on)));
 
         page.Children.Add(Section("Programs that are left out"));
         foreach (var app in settings.LeftOutApps.Order(StringComparer.CurrentCultureIgnoreCase))
@@ -179,6 +180,8 @@ public partial class SettingsWindow
 
         var add = Push("Add", () => { });
         add.Click += (_, _) => ChooseApp(add);
+        if (!_running.Keeper.Clipboard.KnowsPrograms)
+            page.Children.Add(Card("\uE7BA", "This does not work on your desktop", "Wayland does not tell which program you copied from. Pause OddClipboard instead. Password managers are still respected."));
         page.Children.Add(Card("\uE710", "Leave out a program", "What you copy in it is never kept.", add));
     }
 

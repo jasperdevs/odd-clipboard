@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 
 namespace OddClipboard.Platform.Windows;
@@ -130,43 +131,54 @@ internal sealed unsafe class WindowsClipboard : IClipboard
         }
 
         _waiting = false;
-        ClipSnapshot? snapshot = null;
+        ClipSnapshot? snapshot;
         try
         {
-            snapshot = Read();
+            Func<ClipSnapshot> finish;
+            try
+            {
+                finish = Read();
+                _lastSeen = number;
+            }
+            finally
+            {
+                Win32.CloseClipboard();
+            }
+
+            snapshot = finish();
+        }
+        catch (Exception ex)
+        {
+            // Whatever a program puts there: it must not end this thread, and the app with it.
             _lastSeen = number;
-        }
-        catch (Exception ex) when (ex is OutOfMemoryException or OverflowException or ArgumentException)
-        {
-            snapshot = new ClipSnapshot(new ClipContent([])) { WasTooLarge = true };
-        }
-        finally
-        {
-            Win32.CloseClipboard();
+            snapshot = new ClipSnapshot(new ClipContent([])) { WasTooLarge = ex is OutOfMemoryException or OverflowException, Failure = ex };
         }
 
         // It changed again while we were reading.
         if (Win32.GetClipboardSequenceNumber() != number)
             Notice();
-        if (snapshot is not null)
-            Copied?.Invoke(snapshot);
+        Copied?.Invoke(snapshot);
     }
 
-    private ClipSnapshot Read()
+    private Func<ClipSnapshot> Read()
     {
         var source = new Open();
         var nothing = new ClipContent([]);
         if (source.Formats.Any(format => format.Id == _ownFormat))
-            return new ClipSnapshot(nothing) { IsOwn = true };
+            return () => new ClipSnapshot(nothing) { IsOwn = true };
         string? owner = Win32.ProgramOf(Win32.GetClipboardOwner());
         bool remote = owner is not null && RemotePrograms.Contains(owner);
         string? app = owner is null or "svchost.exe" or "RuntimeBroker.exe" ? _foreground : owner;
         if (WindowsFormats.IsSecret(source))
-            return new ClipSnapshot(nothing) { IsSecret = true, SourceApp = app };
+            return () => new ClipSnapshot(nothing) { IsSecret = true, SourceApp = app };
         if (!Wants(app))
-            return new ClipSnapshot(nothing) { SourceApp = app };
-        var content = WindowsFormats.Read(source, Largest, remote, out bool tooLarge);
-        return new ClipSnapshot(content) { SourceApp = app, IsRemote = remote, WasTooLarge = tooLarge };
+            return () => new ClipSnapshot(nothing) { SourceApp = app };
+        var finish = WindowsFormats.Take(source, Largest, remote);
+        return () =>
+        {
+            var (content, tooLarge) = finish();
+            return new ClipSnapshot(content) { SourceApp = app, IsRemote = remote, WasTooLarge = tooLarge };
+        };
     }
 
     public bool Write(ClipContent content, bool secret = false)
@@ -208,16 +220,17 @@ internal sealed unsafe class WindowsClipboard : IClipboard
         });
     }
 
-    public string? ReadText()
+    public ClipText ReadText()
     {
         EnsureThread();
         return Run(() =>
         {
             if (!TryOpen())
-                return null;
+                return default;
             try
             {
-                return new Open().Get(WindowsFormats.UnicodeText, 16 << 20, out _) is { } data ? WindowsFormats.ReadText(data) : null;
+                var there = new Open();
+                return new ClipText(there.Get(WindowsFormats.UnicodeText, 16 << 20, out _) is { } data ? WindowsFormats.ReadText(data) : null, WindowsFormats.IsSecret(there));
             }
             finally
             {
@@ -248,6 +261,7 @@ internal sealed unsafe class WindowsClipboard : IClipboard
         _work.Enqueue(() =>
         {
             try { result = work(); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { Trace.TraceError(ex.ToString()); }
             finally { try { done.Set(); } catch (ObjectDisposedException) { } }
         });
         Win32.PostMessageW(_window, Win32.App, 0, 0);

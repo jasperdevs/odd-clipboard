@@ -58,6 +58,8 @@ public sealed class Settings
     public string? LastVersion { get; set; }
     /// <summary>Lets OddClipboard paste on Wayland without asking again. The desktop gives it.</summary>
     public string? PastePermission { get; set; }
+    /// <summary>Why the clipboard can't be seen, when the user was told already.</summary>
+    public string? ToldProblem { get; set; }
 
     [JsonIgnore] public HistoryLimits Limits => new(KeepItems, KeepDays, KeepMegabytes * 1024L * 1024);
     [JsonIgnore] public bool IsPausedNow => IsPaused && !(PausedUntil is { } until && until <= DateTime.UtcNow);
@@ -92,8 +94,20 @@ public sealed class SettingsFile(string path)
     public Settings Current { get; private set; } = new();
     public event Action? Changed;
 
+    /// <summary>There is a file, but it could not be read. It must not be replaced with the defaults.</summary>
+    private bool _isUnread;
+
     public void Load()
     {
+        // Another program, like one that makes backups, may have it open for a moment.
+        for (int attempt = 0; attempt < 10 && !TryLoad(); attempt++)
+            Thread.Sleep(50);
+        Current.Repair();
+    }
+
+    private bool TryLoad()
+    {
+        _isUnread = false;
         try
         {
             if (File.Exists(path))
@@ -105,8 +119,12 @@ public sealed class SettingsFile(string path)
             try { File.Copy(path, path + ".broken", overwrite: true); }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
-        Current.Repair();
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _isUnread = true;
+        }
+
+        return !_isUnread;
     }
 
     /// <summary>Changes something and saves it. False when it could not be saved; it counts until the app closes then.</summary>
@@ -115,13 +133,22 @@ public sealed class SettingsFile(string path)
         bool saved = true;
         lock (_gate)
         {
+            if (_isUnread)
+                saved = TryLoad();
             change(Current);
             Current.Repair();
             try
             {
+                if (!saved)
+                    throw new IOException("The old settings can't be read.");
                 Directory.CreateDirectory(Path.GetDirectoryName(path)!);
                 var temporary = path + ".new";
-                File.WriteAllBytes(temporary, JsonSerializer.SerializeToUtf8Bytes(Current, SettingsJson.Default.Settings));
+                using (var file = new FileStream(temporary, FileMode.Create, FileAccess.Write))
+                {
+                    JsonSerializer.Serialize(file, Current, SettingsJson.Default.Settings);
+                    file.Flush(flushToDisk: true); // or the computer may lose power with an empty file under the right name
+                }
+
                 File.Move(temporary, path, overwrite: true);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

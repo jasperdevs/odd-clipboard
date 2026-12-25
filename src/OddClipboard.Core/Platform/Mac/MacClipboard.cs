@@ -17,8 +17,8 @@ internal sealed class MacClipboard : IClipboard
     private readonly object _gate = new();
     private readonly nint _board;
     private Timer? _timer;
-    private nint _seen;
-    private int _looking;
+    private nint _seen, _waited;
+    private int _looking, _emptyLooks;
 
     public MacClipboard() => _board = Apple.Pool(() => Apple.Send(Apple.Send(Apple.Class("NSPasteboard"), "generalPasteboard"), "retain"));
 
@@ -50,21 +50,38 @@ internal sealed class MacClipboard : IClipboard
                 nint count = Apple.Send(_board, "changeCount");
                 if (count == _seen || Problem is not null)
                     return;
-                _seen = count;
-                snapshot = Apple.Pool(Read);
+                // The counter goes up when a program empties the pasteboard, and not again when it puts something there. So what
+                // is seen first can be nothing, or the text without the mark that says it is a secret.
+                string before = TypesNow();
+                if (before.Length > 0)
+                    Thread.Sleep(40);
+                snapshot = before.Length > 0 ? Apple.Pool(Read) : null;
                 // It changed while we were reading: the next look gets it whole.
-                if (Apple.Send(_board, "changeCount") != count)
+                if (Apple.Send(_board, "changeCount") != count || TypesNow() != before)
                     return;
+                // Some only clear it, so this ends after two seconds.
+                if (_waited != count)
+                    (_waited, _emptyLooks) = (count, 0);
+                if ((snapshot is null || snapshot is { Content.IsEmpty: true, IsOwn: false, IsSecret: false, WasTooLarge: false } && Wants(snapshot.SourceApp)) && ++_emptyLooks < 8)
+                    return;
+                _seen = count;
             }
 
             if (snapshot is not null)
                 Copied?.Invoke(snapshot);
+        }
+        catch (Exception ex)
+        {
+            _seen = Apple.Send(_board, "changeCount");
+            Copied?.Invoke(new ClipSnapshot(new ClipContent([])) { Failure = ex });
         }
         finally
         {
             Volatile.Write(ref _looking, 0);
         }
     }
+
+    private string TypesNow() => Apple.Pool(() => string.Join('\n', Apple.Items(Apple.Send(_board, "types")).Select(Apple.Text)));
 
     private ClipSnapshot Read()
     {
@@ -200,10 +217,14 @@ internal sealed class MacClipboard : IClipboard
             }
     }
 
-    public string? ReadText()
+    public ClipText ReadText()
     {
         lock (_gate)
-            return Apple.Pool(() => Get(PlainText) is { } data ? Encoding.UTF8.GetString(data) : null);
+            return Apple.Pool(() =>
+            {
+                var types = Apple.Items(Apple.Send(_board, "types")).Select(Apple.Text).OfType<string>().ToHashSet();
+                return new ClipText(Get(PlainText) is { } data ? Encoding.UTF8.GetString(data) : null, Secret.Any(types.Contains));
+            });
     }
 
     public void Dispose() => _timer?.Dispose();

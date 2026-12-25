@@ -18,9 +18,19 @@ internal static class Demo
     public static readonly string[] Windows = ["Clipboard", "ClipboardSearch", "ClipboardMarked", "ClipboardNothing", "ClipboardEmpty", "Edit", "Snippet", "Ask", "Message", "News", "Question",
         "Setup", "SetupKeeping", "SetupDone", "General", "History", "Privacy", "Snippets", "About", "SettingsNarrow"];
 
+    /// <summary>For the settings of all of them, and gone afterwards.</summary>
+    private static readonly string Folder = Directory.CreateTempSubdirectory("oddclipboard-demo-").FullName;
+    private static int _count;
+
+    static Demo() => AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+    {
+        try { Directory.Delete(Folder, true); }
+        catch (IOException) { }
+    };
+
     public static Running Start(bool empty = false, Action<Settings>? change = null)
     {
-        var settings = new SettingsFile(Path.Combine(Directory.CreateTempSubdirectory("oddclipboard-demo-").FullName, "settings.json"));
+        var settings = new SettingsFile(Path.Combine(Directory.CreateDirectory(Path.Combine(Folder, $"{++_count}")).FullName, "settings.json"));
         settings.Change(all =>
         {
             (all.OpenModifiers, all.OpenKey) = Shortcuts.Usual;

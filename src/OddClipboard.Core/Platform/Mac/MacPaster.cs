@@ -23,7 +23,7 @@ internal sealed unsafe class MacPaster : IPaster
     {
         _v = Apple.FindKey('v') ?? 9;
         nint program = FrontProgram();
-        return new PasteTarget(Apple.Send(program, "processIdentifier"), Apple.Text(Apple.Send(program, "bundleIdentifier")), CanPaste ? FindCaret() : null);
+        return new PasteTarget((int)Apple.Send(program, "processIdentifier"), Apple.Text(Apple.Send(program, "bundleIdentifier")), CanPaste ? FindCaret() : null);
     });
 
     private static (int, int, int, int)? FindCaret()
@@ -80,8 +80,13 @@ internal sealed unsafe class MacPaster : IPaster
             Apple.Send(program, "activateWithOptions:", 2);
         if (!CanPaste)
             return PasteResult.OnlyCopied;
-        for (int i = 0; i < 50 && program != 0 && Apple.Send(FrontProgram(), "processIdentifier") != target.Window; i++)
+        // A number of 32 bits. What is in the rest of the register means nothing.
+        bool IsInFront() => program == 0 || (int)Apple.Send(FrontProgram(), "processIdentifier") == (int)target.Window;
+        for (int i = 0; i < 50 && !IsInFront(); i++)
             Thread.Sleep(10);
+        // Something else came to the front. It must not get what was meant for another program.
+        if (!IsInFront())
+            return PasteResult.OnlyCopied;
         Thread.Sleep(40);
         const ulong command = 0x100008;
         nint source = Apple.CGEventSourceCreate(0);

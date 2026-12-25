@@ -35,9 +35,14 @@ public sealed class Recorder(History history, Func<Settings> settings)
         if (snapshot.WasTooLarge && snapshot.Content.IsEmpty)
             return (Recorded.TooLarge, null);
         var content = snapshot.Content;
+        bool hadPicture = content.Has(ClipFormats.Png);
         if (!chosen.KeepPictures && content.Has(ClipFormats.Png))
             content = new ClipContent(content.Formats.Where(format => format.Name != ClipFormats.Png));
         if (!chosen.KeepFiles && content.Has(ClipFormats.Files))
+            return (Recorded.NotWanted, null);
+        // A browser sends the picture and a piece of HTML that only points to it. Alone that would be an empty row.
+        string? words = content.Text ?? (content.Html is { } html ? TextRules.TextOfHtml(html) : null);
+        if (hadPicture && !content.Has(ClipFormats.Png) && string.IsNullOrWhiteSpace(words))
             return (Recorded.NotWanted, null);
         if (content.IsEmpty || (content.Formats.All(format => format.Name is ClipFormats.Text or ClipFormats.Html or ClipFormats.Rtf or ClipFormats.HtmlSource || format.Name.StartsWith(ClipFormats.NativePrefix, StringComparison.Ordinal)) && string.IsNullOrWhiteSpace(content.Text) && !content.Has(ClipFormats.Html)))
             return (Recorded.Nothing, null);
@@ -46,7 +51,7 @@ public sealed class Recorder(History history, Func<Settings> settings)
 
         if (chosen.CleanLinksAlways && content.Text is { } text && TextRules.IsLink(text.Trim()) && Transforms.CleanLinks(text) is var clean && clean != text)
             content = ClipContent.FromText(clean);
-        bool secret = chosen.FindSecrets && SecretFinder.Find(content.Text) != SecretKind.None;
+        bool secret = chosen.FindSecrets && SecretFinder.Find(words) != SecretKind.None;
         if (secret && chosen.SkipSecrets)
             return (Recorded.LooksSecret, null);
         var entry = history.Add(content, snapshot.SourceApp, onlyInMemory: secret);

@@ -24,7 +24,11 @@ public class PickerTests
     private static void WaitForPaste(Open open, int pastes = 1)
     {
         for (int i = 0; i < 200 && open.Paster.Pastes < pastes; i++)
+        {
             Thread.Sleep(10);
+            AppThread.Settle();
+        }
+
         AppThread.Settle();
         Assert.Equal(pastes, open.Paster.Pastes);
     }
@@ -54,6 +58,18 @@ public class PickerTests
         AppThread.Press(open.Window, PhysicalKey.Enter);
         WaitForPaste(open);
         Assert.True(open.Clipboard.Content!.Has(ClipFormats.Png));
+    });
+
+    [Fact]
+    public void Enter_waits_for_the_search_in_a_large_history() => With(open =>
+    {
+        for (int i = 0; i < 2000; i++)
+            open.Running.History.Add(ClipContent.FromText($"copy number {i}"));
+        AppThread.Settle();
+        open.Window.TypeForPicture("wikipedia");
+        AppThread.Press(open.Window, PhysicalKey.Enter); // at once
+        WaitForPaste(open);
+        Assert.StartsWith("https://en.wikipedia.org", open.Clipboard.Content!.Text);
     });
 
     [Fact]

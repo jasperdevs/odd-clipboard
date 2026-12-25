@@ -56,6 +56,7 @@ public sealed partial class History : IDisposable
         public bool Pinned { get; set; }
         public bool Snippet { get; set; }
         public DateTime Copied { get; set; }
+        public DateTime Added { get; set; }
         public DateTime? Pasted { get; set; }
         public int Times { get; set; }
         public long Size { get; set; }
@@ -78,11 +79,17 @@ public sealed partial class History : IDisposable
     public HistoryStart Start { get; private set; }
     public KeyPlace KeyPlace { get; private set; }
 
+    /// <summary>It is only in memory because the system did not give the key, and not because of the folder.</summary>
+    public bool HasNoKey { get; private set; }
+
     /// <summary>Something was added, changed or removed. Raised on the thread that did it.</summary>
     public event Action? Changed;
 
     /// <summary>A copy could not be saved, for example because the disk is full. It is still there until the app closes.</summary>
     public event Action<Exception>? SaveFailed;
+
+    /// <summary>Something could not be deleted from the disk. It is still in the list, too.</summary>
+    public event Action<Exception>? DeleteFailed;
 
     // Opening
 
@@ -100,7 +107,7 @@ public sealed partial class History : IDisposable
         }
         catch (Exception ex) when (ex is KeyUnavailableException or IOException or UnauthorizedAccessException)
         {
-            return Temporary();
+            return Temporary(noKey: ex is KeyUnavailableException);
         }
 
         bool startedOver = false;
@@ -113,11 +120,12 @@ public sealed partial class History : IDisposable
             key = RandomNumberGenerator.GetBytes(32);
             try
             {
+                keys.PutAside();
                 keys.Save(key);
             }
             catch (Exception ex) when (ex is KeyUnavailableException or IOException or UnauthorizedAccessException or CryptographicException)
             {
-                return Temporary();
+                return Temporary(noKey: ex is not (IOException or UnauthorizedAccessException));
             }
         }
 
@@ -151,10 +159,11 @@ public sealed partial class History : IDisposable
 
         return Temporary();
 
-        static History Temporary()
+        static History Temporary(bool noKey = false)
         {
             var history = InMemory();
             history.Start = HistoryStart.OnlyInMemory;
+            history.HasNoKey = noKey;
             return history;
         }
     }
@@ -276,7 +285,7 @@ public sealed partial class History : IDisposable
             var entry = new ClipEntry
             {
                 Id = id, Kind = saved.Kind, Text = saved.Text, Title = saved.Title, Group = saved.Group, SourceApp = saved.App, PictureText = saved.PictureText,
-                IsPinned = saved.Pinned, IsSnippet = saved.Snippet, Copied = saved.Copied, LastPasted = saved.Pasted, TimesPasted = saved.Times,
+                IsPinned = saved.Pinned, IsSnippet = saved.Snippet, Copied = saved.Copied, Added = saved.Added, LastPasted = saved.Pasted, TimesPasted = saved.Times,
                 Size = saved.Size, Width = saved.Width, Height = saved.Height, Formats = saved.Formats
             };
             _rows[id] = new Row(entry, saved.Hash);
@@ -285,6 +294,8 @@ public sealed partial class History : IDisposable
             _lastTime = Math.Max(_lastTime, saved.Copied.Ticks);
         }
 
+        if (_lastTime > 0)
+            _clock = new DateTime(_lastTime, DateTimeKind.Utc);
         return true;
     }
 
@@ -400,7 +411,8 @@ public sealed partial class History : IDisposable
             if (_byHash.TryGetValue(hash, out long same) && _rows.TryGetValue(same, out var row))
             {
                 entry = row.Entry;
-                entry.Copied = Now();
+                entry.Added = entry.Copied = Now();
+                entry.Ticks = Environment.TickCount64;
                 entry.SourceApp = sourceApp ?? entry.SourceApp;
                 // The same words from another program can come with other formatting. The last one counts.
                 if (!SameFormats(content, entry) && Load(same) is { } old && !Same(old, content))
@@ -426,6 +438,7 @@ public sealed partial class History : IDisposable
                     Height = height,
                     Formats = [.. content.Formats.Select(format => format.Name)]
                 };
+                entry.Added = entry.Copied;
                 Save(new Row(entry, hash), content, thumbnail, replace: false);
             }
 
@@ -447,7 +460,7 @@ public sealed partial class History : IDisposable
         };
         lock (_gate)
         {
-            entry.Copied = Now();
+            entry.Added = entry.Copied = Now();
             Save(new Row(entry, _vault.HashOf(Identity(content, entry.Kind))), content, null, replace: false);
             _sorted = null;
         }
@@ -513,13 +526,16 @@ public sealed partial class History : IDisposable
             entry.Copied = Now();
     });
 
-    /// <summary>Other text for the same entry. Its formatting goes, because it belonged to the old text.</summary>
-    public void Edit(long id, string text)
+    /// <summary>
+    /// Other text for the same entry. Its formatting goes, because it belonged to the old text. False when the entry is gone:
+    /// it can get too old while someone is still writing.
+    /// </summary>
+    public bool Edit(long id, string text)
     {
         lock (_gate)
         {
             if (_rows.GetValueOrDefault(id) is not { } row)
-                return;
+                return false;
             var content = ClipContent.FromText(text);
             var entry = row.Entry;
             entry.Kind = TextRules.KindOf(content);
@@ -529,10 +545,12 @@ public sealed partial class History : IDisposable
             entry.Changed();
             Forget(row);
             Save(new Row(entry, _vault.HashOf(Identity(content, entry.Kind))), content, null, replace: true);
+            Shrink();
             _sorted = null;
         }
 
         Changed?.Invoke();
+        return true;
     }
 
     private void Update(long id, Action<ClipEntry> change)
@@ -617,7 +635,7 @@ public sealed partial class History : IDisposable
         return _vault.Protect(JsonSerializer.SerializeToUtf8Bytes(new Saved
         {
             Kind = entry.Kind, Text = entry.Text, Title = entry.Title, Group = entry.Group, App = entry.SourceApp, PictureText = entry.PictureText,
-            Pinned = entry.IsPinned, Snippet = entry.IsSnippet, Copied = entry.Copied, Pasted = entry.LastPasted, Times = entry.TimesPasted,
+            Pinned = entry.IsPinned, Snippet = entry.IsSnippet, Copied = entry.Copied, Added = entry.Added, Pasted = entry.LastPasted, Times = entry.TimesPasted,
             Size = entry.Size, Width = entry.Width, Height = entry.Height, Formats = [.. entry.Formats], Hash = row.Hash
         }, SavedJson.Default.Saved), Place + entry.Id);
     }
@@ -650,7 +668,10 @@ public sealed partial class History : IDisposable
             foreach (long id in ids)
                 if (_rows.GetValueOrDefault(id) is { } row && Load(id) is { } content)
                     items.Add((row.Entry, content, LoadThumbnail(id)));
-            Remove(ids);
+            if (Remove(ids))
+                Shrink();
+            else
+                items.Clear();
         }
 
         Changed?.Invoke();
@@ -676,15 +697,20 @@ public sealed partial class History : IDisposable
         Changed?.Invoke();
     }
 
-    /// <summary>Forgets the newest copy, whatever it is. False when there is none.</summary>
+    /// <summary>Forgets what was copied last, whatever was pasted since then. False when there is nothing, or it did not work.</summary>
     public bool ForgetNewest()
     {
-        if (Newest is not { } newest)
-            return false;
+        bool done;
         lock (_gate)
-            Remove([newest.Id]);
+        {
+            if (Copies.MaxBy(entry => entry.Added) is not { } last)
+                return false;
+            done = Remove([last.Id]);
+            Shrink();
+        }
+
         Changed?.Invoke();
-        return true;
+        return done;
     }
 
     /// <summary>Everything but the snippets, and with <paramref name="keepPinned"/> what was pinned stays too.</summary>
@@ -709,10 +735,11 @@ public sealed partial class History : IDisposable
 
     private static bool IsKept(ClipEntry entry) => entry.IsPinned || entry.IsSnippet || entry.Group is not null;
 
-    private void Remove(IReadOnlyList<long> ids)
+    /// <summary>False when the disk refused. Then all of it stays in the list, because it would be there again after a restart.</summary>
+    private bool Remove(IReadOnlyList<long> ids, bool quietly = false)
     {
         if (ids.Count == 0)
-            return;
+            return true;
         if (_file is not null && !_disposed && ids.Any(id => id >= 0))
         {
             try
@@ -725,7 +752,9 @@ public sealed partial class History : IDisposable
             }
             catch (SqliteException ex)
             {
-                SaveFailed?.Invoke(ex);
+                if (!quietly)
+                    DeleteFailed?.Invoke(ex);
+                return false;
             }
         }
 
@@ -738,6 +767,22 @@ public sealed partial class History : IDisposable
         }
 
         _sorted = null;
+        return true;
+    }
+
+    private DateTime _clock = DateTime.UtcNow;
+    private long _believedFrom;
+
+    /// <summary>
+    /// A clock that jumps ahead is often just wrong, after the battery was empty for example, and must not cost anyone their
+    /// history. Usually it is right again soon, so age only counts after an hour with the new time.
+    /// </summary>
+    internal bool Believes(DateTime now, long ticks)
+    {
+        if (now - _clock > TimeSpan.FromDays(1) && _rows.Count > 0)
+            _believedFrom = ticks + (long)TimeSpan.FromHours(1).TotalMilliseconds;
+        _clock = now;
+        return ticks >= _believedFrom;
     }
 
     /// <summary>Removes what is over the limits, and secrets older than this. Returns how many went.</summary>
@@ -747,31 +792,36 @@ public sealed partial class History : IDisposable
         lock (_gate)
         {
             var gone = new List<long>();
+            var secrets = new List<long>();
             var now = DateTime.UtcNow;
+            long ticks = Environment.TickCount64;
+            bool believes = Believes(now, ticks);
             int items = 0;
             long bytes = 0;
             foreach (var entry in Entries)
             {
-                if (entry.IsSensitive && now - entry.Copied > secretsFor)
+                // By both clocks: one can be set, and the other may stand still while the computer sleeps.
+                if (entry.IsSensitive && (now - entry.Copied > secretsFor || ticks - entry.Ticks > secretsFor.TotalMilliseconds))
                 {
-                    gone.Add(entry.Id);
+                    secrets.Add(entry.Id);
                     continue;
                 }
 
                 if (IsKept(entry))
                     continue;
-                items++;
+                // The newest always stays, however large it is, and does not push out the others.
+                if (++items == 1)
+                    continue;
                 bytes += entry.Size;
-                // The newest always stays, however large it is.
-                if (items > 1 && ((limits.Items > 0 && items > limits.Items) || (limits.Bytes > 0 && bytes > limits.Bytes) || (limits.Days > 0 && now - entry.Copied > TimeSpan.FromDays(limits.Days))))
+                if ((limits.Items > 0 && items > limits.Items) || (limits.Bytes > 0 && bytes > limits.Bytes) || (believes && limits.Days > 0 && now - entry.Copied > TimeSpan.FromDays(limits.Days)))
                 {
                     gone.Add(entry.Id);
                     bytes -= entry.Size;
                 }
             }
 
-            Remove(gone);
-            count = gone.Count;
+            // Tried again in a minute.
+            count = (Remove(secrets, quietly: true) ? secrets.Count : 0) + (Remove(gone, quietly: true) ? gone.Count : 0);
             if (count > 0)
                 Shrink();
         }

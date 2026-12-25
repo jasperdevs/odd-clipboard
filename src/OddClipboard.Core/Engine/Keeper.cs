@@ -35,7 +35,18 @@ public sealed class Keeper : IDisposable
     /// <summary>Something went wrong with one copy. The next one is tried all the same.</summary>
     public event Action<Exception>? Failed;
 
-    public void Start() => Clipboard.Start();
+    /// <summary>From now on copies can't be seen, for this reason.</summary>
+    public event Action<string>? Troubled;
+    private string? _trouble;
+
+    public void Start()
+    {
+        // The last time it may have been stopped without a chance to do this.
+        if (_settings.Current.ClearOnExit)
+            History.Clear();
+        Clipboard.Start();
+        Tidy();
+    }
 
     private void Take(ClipSnapshot snapshot) => _waiting.Writer.TryWrite(snapshot);
     private void TakeSettings() => Clipboard.Largest = _settings.Current.LargestMegabytes * 1024L * 1024;
@@ -46,6 +57,8 @@ public sealed class Keeper : IDisposable
         {
             try
             {
+                if (snapshot.Failure is { } failure)
+                    Failed?.Invoke(failure);
                 Recorder.Add(snapshot);
             }
             catch (Exception ex)
@@ -64,6 +77,10 @@ public sealed class Keeper : IDisposable
             if (chosen is { IsPaused: true, IsPausedNow: false })
                 _settings.Change(all => (all.IsPaused, all.PausedUntil) = (false, null));
             History.Trim(chosen.Limits, TimeSpan.FromMinutes(chosen.SecretMinutes));
+            string? trouble = Clipboard.Problem;
+            if (trouble is not null && trouble != _trouble)
+                Troubled?.Invoke(trouble);
+            _trouble = trouble;
         }
         catch (Exception ex)
         {

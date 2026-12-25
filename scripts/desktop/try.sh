@@ -40,14 +40,14 @@ failed=0
 
 # wait_for <what> <seconds> <command...>
 wait_for() {
-    local what=$1 left=$(($2 * 5)) began=$SECONDS
+    local what=$1 last=$((SECONDS + $2)) began=$SECONDS
     shift 2
     until "$@"; do
-        left=$((left - 1))
-        if [ $left -le 0 ]; then
+        if [ $SECONDS -ge $last ]; then
             look "failed-$(tr -cs "a-zA-Z0-9\n" - <<< "$what")"
             echo "TRY failed: $what"
             echo "::error::$what"
+            logged | tail -12 | sed 's/^/TRY   log: /'
             failed=1
             return 1
         fi

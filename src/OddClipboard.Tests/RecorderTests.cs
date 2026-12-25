@@ -45,13 +45,99 @@ public class RecorderTests : InFolder
         var recorder = new Recorder(history, () => settings);
         Assert.Equal(Recorded.TooLarge, recorder.Add(From(new string('x', 2 << 20))));
         Assert.Equal(Recorded.TooLarge, recorder.Add(new ClipSnapshot(new ClipContent([])) { WasTooLarge = true }));
-        Assert.Equal(Recorded.Nothing, recorder.Add(new ClipSnapshot(new ClipContent([new(ClipFormats.Png, Png.Write(new Picture(1, 1, new byte[4])))]))));
+        Assert.Equal(Recorded.NotWanted, recorder.Add(new ClipSnapshot(new ClipContent([new(ClipFormats.Png, Png.Write(new Picture(1, 1, new byte[4])))]))));
         Assert.Equal(Recorded.NotWanted, recorder.Add(new ClipSnapshot(ClipContent.FromFiles([Folder]))));
         recorder.Add(From("https://example.com/?utm_source=a"));
         Assert.Equal("https://example.com/", history.Newest!.Text);
         recorder.Add(From("b"));
         recorder.Add(From("c"));
         Assert.Equal(["c", "b"], history.Entries.Select(entry => entry.Text));
+    }
+
+    [Fact]
+    public void Without_pictures_no_empty_row_is_left_of_one()
+    {
+        using var history = History.InMemory();
+        var recorder = new Recorder(history, () => new Settings { KeepPictures = false });
+        ClipFormat png = new(ClipFormats.Png, Png.Write(new Picture(1, 1, new byte[4])));
+        Assert.Equal(Recorded.NotWanted, recorder.Add(new ClipSnapshot(new ClipContent([png, new(ClipFormats.Html, "<img src='https://example.com/cat.png'>"u8.ToArray())]))));
+        Assert.Equal(Recorded.Kept, recorder.Add(new ClipSnapshot(new ClipContent([png, new(ClipFormats.Html, "<p>A cat</p><img src='cat.png'>"u8.ToArray())]))));
+    }
+
+    [Fact]
+    public void Finds_secrets_that_come_without_plain_text()
+    {
+        using var history = History.InMemory();
+        var recorder = new Recorder(history, () => new Settings());
+        Assert.Equal(Recorded.KeptAsSecret, recorder.Add(new ClipSnapshot(new ClipContent([new(ClipFormats.Html, "<b>4111 1111 1111 1111</b>"u8.ToArray())]))));
+    }
+
+    [Fact]
+    public void Goes_on_after_a_copy_that_could_not_be_read()
+    {
+        using var clipboard = new StandInClipboard();
+        var history = History.InMemory();
+        using var keeper = new Keeper(clipboard, history, new SettingsFile(Path.Combine(Folder, "settings.json")));
+        var problems = new System.Collections.Concurrent.BlockingCollection<Exception>();
+        var seen = new System.Collections.Concurrent.BlockingCollection<Recorded>();
+        keeper.Failed += problems.Add;
+        keeper.Recorder.Done += (result, _) => seen.Add(result);
+        keeper.Start();
+        clipboard.Copy(new ClipSnapshot(new ClipContent([])) { Failure = new UriFormatException("odd") });
+        clipboard.Copy(From("next"));
+        Assert.True(problems.TryTake(out var problem, 5000));
+        Assert.Equal("odd", problem.Message);
+        while (seen.TryTake(out var result, 5000) && result != Recorded.Kept) { }
+        Assert.Equal("next", history.Newest!.Text);
+    }
+
+    [Fact]
+    public void Says_once_when_copies_can_no_longer_be_seen()
+    {
+        var clipboard = new StandInClipboard();
+        using var keeper = new Keeper(clipboard, History.InMemory(), new SettingsFile(Path.Combine(Folder, "settings.json")));
+        var said = new List<string>();
+        keeper.Troubled += said.Add;
+        keeper.Tidy();
+        clipboard.Problem = "gone";
+        keeper.Tidy();
+        keeper.Tidy();
+        Assert.Equal(["gone"], said);
+    }
+
+    [Fact]
+    public void What_should_go_at_the_end_goes_at_the_next_start_at_the_latest()
+    {
+        var settings = new SettingsFile(Path.Combine(Folder, "settings.json"));
+        settings.Change(all => all.ClearOnExit = true);
+        var history = History.InMemory();
+        history.Add(ClipContent.FromText("from before a crash"));
+        history.AddSnippet("s", "stays");
+        using var keeper = new Keeper(new StandInClipboard(), history, settings);
+        keeper.Start();
+        Assert.Equal(["stays"], history.Entries.Select(entry => entry.Text));
+    }
+
+    [Fact]
+    public void Settings_that_another_program_holds_are_not_replaced()
+    {
+        if (!OperatingSystem.IsWindows())
+            return; // elsewhere nobody can hold a file
+        string path = Path.Combine(Folder, "settings.json");
+        new SettingsFile(path).Change(all => all.LeftOutApps.Add("bank.exe"));
+        var settings = new SettingsFile(path);
+        using (File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None))
+        {
+            settings.Load();
+            Assert.Empty(settings.Current.LeftOutApps);
+            Assert.False(settings.Change(all => all.KeepItems = 7));
+        }
+
+        Assert.Contains("bank.exe", File.ReadAllText(path));
+        Assert.True(settings.Change(all => all.KeepItems = 7));
+        var again = new SettingsFile(path);
+        again.Load();
+        Assert.Equal((7, "bank.exe"), (again.Current.KeepItems, Assert.Single(again.Current.LeftOutApps)));
     }
 
     [Fact]

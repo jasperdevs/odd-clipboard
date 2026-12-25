@@ -231,10 +231,13 @@ internal sealed partial class PickerWindow : BareWindow
         ShowPause();
         Show();
         Activate();
+        TakeKeyboard();
         _search.Focus();
         // The rest of the rows, once the window is there.
         Dispatcher.BeginInvoke(DispatcherPriority.Background, () => ShowMore(NextPage));
     }
+
+    partial void TakeKeyboard();
 
     // For pictures of it and tests
     internal void TypeForPicture(string text) => _search.Text = text;
@@ -250,6 +253,7 @@ internal sealed partial class PickerWindow : BareWindow
             return;
         Hide();
         _version++;
+        (_searches, _afterSearch) = (false, null);
         _shown = [];
         _list.Items.Clear(); // the pictures in it take the most room
         _running.RestSoon();
@@ -298,11 +302,19 @@ internal sealed partial class PickerWindow : BareWindow
 
     // What is shown
 
-    private void HistoryChanged() => Dispatcher.BeginInvoke(() =>
+    private int _isStale;
+
+    /// <summary>Many copies in a row fill the list once.</summary>
+    private void HistoryChanged()
     {
-        if (IsVisible)
-            Refresh();
-    });
+        if (Interlocked.Exchange(ref _isStale, 1) == 0)
+            Dispatcher.BeginInvoke(() =>
+            {
+                Volatile.Write(ref _isStale, 0);
+                if (IsVisible)
+                    Refresh();
+            });
+    }
 
     private void SettingsChanged() => Dispatcher.BeginInvoke(ShowPause);
 
@@ -368,6 +380,18 @@ internal sealed partial class PickerWindow : BareWindow
         };
     }
 
+    private bool _searches;
+    private Action? _afterSearch;
+
+    /// <summary>Whoever types quickly presses Enter before a large history is searched. It means what is found, not what was there before.</summary>
+    private void WhenFound(Action does)
+    {
+        if (_searches)
+            _afterSearch = does;
+        else
+            does();
+    }
+
     private void Refresh(bool selectFirst = false, bool atOnce = false)
     {
         int version = ++_version;
@@ -389,10 +413,18 @@ internal sealed partial class PickerWindow : BareWindow
             return;
         }
 
+        _searches = true;
         Task.Run(Find).ContinueWith(found => Dispatcher.BeginInvoke(() =>
         {
-            if (version == _version && found.IsCompletedSuccessfully)
+            if (version != _version)
+                return;
+            if (found.IsCompletedSuccessfully)
                 Fill(found.Result, before);
+            else
+            {
+                Log.Error("search", found.Exception!);
+                Fill([], null);
+            }
         }), TaskScheduler.Default);
     }
 
@@ -419,6 +451,9 @@ internal sealed partial class PickerWindow : BareWindow
             : _filter != PickerFilter.All ? "Nothing here yet"
             : "Copy something, and it shows up here.").Replace("Ctrl+P", HotkeyFormatter.Shown("Ctrl+P")).Replace("Ctrl+S", HotkeyFormatter.Shown("Ctrl+S"));
         ShowStatus();
+        _searches = false;
+        (var next, _afterSearch) = (_afterSearch, null);
+        next?.Invoke();
     }
 
     private static int IndexOf(IReadOnlyList<ClipEntry> entries, long id)
@@ -467,9 +502,12 @@ internal sealed partial class PickerWindow : BareWindow
     private void ShowStatus()
     {
         var settings = _running.Settings.Current;
+        string? problem = _running.Keeper.Clipboard.Problem;
+        _status.ToolTip = problem is null ? null : Parts.T(problem);
         _status.Text = _deleted is { } deleted ? Parts.Count(deleted.Items.Count, "Deleted", "{0} deleted") + "  ·  " + Parts.T("{0} brings it back", HotkeyFormatter.Shown("Ctrl+Z"))
             : _marked.Count > 0 ? Parts.Count(_marked.Count, "1 marked", "{0} marked") + "  ·  " + Parts.T("Enter pastes them in this order")
             : settings.IsPausedNow ? settings.PausedUntil is { } until ? Parts.T("Paused until {0}", until.ToLocalTime().ToString("t", LocalizationService.CurrentCulture)) : Parts.T("Paused. New copies are not kept.")
+            : problem is not null ? Parts.T("Not every copy can be kept here")
             : _group is not null ? _group + "  ·  " + _shown.Count.ToString("N0", LocalizationService.CurrentCulture)
             : _shown.Count == 0 ? "" : _filter == PickerFilter.Snippets ? Parts.Count(_shown.Count, "1 snippet", "{0} snippets") : Parts.Count(_shown.Count, "1 copy", "{0} copies");
     }
@@ -559,9 +597,9 @@ internal sealed partial class PickerWindow : BareWindow
         {
             case Key.Escape when _marked.Count > 0: _marked.Clear(); ShowMarks(); break;
             case Key.Escape: Dismiss(); break;
-            case Key.Enter when control: PasteSelected(EnterDoes.Copy); break;
-            case Key.Enter when held == ModifierKeys.Shift: PasteSelected(OtherWay()); break;
-            case Key.Enter when none: PasteSelected(); break;
+            case Key.Enter when control: WhenFound(() => PasteSelected(EnterDoes.Copy)); break;
+            case Key.Enter when held == ModifierKeys.Shift: WhenFound(() => PasteSelected(OtherWay())); break;
+            case Key.Enter when none: WhenFound(() => PasteSelected()); break;
             case Key.Down when none: Move(1, wrap: true); break;
             case Key.Up when none: Move(-1, wrap: true); break;
             case Key.Down or Key.Up when held == ModifierKeys.Shift && Selected is { } from:
@@ -578,27 +616,30 @@ internal sealed partial class PickerWindow : BareWindow
             case Key.Left or Key.Right when none && isEmpty && inSearch: NextFilter(key == Key.Right != LocalizationService.ReadsFromTheRight ? 1 : -1); break;
             case Key.Tab when control: NextFilter(1); break;
             case Key.Tab when held == (ModifierKeys.Control | ModifierKeys.Shift): NextFilter(-1); break;
-            case Key.Space when control && Selected is { } marked: Mark(marked.Id); break;
-            case Key.Delete when control || none && _search.CaretIndex >= _search.Text.Length && _search.SelectionLength == 0: DeleteSelected(); break;
+            case Key.Space when control: WhenFound(() => { if (Selected is { } marked) Mark(marked.Id); }); break;
+            case Key.Delete when control || none && _search.CaretIndex >= _search.Text.Length && _search.SelectionLength == 0: WhenFound(DeleteSelected); break;
             // A Mac has only the one that OddSnap calls Backspace.
             case Key.Back when control && isEmpty: DeleteSelected(); break;
-            case Key.P when control: PinSelected(); break;
-            case Key.E when control: EditSelected(); break;
-            case Key.S when control: SaveAsSnippet(); break;
+            case Key.P when control: WhenFound(PinSelected); break;
+            case Key.E when control: WhenFound(EditSelected); break;
+            case Key.S when control: WhenFound(SaveAsSnippet); break;
             case Key.Z when control && _deleted is not null: Undo(); break;
-            case Key.C when control && _search.SelectionLength == 0: PasteSelected(EnterDoes.Copy); break;
+            case Key.C when control && _search.SelectionLength == 0: WhenFound(() => PasteSelected(EnterDoes.Copy)); break;
             case Key.OemComma when control: _running.ShowSettings(); break;
             case Key.Apps or Key.F10 when key == Key.Apps || held == ModifierKeys.Shift:
                 if (_list.SelectedItem is PickerRow row)
                     OpenMenu(MenuFor(row.Entry), row);
                 break;
             default:
-                if (digitPastes && digit <= _list.Items.Count)
-                {
-                    _list.SelectedIndex = digit - 1;
-                    _marked.Clear();
-                    PasteSelected();
-                }
+                if (digitPastes && (_searches || digit <= _list.Items.Count))
+                    WhenFound(() =>
+                    {
+                        if (digit > _list.Items.Count)
+                            return;
+                        _list.SelectedIndex = digit - 1;
+                        _marked.Clear();
+                        PasteSelected();
+                    });
                 else
                 {
                     e.Handled = false;

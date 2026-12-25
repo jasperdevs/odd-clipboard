@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 
@@ -23,7 +24,7 @@ internal sealed unsafe class WaylandClipboard : IClipboard
     private Thread? _thread;
     private int _socket, _wakeRead, _wakeWrite;
     private uint _next = 3, _seat, _manager, _device, _keyboards, _keyboard, _selection;
-    private volatile bool _stops;
+    private volatile bool _stops, _isClosed;
     private bool _listens, _hasKeyboard;
     private string? _error;
 
@@ -31,6 +32,7 @@ internal sealed unsafe class WaylandClipboard : IClipboard
     public Func<string?, bool> Wants { get; set; } = _ => true;
     public long Largest { get; set; } = 64 << 20;
     public string? Problem { get; private set; }
+    public bool KnowsPrograms => false;
 
     /// <summary>Whether it can press keys in other programs, too.</summary>
     public bool HasKeyboard => _keyboards != 0;
@@ -94,6 +96,7 @@ internal sealed unsafe class WaylandClipboard : IClipboard
                 break;
         }
 
+        _isClosed = true;
         if (!_stops)
             Problem = "The desktop closed the connection to the clipboard. Start OddClipboard again." + (_error is null ? "" : " (" + _error + ")");
         Close();
@@ -177,8 +180,16 @@ internal sealed unsafe class WaylandClipboard : IClipboard
                 case 1:
                     Forget(_selection);
                     _selection = offer;
-                    if (offer != 0 && _listens)
-                        ReadNow(offer);
+                    try
+                    {
+                        if (offer != 0 && _listens)
+                            ReadNow(offer);
+                    }
+                    catch (Exception ex)
+                    {
+                        Copied?.Invoke(new ClipSnapshot(new ClipContent([])) { Failure = ex });
+                    }
+
                     break;
                 case 3: // the middle mouse button's
                     Forget(offer);
@@ -292,13 +303,18 @@ internal sealed unsafe class WaylandClipboard : IClipboard
         return _error is null;
     });
 
-    public string? ReadText() => Run(() =>
+    public ClipText ReadText() => Run(() =>
     {
         var names = _offers.GetValueOrDefault(_selection) ?? [];
         // Asking ourselves would wait for this very thread.
         if (names.Contains(LinuxFormats.Own) && _sources.Count > 0)
-            return _sources.MaxBy(source => source.Key).Value.FirstOrDefault(format => format.Name == "UTF8_STRING").Data is { } own ? Encoding.UTF8.GetString(own) : null;
-        return names.Count > 0 && LinuxFormats.Read(names, name => Ask(_selection, name, 16 << 20, out _), 16 << 20).Text is { } text ? text : null;
+        {
+            var last = _sources.MaxBy(source => source.Key).Value;
+            return new ClipText(last.FirstOrDefault(format => format.Name == "UTF8_STRING").Data is { } own ? Encoding.UTF8.GetString(own) : null,
+                LinuxFormats.IsSecret([.. last.Select(format => format.Name)], name => last.FirstOrDefault(format => format.Name == name).Data));
+        }
+
+        return names.Count == 0 ? default : new ClipText(LinuxFormats.Read(names, name => Ask(_selection, name, 16 << 20, out _), 16 << 20).Text, LinuxFormats.IsSecret(names, name => Ask(_selection, name, 4096, out _)));
     });
 
     /// <summary>Presses Ctrl+V on a keyboard of our own that has only one letter.</summary>
@@ -342,14 +358,21 @@ internal sealed unsafe class WaylandClipboard : IClipboard
 
     private T? Run<T>(Func<T> work)
     {
-        if (_stops || _error is not null)
+        if (_stops || _isClosed || _error is not null)
             return default;
         if (Thread.CurrentThread == _thread)
             return work();
         var done = new TaskCompletionSource<T?>(TaskCreationOptions.RunContinuationsAsynchronously);
-        _work.Enqueue(() => done.TrySetResult(work()));
+        _work.Enqueue(() =>
+        {
+            try { done.TrySetResult(work()); }
+            catch (Exception ex) { Trace.TraceError(ex.ToString()); done.TrySetResult(default); }
+        });
         Wake();
-        return done.Task.Wait(TimeSpan.FromSeconds(8)) ? done.Task.Result : default;
+        for (int i = 0; i < 80 && !_isClosed; i++)
+            if (done.Task.Wait(100))
+                return done.Task.Result;
+        return default;
     }
 
     private void Wake()
