@@ -8,6 +8,10 @@ on:
   pull_request:
   workflow_call:
   workflow_dispatch:
+    inputs:
+      only-wayland:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -18,6 +22,7 @@ concurrency:
 
 jobs:
   test:
+    if: ${{ !inputs.only-wayland }}
     strategy:
       fail-fast: false
       matrix:
