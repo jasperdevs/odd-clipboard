@@ -24,7 +24,7 @@ internal sealed unsafe class WaylandClipboard : IClipboard
     private int _socket, _wakeRead, _wakeWrite;
     private uint _next = 3, _seat, _manager, _device, _keyboards, _keyboard, _selection;
     private volatile bool _stops;
-    private bool _listens;
+    private bool _listens, _hasKeyboard;
     private string? _error;
 
     public event Action<ClipSnapshot>? Copied;
@@ -161,6 +161,11 @@ internal sealed unsafe class WaylandClipboard : IClipboard
 
         if (_callbacks.Remove(sender, out var callback))
             callback();
+        else if (sender == _seat)
+        {
+            if (code == 0)
+                _hasKeyboard = (reader.Number() & 2) != 0;
+        }
         else if (sender == _device)
         {
             uint offer = reader.Number();
@@ -319,9 +324,9 @@ internal sealed unsafe class WaylandClipboard : IClipboard
             _keyboard = _next++;
             Send(_keyboards, 0, new Message().Number(_seat).Number(_keyboard));
             Send(_keyboard, 0, new Message().Number(1).Number((uint)data.Length), file);
-            // Where it is the first keyboard, programs only start to listen now.
+            // Where it is the first keyboard, programs only start to listen to one now.
             Flush();
-            Thread.Sleep(200);
+            Thread.Sleep(_hasKeyboard ? 50 : 1000);
         }
 
         uint time = (uint)Environment.TickCount64;

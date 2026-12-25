@@ -1,0 +1,128 @@
+# Installs OddClipboard as somebody new would, uses it, updates it and removes it again. Takes pictures of what it shows.
+# Only for GitHub Actions: it needs the clipboard, the keyboard and the screen.
+#
+#   scripts/windows/try.ps1 <folder with the new version> <folder with version 0.0.1> <folder for the pictures>
+param([Parameter(Mandatory)] [string] $New, [Parameter(Mandatory)] [string] $Old, [Parameter(Mandatory)] [string] $Pictures)
+
+$ErrorActionPreference = 'Stop'
+if ($env:GITHUB_ACTIONS -ne 'true') { throw 'This uses the clipboard and the keyboard. It only runs on GitHub Actions.' }
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type -Namespace Try -Name Keys -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, System.UIntPtr extra);'
+New-Item -ItemType Directory -Force $Pictures | Out-Null
+($New, $Old, $Pictures) = ($New, $Old, $Pictures | ForEach-Object { (Resolve-Path $_).Path })
+
+$place = "$env:LOCALAPPDATA\JasperDevs.OddClipboard"
+$app = "$place\current\OddClipboard.exe"
+$data = "$env:LOCALAPPDATA\OddClipboard"
+$run = 'HKCU:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run'
+$env:ODDCLIPBOARD_UPDATES = $New
+$env:ODDCLIPBOARD_MEASURE = '1'
+
+function Save-Screen([string] $Name) {
+    $area = [Windows.Forms.SystemInformation]::VirtualScreen
+    $picture = [Drawing.Bitmap]::new($area.Width, $area.Height)
+    $canvas = [Drawing.Graphics]::FromImage($picture)
+    try { $canvas.CopyFromScreen($area.Location, [Drawing.Point]::Empty, $area.Size) } catch { "TRY no picture: $_" }
+    $picture.Save("$Pictures\$Name.png")
+    $canvas.Dispose(); $picture.Dispose()
+}
+
+function Wait-For([string] $What, [scriptblock] $Test, [int] $Seconds = 30) {
+    $time = [Diagnostics.Stopwatch]::StartNew()
+    while (-not (& $Test)) {
+        if ($time.Elapsed.TotalSeconds -gt $Seconds) {
+            Save-Screen 'failed'
+            Get-ChildItem "$data\logs" -ErrorAction SilentlyContinue | Get-Content
+            throw "TRY failed: $What"
+        }
+        Start-Sleep -Milliseconds 200
+    }
+    Write-Host "TRY ok: $What ($([int]$time.ElapsedMilliseconds) ms)"
+}
+
+function Get-App { Get-Process OddClipboard -ErrorAction SilentlyContinue }
+function Send-Command([string] $Command) { & $app $Command | Out-Null }
+function Read-History { dotnet run --no-build --project src/OddClipboard.Cli -- list --folder $data 2>&1 | Out-String }
+
+# Pastes the text with these words into a window of another program.
+function Test-Paste([string] $Name, [scriptblock] $Open) {
+    $file = Join-Path $env:RUNNER_TEMP "$Name.txt"
+    Remove-Item $file -ErrorAction SilentlyContinue
+    $window = Start-Process python -ArgumentList 'scripts/check/target.py', $file -NoNewWindow -PassThru
+    try {
+        Wait-For "$Name`: the other window is there" { Test-Path $file }
+        Start-Sleep 1
+        & $Open
+        Start-Sleep 2
+        [Windows.Forms.SendKeys]::SendWait('zoe')
+        Start-Sleep 1
+        Save-Screen $Name
+        [Windows.Forms.SendKeys]::SendWait('{ENTER}')
+        Wait-For "$Name`: pasted" { (Get-Content $file -Raw -Encoding utf8) -match 'Zoë' } 10
+    } finally { Stop-Process $window -Force -ErrorAction SilentlyContinue }
+}
+
+# Install
+$setup = Get-ChildItem $Old -Filter '*Setup*.exe' | Select-Object -First 1
+$time = [Diagnostics.Stopwatch]::StartNew()
+Start-Process $setup.FullName -ArgumentList '--silent' -Wait
+Wait-For 'installed' { Test-Path $app }
+Write-Host "TRY installing took $([int]$time.Elapsed.TotalSeconds) s"
+Wait-For 'in the Start menu' { Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Recurse -Filter 'OddClipboard.lnk' }
+
+# First start
+if (-not (Get-App)) { Start-Process $app }
+Wait-For 'started' { Get-App }
+Start-Sleep 6
+Save-Screen '1-first-start'
+Wait-For 'starts with Windows' { (Get-ItemProperty $run).OddClipboard }
+Send-Command quit
+Wait-For 'closed' { -not (Get-App) }
+
+# With settings, in the background
+$settings = Get-Content "$data\settings.json" -Raw | ConvertFrom-Json -AsHashtable
+$settings['IsSetUp'] = $true
+$settings | ConvertTo-Json -Depth 9 | Set-Content "$data\settings.json" -Encoding utf8
+Start-Process $app -ArgumentList '--background'
+Wait-For 'running in the background' { Get-Content "$data\logs\*.log" -Raw | Select-String 'Ready after[\s\S]*Ready after' }
+Set-Clipboard 'Zoë ordered three plants'
+Start-Sleep 1
+Set-Clipboard 'https://example.com/a?utm_source=x'
+Start-Sleep 1
+[Windows.Forms.Clipboard]::SetImage([Drawing.Image]::FromFile((Resolve-Path assets/oddclipboard-square.png).Path))
+Start-Sleep 2
+Wait-For 'three copies in the history' { (Read-History) -match 'plants' }
+Test-Paste '2-command' { Send-Command show }
+Test-Paste '3-shortcut' {
+    foreach ($key in @(0x5B, 0), @(0x56, 0), @(0x56, 2), @(0x5B, 2)) { [Try.Keys]::keybd_event($key[0], 0, $key[1], [UIntPtr]::Zero); Start-Sleep -Milliseconds 30 }
+}
+Send-Command settings
+Start-Sleep 3
+Save-Screen '4-settings'
+Send-Command quit
+Wait-For 'closed again' { -not (Get-App) }
+
+# Idle
+Start-Process $app -ArgumentList '--background'
+Start-Sleep 30
+$process = Get-App
+$private = (Get-CimInstance Win32_PerfFormattedData_PerfProc_Process -Filter "IDProcess=$($process.Id)").WorkingSetPrivate
+Write-Host "TRY memory in the background: $([int]($private / 1MB)) MB (as in Task Manager), $([int]($process.WorkingSet64 / 1MB)) MB with what it shares"
+
+# Update
+$version = ([xml](Get-Content Directory.Build.props -Raw)).Project.PropertyGroup[0].Version
+Send-Command update
+Wait-For "updated to $version" { (Get-Content "$place\current\sq.version" -Raw -ErrorAction SilentlyContinue) -match "<version>$([regex]::Escape($version))</version>" } 90
+Wait-For 'running again after the update' { Get-App } 60
+Start-Sleep 5
+Wait-For 'the history is still there' { (Read-History) -match 'plants' }
+Save-Screen '5-updated'
+
+# Remove
+Start-Process "$place\Update.exe" -ArgumentList '--uninstall', '--silent' -Wait
+Wait-For 'removed' { -not (Get-App) -and -not (Test-Path $app) }
+Wait-For 'no longer starts with Windows' { -not (Get-ItemProperty $run).OddClipboard }
+Wait-For 'no longer in the Start menu' { -not (Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Recurse -Filter 'OddClipboard.lnk') }
+Write-Host "TRY after removing: history kept: $(Test-Path "$data\history.db"), left of the program: $((Get-ChildItem $place -Recurse -ErrorAction SilentlyContinue).Name -join ', ')"
+Get-Content "$data\logs\*.log" | Select-String 'Ready after|Open after|WARN|ERROR' | ForEach-Object { "TRY log: $($_.Line)" }
+Copy-Item "$data\logs" "$Pictures\logs" -Recurse

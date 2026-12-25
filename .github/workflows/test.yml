@@ -66,7 +66,8 @@ jobs:
           dotnet build src/OddClipboard.SystemCheck -v q
           xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- bash -c '
             openbox & sleep 1
-            echo -n "" | gnome-keyring-daemon --unlock --components=secrets > /dev/null
+            mkdir -p ~/.local/share/keyrings
+            echo | gnome-keyring-daemon --unlock --components=secrets > /dev/null
             sleep 1
             dotnet run --no-build --project src/OddClipboard.SystemCheck'
 

@@ -1,0 +1,142 @@
+name: Packages
+
+# Makes what people download for every system, and tries it out there: installs it, uses it, updates it, removes it.
+on:
+  push:
+    branches: [main]
+    paths: ['scripts/**', '.github/workflows/package.yml', 'Directory.Build.props', 'src/**/*.csproj']
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: package-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: true
+
+env:
+  VPK: 0.0.1298
+
+jobs:
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, rid: win-x64, name: Windows x64 }
+          - { os: windows-11-arm, rid: win-arm64, name: Windows Arm }
+    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.name }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - run: dotnet tool install -g vpk --version $env:VPK
+
+      # With the last release next to it, vpk also makes a small update of what changed since.
+      - name: Get the last release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          New-Item -ItemType Directory -Force dist | Out-Null
+          gh release download --repo '${{ github.repository }}' --pattern 'OddClipboard-Update-*-${{ matrix.rid }}-full.nupkg' --dir dist
+          exit 0
+
+      - run: scripts/windows/pack.ps1 ${{ matrix.rid }} dist -Older older
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Package-${{ matrix.rid }}
+          path: dist/
+          if-no-files-found: error
+
+      - name: Try it
+        run: |
+          dotnet build src/OddClipboard.Cli -v q
+          scripts/windows/try.ps1 dist older pictures
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Tried-${{ matrix.rid }}
+          path: pictures/
+          if-no-files-found: ignore
+
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-22.04, rid: linux-x64, name: Linux x64 }
+          - { os: ubuntu-22.04-arm, rid: linux-arm64, name: Linux Arm }
+          - { os: macos-15, rid: osx-arm64, name: Mac Apple silicon }
+          - { os: macos-15-intel, rid: osx-x64, name: Mac Intel }
+    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.name }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Get the last release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p dist
+          gh release download --repo '${{ github.repository }}' --pattern 'OddClipboard-Update-*-${{ matrix.rid }}-full.nupkg' --dir dist || true
+
+      - name: Make the package
+        run: |
+          dotnet tool install -g vpk --version $VPK
+          PATH="$PATH:$HOME/.dotnet/tools" OLDER=older scripts/desktop/pack.sh ${{ matrix.rid }} dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Package-${{ matrix.rid }}
+          path: dist/
+          if-no-files-found: error
+
+      # On a screen that is only in memory, with a window manager.
+      - name: Try it on Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -yq xvfb openbox xdotool xclip imagemagick tesseract-ocr python3-tk dbus-x11 gnome-keyring x11-xserver-utils libxtst6 fonts-cantarell fonts-noto-core
+          dotnet build src/OddClipboard.Cli -v q
+          mkdir -p ~/.local/share/keyrings
+          cp older/*.AppImage OddClipboard.AppImage
+          chmod +x OddClipboard.AppImage dist/*.AppImage
+          # Unpacked, because there is no FUSE. Every start uses the same folder, so none may delete it at its end.
+          export APPIMAGE_EXTRACT_AND_RUN=1 NO_CLEANUP=1
+          xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- bash -c '
+            openbox & sleep 1
+            xsetroot -solid "#4a6fa5"
+            echo | gnome-keyring-daemon --unlock --components=secrets > /dev/null
+            sleep 1
+            scripts/desktop/try.sh OddClipboard.AppImage dist pictures'
+
+      - name: Try it on macOS
+        if: runner.os == 'macOS'
+        run: |
+          dotnet build src/OddClipboard.Cli -v q
+          hdiutil attach dist/App-OddClipboard-Mac-*.dmg -nobrowse -mountpoint image
+          ls -l image
+          codesign --verify --deep --strict --verbose=2 image/OddClipboard.app
+          hdiutil detach image
+          ditto -x -k older/*-Portable.zip /Applications
+          scripts/desktop/try.sh /Applications/OddClipboard.app/Contents/MacOS/OddClipboard dist pictures
+          codesign --verify --deep --strict --verbose=2 /Applications/OddClipboard.app
+          grep -A1 ShortVersion /Applications/OddClipboard.app/Contents/Info.plist
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Tried-${{ matrix.rid }}
+          path: pictures/
+          if-no-files-found: ignore

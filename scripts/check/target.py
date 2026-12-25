@@ -2,12 +2,25 @@
 
 target.py <file> [gtk]: with "gtk" it is a window of Wayland, else one of Tk, which only knows X on Linux.
 """
+import os
 import sys
 
 
+last = None
+
+
 def keep(text):
-    with open(sys.argv[1], "w", encoding="utf-8", newline="") as file:
+    global last
+    if text == last:
+        return
+    # In one go, so that nobody reads half of it.
+    with open(sys.argv[1] + ".new", "w", encoding="utf-8", newline="") as file:
         file.write(text)
+    try:
+        os.replace(sys.argv[1] + ".new", sys.argv[1])
+        last = text
+    except PermissionError:
+        pass  # being read right now, so again in a moment
 
 
 def gtk():

@@ -94,9 +94,13 @@ internal sealed partial class Running : IDisposable
         else if (History.Start is HistoryStart.OnlyInMemory)
             MessageWindow.Show("Your copies are not saved this time", "OddClipboard can't write to its folder. Copies stay until you close it.", "Open the folder", () => AppInfo.Open(AppPaths.Data));
         ShowNews();
+        Log.Info("start", $"Ready after {(DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalMilliseconds:0} ms");
         _ = LookForUpdatesNowAndThen();
         RestSoon();
     }
+
+    /// <summary>Set by scripts/*/try.*, which measure the packages.</summary>
+    private static bool Measures { get; } = Environment.GetEnvironmentVariable("ODDCLIPBOARD_MEASURE") is { Length: > 0 };
 
     partial void AddToMenu();
 
@@ -120,6 +124,7 @@ internal sealed partial class Running : IDisposable
             case AppCommand.Pause: Pause(null); break;
             case AppCommand.Resume: Resume(); break;
             case AppCommand.Forget: ForgetNewest(); break;
+            case AppCommand.Update: _ = UpdateNowAsync(); break;
             case AppCommand.Quit: Quit(); break;
         }
     }
@@ -141,8 +146,10 @@ internal sealed partial class Running : IDisposable
             return;
         }
 
-        var target = Paster.FindTarget();
-        picker.Open(target);
+        var time = System.Diagnostics.Stopwatch.StartNew();
+        picker.Open(Paster.FindTarget());
+        if (Measures) // after it was drawn
+            _dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, () => Log.Info("window", $"Open after {time.ElapsedMilliseconds} ms"));
     }
 
     public void ShowSettings(string? page = null)
@@ -265,6 +272,22 @@ internal sealed partial class Running : IDisposable
             }
 
             await Task.Delay(TimeSpan.FromHours(24));
+        }
+    }
+
+    /// <summary>"OddClipboard update", for people who like to do this from a script. It only says something in the log.</summary>
+    private async Task UpdateNowAsync()
+    {
+        try
+        {
+            var update = await Updates.FindAsync();
+            Log.Info("updates", update is null ? "This is the newest version." : $"Installing {update.TargetFullRelease.Version}.");
+            if (update is not null)
+                await InstallUpdateAsync(update);
+        }
+        catch (Exception ex)
+        {
+            Log.Warning("updates", ex.Message);
         }
     }
 

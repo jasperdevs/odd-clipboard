@@ -1,0 +1,126 @@
+#!/usr/bin/env bash
+# Starts the packaged OddClipboard as somebody new would, uses it, updates it and takes pictures of what it shows.
+# Only for GitHub Actions: it needs the clipboard, the keyboard and the screen.
+#
+#   scripts/desktop/try.sh <program> <folder with the new version> <folder for the pictures>
+set -uo pipefail
+[ "${GITHUB_ACTIONS:-}" = true ] || { echo "This uses the clipboard and the keyboard. It only runs on GitHub Actions." >&2; exit 2; }
+
+program=$(realpath "$1")
+export ODDCLIPBOARD_UPDATES=$(realpath "$2") ODDCLIPBOARD_MEASURE=1
+mkdir -p "$3"
+out=$(realpath "$3")
+version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props | head -1)
+work=$(mktemp -d)
+if [ "$(uname)" = Darwin ]; then
+    data="$HOME/Library/Application Support/OddClipboard"
+    look() { screencapture -x "$out/$1.png"; }
+    copy() { printf %s "$1" | LC_CTYPE=UTF-8 pbcopy; }
+    write() { osascript -e "tell application \"System Events\" to keystroke \"$1\""; }
+    enter() { osascript -e 'tell application "System Events" to key code 36'; }
+    shortcut() { osascript -e 'tell application "System Events" to keystroke "v" using {command down, shift down}'; }
+else
+    data=${XDG_DATA_HOME:-$HOME/.local/share}/OddClipboard
+    look() { import -window root "$out/$1.png"; }
+    copy() { printf %s "$1" | xclip -selection clipboard; }
+    write() { xdotool type --delay 60 "$1"; }
+    enter() { xdotool key Return; }
+    shortcut() { xdotool key ctrl+alt+v; }
+fi
+
+start() { "$program" "$@" >> "$out/app.log" 2>&1 & }
+tell() { timeout 20 "$program" "$@" >> "$out/app.log" 2>&1; }
+running() { pgrep -x OddClipboard > /dev/null; }
+closed() { ! running; }
+logged() { cat "$data"/logs/*.log 2> /dev/null; }
+history() { dotnet run --no-build --project src/OddClipboard.Cli -- list --folder "$data" 2>&1; }
+remembers() { history | grep -q "$1"; }
+failed=0
+
+# wait_for <what> <seconds> <command...>
+wait_for() {
+    local what=$1 left=$(($2 * 5)) began=$SECONDS
+    shift 2
+    until "$@"; do
+        left=$((left - 1))
+        if [ $left -le 0 ]; then
+            look "failed-${what// /-}"
+            echo "TRY failed: $what"
+            echo "::error::$what"
+            failed=1
+            return 1
+        fi
+        sleep 0.2
+    done
+    echo "TRY ok: $what ($((SECONDS - began)) s)"
+}
+
+# paste <name> <how the window is opened...>: into a window of another program
+paste() {
+    local name=$1 file=$work/$1.txt
+    shift
+    python3 scripts/check/target.py "$file" &
+    local window=$!
+    wait_for "$name: the other window is there" 30 test -e "$file"
+    sleep 2
+    "$@"
+    sleep 2
+    write zoe
+    sleep 1
+    look "$name"
+    enter
+    wait_for "$name: pasted" 10 grep -q Zoë "$file"
+    kill $window
+}
+
+start
+wait_for "started" 30 running
+sleep 8
+look 1-first-start
+tell quit
+wait_for "closed" 20 closed
+
+python3 - "$data/settings.json" <<'SET'
+import json, sys
+settings = json.load(open(sys.argv[1], encoding="utf-8-sig"))
+settings["IsSetUp"] = True
+json.dump(settings, open(sys.argv[1], "w"))
+SET
+start --background
+wait_for "running in the background" 30 eval '[ "$(logged | grep -c "Ready after")" = 2 ]'
+sleep 1
+copy 'Zoë ordered three plants'
+sleep 1
+copy 'https://example.com/a?utm_source=x'
+sleep 1
+wait_for "the copies are in the history" 20 remembers plants
+paste 2-command tell show
+paste 3-shortcut shortcut
+tell settings
+sleep 4
+look 4-settings
+tell quit
+wait_for "closed again" 20 closed
+
+start --background
+sleep 30
+echo "TRY memory in the background: $(($(ps -o rss= -p "$(pgrep -x OddClipboard | head -1)") / 1024)) MB with what it shares"
+if [ "$(uname)" = Darwin ]; then
+    footprint "$(pgrep -x OddClipboard | head -1)" 2> /dev/null | sed -n 's/.*\(Footprint: .*\) (.*/TRY \1 (as in Activity Monitor)/p' | head -1
+else
+    awk '/^Private/ {sum += $2} END {print "TRY memory that is only its own:", int(sum / 1024), "MB"}' "/proc/$(pgrep -x OddClipboard | head -1)/smaps_rollup"
+fi
+
+tell update
+wait_for "updated to $version" 90 eval 'logged | grep -q "OddClipboard '"$version"'.*" && logged | grep -q "Installing '"$version"'" && [ "$(logged | grep -c "Ready after")" -ge 4 ]'
+wait_for "running after the update" 30 running
+wait_for "the history is still there" 20 remembers plants
+look 5-updated
+tell update
+wait_for "it is the newest now" 30 eval 'logged | grep -q "This is the newest version"'
+tell quit
+wait_for "closed at the end" 20 closed
+
+logged | grep -E 'Ready after|Open after|WARN|ERROR|start:' | sed 's/^/TRY log: /'
+cp -R "$data/logs" "$out/logs"
+exit $failed

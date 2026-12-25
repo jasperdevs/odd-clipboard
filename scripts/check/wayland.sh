@@ -13,7 +13,8 @@ if [ -z "${INSIDE:-}" ]; then
     exec dbus-run-session -- "$0" "$desktop" "$@"
 fi
 
-echo -n "" | gnome-keyring-daemon --unlock --components=secrets > /dev/null
+mkdir -p ~/.local/share/keyrings
+echo | gnome-keyring-daemon --unlock --components=secrets > /dev/null
 case $desktop in
     sway)
         export XDG_CURRENT_DESKTOP=sway WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1

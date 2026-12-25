@@ -6,7 +6,7 @@ using System.Text;
 namespace OddClipboard.Services;
 
 /// <summary>What OddClipboard can be told from the command line, like "OddClipboard show".</summary>
-internal enum AppCommand { Show, Plain, Settings, Pause, Resume, Forget, Quit, Started }
+internal enum AppCommand { Show, Plain, Settings, Pause, Resume, Forget, Quit, Started, Update }
 
 /// <summary>
 /// Only one OddClipboard runs for each user. Another one passes its command on and leaves. That is also how a desktop
@@ -113,6 +113,7 @@ internal static class SingleInstance
                 case "pause": return AppCommand.Pause;
                 case "resume": return AppCommand.Resume;
                 case "forget": return AppCommand.Forget;
+                case "update": return AppCommand.Update;
                 case "quit" or "exit": return AppCommand.Quit;
             }
         return null;
