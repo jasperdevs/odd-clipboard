@@ -46,10 +46,17 @@ if [ -z "${DISPLAY:-}" ]; then
 fi
 cookie=$(find "$XDG_RUNTIME_DIR" -maxdepth 1 -name '.mutter-Xwaylandauth*' -o -maxdepth 1 -name 'xauth_*' | head -1)
 [ -n "$cookie" ] && export XAUTHORITY=$cookie
+if [ "$desktop" = gnome ]; then
+    python3 scripts/check/keyboard.py &
+    keyboard=$!
+    sleep 2
+fi
 echo "Desktop: $desktop, Wayland $WAYLAND_DISPLAY, X $DISPLAY"
-"$@"
+kill -0 $session || echo "It is not running anymore."
+timeout -k 5 300 "$@"
 result=$?
+[ $result = 124 ] && echo "::error::It hung."
 echo "--- the last words of $desktop"
-tail -5 "$XDG_RUNTIME_DIR/desktop.log"
-kill $session
+tail -25 "$XDG_RUNTIME_DIR/desktop.log"
+kill $session ${keyboard:-}
 exit $result

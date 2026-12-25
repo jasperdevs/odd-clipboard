@@ -100,6 +100,6 @@ jobs:
             kwin) sudo apt-get install -yq kwin-wayland xwayland ;;
             gnome) sudo apt-get install -yq gnome-shell xwayland ;;
           esac
-          sudo apt-get install -yq wl-clipboard xclip python3-tk dbus-x11 gnome-keyring libxtst6
+          sudo apt-get install -yq wl-clipboard xclip python3-tk python3-gi gir1.2-gtk-3.0 dbus-x11 gnome-keyring libxtst6
           dotnet build src/OddClipboard.SystemCheck -v q
       - run: scripts/check/wayland.sh ${{ matrix.desktop }} dotnet run --no-build --project src/OddClipboard.SystemCheck

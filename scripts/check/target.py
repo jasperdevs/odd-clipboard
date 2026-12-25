@@ -1,29 +1,62 @@
-"""A window with a text box, which writes what is in it to a file. SystemCheck pastes into it."""
+"""A window with a text box, which writes what is in it to a file. SystemCheck pastes into it.
+
+target.py <file> [gtk]: with "gtk" it is a window of Wayland, else one of Tk, which only knows X on Linux.
+"""
 import sys
-import tkinter
-
-window = tkinter.Tk()
-window.title("Paste target")
-window.geometry("500x300+100+100")
-text = tkinter.Text(window)
-text.pack(fill="both", expand=True)
 
 
-def keep():
+def keep(text):
     with open(sys.argv[1], "w", encoding="utf-8", newline="") as file:
-        file.write(text.get("1.0", "end-1c"))
-    window.after(100, keep)
+        file.write(text)
 
 
-def front():
-    window.lift()
-    window.attributes("-topmost", True)
-    window.after(200, lambda: window.attributes("-topmost", False))
-    window.focus_force()
-    text.focus_set()
+def gtk():
+    import gi
+    gi.require_version("Gtk", "3.0")
+    from gi.repository import GLib, Gtk
+
+    window = Gtk.Window(title="Paste target")
+    window.set_default_size(500, 300)
+    view = Gtk.TextView()
+    window.add(view)
+    window.show_all()
+    window.present()
+    view.grab_focus()
+
+    def write():
+        text = view.get_buffer()
+        keep(text.get_text(text.get_start_iter(), text.get_end_iter(), False))
+        return True
+
+    GLib.timeout_add(100, write)
+    GLib.timeout_add(60000, Gtk.main_quit)
+    Gtk.main()
 
 
-window.after(300, front)
-window.after(600, keep)
-window.after(60000, window.destroy)
-window.mainloop()
+def tk():
+    import tkinter
+
+    window = tkinter.Tk()
+    window.title("Paste target")
+    window.geometry("500x300+100+100")
+    text = tkinter.Text(window)
+    text.pack(fill="both", expand=True)
+
+    def write():
+        keep(text.get("1.0", "end-1c"))
+        window.after(100, write)
+
+    def front():
+        window.lift()
+        window.attributes("-topmost", True)
+        window.after(200, lambda: window.attributes("-topmost", False))
+        window.focus_force()
+        text.focus_set()
+
+    window.after(300, front)
+    window.after(600, write)
+    window.after(60000, window.destroy)
+    window.mainloop()
+
+
+gtk() if sys.argv[2:] == ["gtk"] else tk()

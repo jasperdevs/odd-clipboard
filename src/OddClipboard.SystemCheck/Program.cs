@@ -12,10 +12,12 @@ if (Environment.GetEnvironmentVariable("GITHUB_ACTIONS") != "true")
 
 var folder = Directory.CreateTempSubdirectory("oddclipboard-check-").FullName;
 var settings = new SettingsFile(Path.Combine(folder, "settings.json"));
+Console.WriteLine("Opening the clipboard");
 using var clipboard = Systems.OpenClipboard();
 Console.WriteLine($"Clipboard: {clipboard.GetType().Name}. Problem: {clipboard.Problem ?? "none"}");
-using var history = History.Open(folder, Systems.OpenKeyStore(folder));
-Console.WriteLine($"History: {history.Start}, key: {history.KeyPlace}");
+var keys = Systems.OpenKeyStore(folder);
+using var history = History.Open(folder, keys);
+Console.WriteLine($"History: {history.Start}, key: {history.KeyPlace} {(keys as OddClipboard.Platform.Linux.LinuxKeyStore)?.Problem}");
 using var keeper = new Keeper(clipboard, history, settings);
 Recorded? last = null;
 int seen = 0;
@@ -162,35 +164,39 @@ if (OperatingSystem.IsWindows())
 
 var paster = Systems.OpenPaster(clipboard, settings);
 Console.WriteLine($"Can paste: {paster.CanPaste}");
-string pasted = Path.Combine(folder, "pasted.txt");
-Check("pasting into another program", () =>
+// On Wayland, windows of X are another world than its own.
+foreach (var kind in Outside.IsWayland ? (string[])["gtk", "tk"] : ["tk"])
 {
-    if (!paster.CanPaste)
+    string pasted = Path.Combine(folder, $"pasted-{kind}.txt");
+    Check($"pasting into another program ({kind})", () =>
     {
-        Console.WriteLine("::warning::Pasting could not be tried: the system has not allowed it here.");
-        return;
-    }
+        if (!paster.CanPaste)
+        {
+            Console.WriteLine("::warning::Pasting could not be tried: the system has not allowed it here.");
+            return;
+        }
 
-    string python = OperatingSystem.IsWindows() ? "python" : "python3";
-    using var window = Process.Start(new ProcessStartInfo(python, ["scripts/check/target.py", pasted]) { UseShellExecute = false, CreateNoWindow = true })!;
-    try
-    {
-        WaitFor(() => File.Exists(pasted), "the window did not open", 20);
-        Thread.Sleep(1500);
-        var target = paster.FindTarget();
-        Console.WriteLine($"  target: window {target.Window}, app {target.App ?? "unknown"}, caret {target.Caret?.ToString() ?? "unknown"}");
-        history.Add(ClipContent.FromText("pasted: " + words));
-        var pasting = new Pasting(clipboard, paster, history, settings);
-        Must(pasting.Paste([history.Newest!.Id], EnterDoes.Paste, target) == PasteResult.Pasted, "not pasted");
-        WaitFor(() => File.ReadAllText(pasted).Replace("\r\n", "\n").Contains("second line"), "nothing arrived in the window");
-        Console.WriteLine("  arrived: " + File.ReadAllText(pasted).ReplaceLineEndings(" / "));
-    }
-    finally
-    {
-        if (!window.HasExited)
-            window.Kill();
-    }
-});
+        string python = OperatingSystem.IsWindows() ? "python" : "python3";
+        using var window = Process.Start(new ProcessStartInfo(python, ["scripts/check/target.py", pasted, kind]) { UseShellExecute = false, CreateNoWindow = true })!;
+        try
+        {
+            WaitFor(() => File.Exists(pasted), "the window did not open", 20);
+            Thread.Sleep(1500);
+            var target = paster.FindTarget();
+            Console.WriteLine($"  target: window {target.Window}, app {target.App ?? "unknown"}, caret {target.Caret?.ToString() ?? "unknown"}");
+            history.Add(ClipContent.FromText("pasted: " + words));
+            var pasting = new Pasting(clipboard, paster, history, settings);
+            Must(pasting.Paste([history.Newest!.Id], EnterDoes.Paste, target) == PasteResult.Pasted, "not pasted");
+            WaitFor(() => File.ReadAllText(pasted).Replace("\r\n", "\n").Contains("second line"), "nothing arrived in the window");
+            Console.WriteLine("  arrived: " + File.ReadAllText(pasted).ReplaceLineEndings(" / "));
+        }
+        finally
+        {
+            if (!window.HasExited)
+                window.Kill();
+        }
+    });
+}
 
 if (OperatingSystem.IsMacOS())
     Console.WriteLine($"Memory of the check: {Environment.WorkingSet / 1_000_000} MB");

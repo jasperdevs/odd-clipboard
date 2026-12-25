@@ -319,6 +319,9 @@ internal sealed unsafe class WaylandClipboard : IClipboard
             _keyboard = _next++;
             Send(_keyboards, 0, new Message().Number(_seat).Number(_keyboard));
             Send(_keyboard, 0, new Message().Number(1).Number((uint)data.Length), file);
+            // Where it is the first keyboard, programs only start to listen now.
+            Flush();
+            Thread.Sleep(200);
         }
 
         uint time = (uint)Environment.TickCount64;

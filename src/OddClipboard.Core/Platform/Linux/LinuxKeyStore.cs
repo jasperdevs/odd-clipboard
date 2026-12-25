@@ -17,6 +17,9 @@ internal sealed class LinuxKeyStore(string folder) : IKeyStore
 
     public KeyPlace Place { get; private set; } = KeyPlace.System;
 
+    /// <summary>Why the keyring is not used. For the log.</summary>
+    public string? Problem { get; private set; }
+
     public byte[]? Load()
     {
         if (_file.Load() is { } inFile)
@@ -47,7 +50,11 @@ internal sealed class LinuxKeyStore(string folder) : IKeyStore
                 return;
             }
         }
-        catch (Exception ex) when (ex is DBusExceptionBase or IOException or TimeoutException or OperationCanceledException or InvalidOperationException) { }
+        catch (Exception ex) when (ex is DBusExceptionBase or IOException or TimeoutException or OperationCanceledException or InvalidOperationException)
+        {
+            Problem = ex.GetType().Name + ": " + ex.Message;
+        }
+
         Place = KeyPlace.File;
         _file.Save(key);
     }

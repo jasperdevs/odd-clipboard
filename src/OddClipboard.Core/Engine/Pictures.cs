@@ -291,6 +291,9 @@ public static class Dib
                 alpha = BinaryPrimitives.ReadUInt32LittleEndian(data[52..]);
             if (header == 40)
                 at += packing == 6 ? 16 : 12;
+            // Windows makes the newest kind from others by itself, and then puts the masks after the header once more.
+            else if (at + 12 + (((long)width * depth + 31) / 32 * 4) * height <= data.Length && data.Slice(header, 12).SequenceEqual(data.Slice(40, 12)))
+                at += 12;
         }
         else if (depth == 16)
             (red, green, blue) = (0x7C00, 0x03E0, 0x001F);

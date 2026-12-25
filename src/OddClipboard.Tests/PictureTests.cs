@@ -59,6 +59,19 @@ public class PictureTests
         Assert.Equal<byte>([7, 8, 9, 255, 10, 11, 12, 255, 1, 2, 3, 255, 4, 5, 6, 255], Dib.Read(data)!.Pixels);
     }
 
+    /// <summary>Windows makes the newest kind of bitmap out of others by itself, with the masks after the header once more.</summary>
+    [Fact]
+    public void Reads_a_bitmap_with_its_masks_twice()
+    {
+        var picture = Some(5, 3);
+        for (int i = 3; i < picture.Pixels.Length; i += 4)
+            picture.Pixels[i] = 255;
+        var once = Dib.Write(picture);
+        byte[] twice = [.. once.AsSpan(0, 124), .. once.AsSpan(40, 12), .. once.AsSpan(124)];
+        Assert.Equal(picture.Pixels, Dib.Read(once)!.Pixels);
+        Assert.Equal(picture.Pixels, Dib.Read(twice)!.Pixels);
+    }
+
     /// <summary>Many programs leave the fourth byte of 32 at zero and mean solid colors.</summary>
     [Fact]
     public void A_bitmap_without_any_opacity_is_solid()

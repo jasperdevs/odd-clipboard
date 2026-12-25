@@ -32,6 +32,12 @@
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <PublishReadyToRun>true</PublishReadyToRun>
     <PublishReadyToRunComposite>false</PublishReadyToRunComposite>
+    <!-- Only the library in TrimOnlyWhatIsSafe is trimmed; WPF and the rest ship as they are. -->
+    <PublishTrimmed>true</PublishTrimmed>
+    <RunILLink>false</RunILLink>
+    <SuppressTrimAnalysisWarnings>true</SuppressTrimAnalysisWarnings>
+    <_SuppressWpfTrimError>true</_SuppressWpfTrimError>
+    <_SuppressWinFormsTrimError>true</_SuppressWinFormsTrimError>
   </PropertyGroup>
 
   <Import Project="..\Shared.props" />
@@ -69,5 +75,78 @@
     <PackageReference Include="System.Text.Json" Version="9.0.10" NoWarn="NU1605" />
     <PackageReference Include="Velopack" Version="0.0.1298" />
   </ItemGroup>
+
+  <!-- From here on after OddSnap.csproj: what keeps the download small and the start fast. -->
+
+  <!-- Windows' own features come in a library of 25 MB, of which OddClipboard uses the reading of words in pictures. It does
+       not look up its own code by name, so what nothing refers to can go. -->
+  <Target Name="TrimOnlyWhatIsSafe" AfterTargets="_ComputeManagedAssemblyToLink">
+    <ItemGroup>
+      <ManagedAssemblyToLink IsTrimmable="false" />
+      <ManagedAssemblyToLink Condition="'%(Filename)' == 'Microsoft.Windows.SDK.NET'" IsTrimmable="true" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="UseOneJsonGenerator" BeforeTargets="CoreCompile">
+    <ItemGroup>
+      <Analyzer Remove="@(Analyzer)" Condition="'%(Filename)' == 'System.Text.Json.SourceGeneration' And !$([System.String]::Copy('%(FullPath)').Contains('Microsoft.NETCore.App.Ref'))" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="TrimWithoutRuntime" AfterTargets="ILLink" DependsOnTargets="_ComputeManagedAssemblyToLink" Condition="'$(PublishTrimmed)' == 'true' And '$(_IsPublishing)' == 'true'">
+    <PropertyGroup>
+      <TrimmedDir>$([System.IO.Path]::Combine('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)trimmed\'))</TrimmedDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <!-- Without .NET in the download, Windows' own features are not among what .NET would trim. -->
+      <ManagedAssemblyToLink Remove="@(ResolvedFileToPublish)" Condition="'%(Filename)%(Extension)' == 'Microsoft.Windows.SDK.NET.dll'" />
+      <ManagedAssemblyToLink Include="@(ResolvedFileToPublish)" Condition="'%(Filename)%(Extension)' == 'Microsoft.Windows.SDK.NET.dll'" IsTrimmable="true" />
+      <ToTrim Include="@(ManagedAssemblyToLink)" Condition="'%(IsTrimmable)' == 'true'" />
+    </ItemGroup>
+    <RemoveDir Directories="$(TrimmedDir)" />
+    <ILLink AssemblyPaths="@(ManagedAssemblyToLink)"
+            ReferenceAssemblyPaths="@(ReferencePath)"
+            RootAssemblyNames="@(IntermediateAssembly->'%(Filename)')"
+            TrimMode="link"
+            DefaultAction="copy"
+            NoWarn="$(NoWarn)"
+            ExtraArgs="--skip-unresolved true --notrimwarn"
+            OutputDirectory="$(TrimmedDir)"
+            ToolExe="$([System.IO.Path]::GetFileName('$(DOTNET_HOST_PATH)'))"
+            ToolPath="$([System.IO.Path]::GetDirectoryName('$(DOTNET_HOST_PATH)'))" />
+    <ItemGroup>
+      <Trimmed Include="@(ToTrim->'$(TrimmedDir)%(Filename)%(Extension)')" />
+      <ResolvedFileToPublish Remove="@(ToTrim)" />
+      <ResolvedFileToPublish Include="@(Trimmed)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="PrecompileOnlyWhatStartsOften" BeforeTargets="PrepareReadyToRunFiles;_PrepareForReadyToRunCompilation">
+    <ItemGroup>
+      <PublishReadyToRunExclude Include="@(ResolvedFileToPublish->'%(Filename)%(Extension)')"
+                                Condition="'%(Extension)' == '.dll' And !$([System.Text.RegularExpressions.Regex]::IsMatch('%(Filename)', '^(OddClipboard.*|Wpf\.Ui.*|WinRT\.Runtime|Microsoft\.Data\.Sqlite|SQLitePCLRaw\..+)$'))" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="KeepRuntimeFeatures" BeforeTargets="GenerateBuildRuntimeConfigurationFiles;GeneratePublishRuntimeConfigurationFile;PrepareForILLink" Condition="'$(PublishTrimmed)' == 'true'">
+    <ItemGroup>
+      <_WantedRuntimeOption Include="@(RuntimeHostConfigurationOption)" Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(Identity)', '^(System\.GC\.|System\.Runtime\.TieredCompilation|CSWINRT_|Microsoft\.Windows\.|System\.Runtime\.Serialization\.EnableUnsafeBinaryFormatterSerialization|System\.Reflection\.Metadata|System\.Reflection\.NullabilityInfo)'))" />
+      <RuntimeHostConfigurationOption Remove="@(RuntimeHostConfigurationOption)" />
+      <RuntimeHostConfigurationOption Include="@(_WantedRuntimeOption)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="RemoveUnusedRuntimeFiles" AfterTargets="ComputeResolvedFilesToPublishList">
+    <PropertyGroup>
+      <UnusedRuntimeFiles>^(System\.Windows\.Forms\.Design(\.Editors)?|System\.Design|System\.Drawing\.Design|Microsoft\.VisualBasic(\.Core|\.Forms)?|PresentationFramework\.(Luna|Royale|Aero|Fluent)|System\.Diagnostics\.EventLog\.Messages|Microsoft\.DiaSymReader\.Native\..+|mscordaccore.*|mscordbi|createdump)(\.resources)?$</UnusedRuntimeFiles>
+    </PropertyGroup>
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(Filename)', '$(UnusedRuntimeFiles)'))" />
+    </ItemGroup>
+    <!-- The runtime's own translated messages. OddClipboard has its own, and Windows translates its dialogs. -->
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="$([System.String]::Copy('%(Filename)%(Extension)').EndsWith('.resources.dll'))" />
+    </ItemGroup>
+  </Target>
 
 </Project>

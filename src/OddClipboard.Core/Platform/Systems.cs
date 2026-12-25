@@ -20,7 +20,9 @@ public static class Systems
             return wayland;
         bool isWayland = Environment.GetEnvironmentVariable("WAYLAND_DISPLAY") is { Length: > 0 };
         bool isGnome = (Environment.GetEnvironmentVariable("XDG_CURRENT_DESKTOP") ?? "").Contains("GNOME", StringComparison.OrdinalIgnoreCase);
-        if (Linux.X11Clipboard.Open() is { } x)
+        // An X server that hangs must not hold up the start.
+        var opening = Task.Run(Linux.X11Clipboard.Open);
+        if (opening.Wait(TimeSpan.FromSeconds(10)) && opening.Result is { } x)
         {
             // GNOME keeps the clipboard of X the same as its own. Others only while a window of X is in front.
             if (isWayland && !isGnome)
