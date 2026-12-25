@@ -147,6 +147,8 @@ internal sealed partial class PickerWindow : BareWindow
         _search.PlaceholderText = Parts.T("Search what you copied");
         _search.Icon = new Wpf.Ui.Controls.SymbolIcon(Wpf.Ui.Controls.SymbolRegular.Search16);
         AutomationProperties.SetName(_search, Parts.T("Search what you copied"));
+        if (OperatingSystem.IsWindows())
+            _search.FocusVisualStyle = null; // a black frame after a shortcut, and the blue line shows it already
         _search.TextChanged += (_, _) =>
         {
             _deleted = null; // from now on Ctrl+Z is about the words in the box
