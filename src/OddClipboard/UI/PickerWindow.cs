@@ -253,6 +253,9 @@ internal sealed partial class PickerWindow : BareWindow
         Show();
         Activate();
         TakeKeyboard();
+        // Forgets the keys of the shortcut.
+        bool wasNotAsked = false;
+        WasNotAsked(ref wasNotAsked);
         _search.Focus();
         SelectionMoved();
         // The rest of the rows, once the window is there.
@@ -260,33 +263,33 @@ internal sealed partial class PickerWindow : BareWindow
     }
 
     partial void TakeKeyboard();
-    partial void IsInFront(ref bool isInFront);
+    partial void WasNotAsked(ref bool wasNotAsked);
+    partial void IsFrontFree(ref bool isFree);
 
     /// <summary>
-    /// Something else has the keyboard, so this closes. But when a window only flashed up, such as the console of a program
-    /// that runs now and then, this one is in front again already. It must not vanish while someone types into it.
+    /// Something else has the keyboard, so this closes: at once after a click or a change to another window. But a window can
+    /// also just flash up, such as the console of a program that runs now and then. This one must not vanish for that while
+    /// someone types into it, so it waits a moment and takes the keyboard back.
     /// </summary>
     private async void LeftBehind()
     {
-        bool isInFront = false;
-        IsInFront(ref isInFront);
-        if (isInFront)
+        bool wasNotAsked = false;
+        WasNotAsked(ref wasNotAsked);
+        int version = _opened;
+        for (int i = 0; wasNotAsked && i < 7; i++)
         {
-            int version = _opened;
-            await Task.Delay(150);
-            if (!IsVisible || version != _opened)
+            await Task.Delay(100);
+            if (!IsVisible || version != _opened || _holds > 0)
                 return;
-            isInFront = false;
-            IsInFront(ref isInFront);
-            if (isInFront || _holds > 0)
-            {
-                Log.Info("window", "Something flashed up, and it stays open");
-                if (_holds > 0)
-                    return;
-                Activate();
-                _search.Focus();
-                return;
-            }
+            bool isFree = false;
+            IsFrontFree(ref isFree);
+            if (!isFree)
+                continue;
+            Log.Info("window", "Something flashed up, and it stays open");
+            Activate();
+            TakeKeyboard();
+            _search.Focus();
+            return;
         }
 
         Dismiss();

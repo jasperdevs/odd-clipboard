@@ -27,7 +27,29 @@ internal sealed partial class PickerWindow
         Activate();
     }
 
-    partial void IsInFront(ref bool isInFront) => isInFront = GetForegroundWindow() == new WindowInteropHelper(this).Handle;
+    // Whatever is in front instead of this window.
+    private nint _other;
+
+    /// <summary>Nobody clicked, and nobody pressed Alt or the Windows key, since this was asked the last time.</summary>
+    partial void WasNotAsked(ref bool wasNotAsked)
+    {
+        _other = 0;
+        wasNotAsked = true;
+        // The mouse buttons, Alt, and both Windows keys. All of them, because asking also forgets.
+        foreach (int key in (ReadOnlySpan<int>)[1, 2, 4, 5, 6, 0x12, 0x5B, 0x5C])
+            wasNotAsked &= GetAsyncKeyState(key) == 0;
+    }
+
+    partial void IsFrontFree(ref bool isFree)
+    {
+        nint now = GetForegroundWindow();
+        if (_other == 0)
+            _other = now;
+        isFree = now == new WindowInteropHelper(this).Handle || _other != 0 && !IsWindowVisible(_other);
+    }
+
+    [DllImport("user32")] private static extern short GetAsyncKeyState(int key);
+    [DllImport("user32")] private static extern bool IsWindowVisible(nint window);
 
     [DllImport("user32")] private static extern nint GetForegroundWindow();
     [DllImport("user32")] private static extern bool SetForegroundWindow(nint window);
