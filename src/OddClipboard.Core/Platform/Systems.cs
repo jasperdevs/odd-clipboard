@@ -58,6 +58,7 @@ public sealed class StandInPaster : IPaster
     public bool CanPaste { get; set; } = true;
     public PasteTarget FindTarget() => new(0, null, null);
     public void AskForPermission() { }
+    public bool? IsAnyModifierDown { get; set; }
     public bool CanType => true;
     public string? Typed { get; private set; }
 

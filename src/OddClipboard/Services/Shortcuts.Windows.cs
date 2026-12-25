@@ -53,7 +53,7 @@ internal sealed partial class Shortcuts
         return false;
     }
 
-    private void Remove(string name)
+    public void Remove(string name)
     {
         if (!_taken.Remove(name, out var old))
             return;

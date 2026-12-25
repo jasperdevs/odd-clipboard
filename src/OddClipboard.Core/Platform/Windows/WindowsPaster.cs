@@ -56,14 +56,26 @@ internal sealed unsafe class WindowsPaster : IPaster
             return PasteResult.OnlyCopied;
         var keys = LetGoOfHeldKeys();
         string app = target.App ?? "";
-        if (ShiftInsert.Contains(app))
+        // While copies are pasted in turn, someone holds Ctrl and presses V again and again. Ctrl must still be down after this.
+        bool holdsControl = Win32.GetAsyncKeyState(Control) < 0;
+        if (holdsControl && !ShiftInsert.Contains(app))
+            keys.AddRange(ControlShiftV.Contains(app) ? [(V, true), (Shift, false), (V, false), (V, true), (Shift, true)] : [(V, true), (V, false), (V, true)]);
+        else if (ShiftInsert.Contains(app))
+        {
+            if (holdsControl)
+                keys.Add((Control, true));
             keys.AddRange([(Shift, false), (Insert, false), (Insert, true), (Shift, true)]);
+            if (holdsControl)
+                keys.Add((Control, false));
+        }
         else if (ControlShiftV.Contains(app))
             keys.AddRange([(Control, false), (Shift, false), (V, false), (V, true), (Shift, true), (Control, true)]);
         else
             keys.AddRange([(Control, false), (V, false), (V, true), (Control, true)]);
         return Press(keys) ? PasteResult.Pasted : PasteResult.OnlyCopied;
     }
+
+    public bool? IsAnyModifierDown => new[] { (int)Shift, Control, Alt, LeftWindows, RightWindows }.Any(key => Win32.GetAsyncKeyState(key) < 0);
 
     public bool CanType => true;
 

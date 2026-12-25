@@ -237,4 +237,83 @@ public class PickerTests
         WaitForPaste(open, 2);
         Assert.NotEqual("the newest", open.Clipboard.Content!.Text);
     });
+
+    [Fact]
+    public void Space_shows_the_chosen_copy_large_and_that_stays() => With(open =>
+    {
+        double before = open.Window.Width;
+        AppThread.Press(open.Window, PhysicalKey.Space);
+        Assert.True(open.Running.Settings.Current.ShowPreview);
+        Assert.True(open.Window.Width > before * 1.5);
+        AppThread.Press(open.Window, PhysicalKey.Space);
+        Assert.False(open.Running.Settings.Current.ShowPreview);
+        Assert.Equal(before, open.Window.Width, 1);
+    });
+
+    [Fact]
+    public void A_size_that_was_pulled_is_there_the_next_time() => With(open =>
+    {
+        (open.Window.Width, open.Window.Height) = (600, 640);
+        AppThread.Settle();
+        open.Window.Dismiss();
+        Assert.Equal((600, 640), (open.Running.Settings.Current.WindowWidth, open.Running.Settings.Current.WindowHeight));
+        open.Window.Open(new PasteTarget(0, null, (500, 100, 2, 20)));
+        AppThread.Settle();
+        Assert.Equal((600, 640), (open.Window.Width, open.Window.Height));
+    });
+
+    [Fact]
+    public void Letting_go_of_the_shortcut_after_going_down_pastes() => With(open =>
+    {
+        open.Paster.IsAnyModifierDown = true;
+        open.Window.WatchKeys();
+        Assert.True(open.Window.CycleNext());
+        Assert.True(open.Window.CycleNext());
+        open.Paster.IsAnyModifierDown = false;
+        WaitForPaste(open);
+        Assert.StartsWith("https://en.wikipedia.org", open.Clipboard.Content!.Text);
+        Assert.False(open.Window.CycleNext());
+    });
+
+    [Fact]
+    public void Numbers_mean_the_newest_also_below_pinned_ones() => With(open =>
+    {
+        AppThread.Press(open.Window, PhysicalKey.Digit1);
+        WaitForPaste(open);
+        Assert.Equal("See you at half past seven!", open.Clipboard.Content!.Text);
+    }, all => all.PinnedFirst = all.NumbersPaste = true);
+
+    [Fact]
+    public void A_dragged_picture_is_a_file_and_a_text_is_text() => With(open =>
+    {
+        var picture = open.Running.History.Copies.First(entry => entry.Kind == ClipKind.Image);
+        Services.AppPaths.Override ??= Directory.CreateTempSubdirectory("oddclipboard-drag-").FullName;
+        var data = open.Window.DataFor([picture.Id])!;
+        string path = Assert.Single((string[])data.GetData(System.Windows.DataFormats.FileDrop)!);
+        Assert.True(new FileInfo(path).Length > 1000);
+        PickerWindow.ForgetDragged();
+        Assert.False(File.Exists(path));
+        var texts = open.Running.History.Copies.Where(entry => entry.Kind == ClipKind.Text && !entry.IsSensitive).Take(2).ToArray();
+        Assert.Equal($"{texts[0].Text}{Environment.NewLine}{open.Running.History.Load(texts[1].Id)!.Text}", open.Window.DataFor([texts[0].Id, texts[1].Id])!.GetData(System.Windows.DataFormats.UnicodeText));
+    });
+
+    [Fact]
+    public void Copies_are_pasted_one_after_the_other() => With(open =>
+    {
+        var ids = open.Running.History.Copies.Take(2).Select(entry => entry.Id).Reverse().ToArray();
+        Assert.True(open.Running.Queue.Start(ids));
+        open.Running.Queue.Next();
+        WaitForPaste(open);
+        for (int i = 0; i < 100 && open.Running.Queue.Left != 1; i++, Thread.Sleep(10))
+            AppThread.Settle();
+        Assert.StartsWith("def greet", open.Clipboard.Content!.Text);
+        for (int i = 0; i < 20; i++, Thread.Sleep(10))
+            AppThread.Settle();
+        open.Running.Queue.Next();
+        WaitForPaste(open, 2);
+        Assert.Equal("See you at half past seven!", open.Clipboard.Content!.Text);
+        for (int i = 0; i < 20; i++, Thread.Sleep(10))
+            AppThread.Settle();
+        Assert.Equal(0, open.Running.Queue.Left);
+    });
 }

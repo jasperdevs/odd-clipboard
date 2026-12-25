@@ -73,6 +73,7 @@ internal sealed unsafe class MacPaster : IPaster
         }
     }
 
+    public bool? IsAnyModifierDown => (Apple.CGEventSourceFlagsState(0) & 0x1E0000) != 0;
     public bool CanType => CanPaste;
 
     public PasteResult Type(string text, PasteTarget target) => Apple.Pool(() =>

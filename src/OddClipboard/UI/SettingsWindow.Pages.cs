@@ -35,6 +35,12 @@ public partial class SettingsWindow
             Choice(all => all.UiScale, (all, value) => all.UiScale = value, (0.8, "80%"), (0.9, "90%"), (1.0, "100%"), (1.1, "110%"), (1.25, "125%"), (1.4, "140%"))));
         page.Children.Add(Card("\uE7AD", "Disable animations", "Turn off movement and fades.", Switch(all => !all.Animations, (all, on) => all.Animations = !on)));
 
+        page.Children.Add(Section("Clipboard window"));
+        page.Children.Add(Card("\uE8A0", "Show the chosen copy large", "Beside the list, with all of its text. Space turns it on and off too.", Switch(all => all.ShowPreview, (all, on) => all.ShowPreview = on)));
+        page.Children.Add(Card("\uE718", "Pinned copies on top", "In your own order, above the newest ones.", Switch(all => all.PinnedFirst, (all, on) => all.PinnedFirst = on)));
+        page.Children.Add(Card("\uE8B0", "Where it opens", "Not every app tells where you type. Then it opens next to the pointer.",
+            Choice(all => all.Place, (all, value) => all.Place = value, (PopupPlace.Text, "Next to the text cursor"), (PopupPlace.Mouse, "Next to the pointer"), (PopupPlace.Center, "In the middle of the screen"))));
+
         page.Children.Add(Section("Shortcuts"));
         var said = Note();
         System.Windows.Controls.TextBox Box(string title, string name, Func<Settings, (uint, uint)> get, Action<Settings, uint, uint> set) =>
@@ -49,8 +55,8 @@ public partial class SettingsWindow
             Box("Open clipboard", Shortcuts.Show, all => (all.OpenModifiers, all.OpenKey), (all, modifiers, key) => (all.OpenModifiers, all.OpenKey) = (modifiers, key))));
         page.Children.Add(Card("\uE8D2", "Paste as plain text", "Pastes your last copy without its fonts and colors.",
             Box("Paste as plain text", Shortcuts.Plain, all => (all.PlainModifiers, all.PlainKey), (all, modifiers, key) => (all.PlainModifiers, all.PlainKey) = (modifiers, key))));
-        page.Children.Add(Card("\uE8B0", "Where it opens", "Not every app tells where you type. Then it opens next to the pointer.",
-            Choice(all => all.Place, (all, value) => all.Place = value, (PopupPlace.Text, "Next to the text cursor"), (PopupPlace.Mouse, "Next to the pointer"), (PopupPlace.Center, "In the middle of the screen"))));
+        page.Children.Add(Card("\uE7A7", "Paste the copy before the last", "For the one that you just copied over.",
+            Box("Paste the copy before the last", Shortcuts.Previous, all => (all.PreviousModifiers, all.PreviousKey), (all, modifiers, key) => (all.PreviousModifiers, all.PreviousKey) = (modifiers, key))));
         page.Children.Add(said);
         if (OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable("WAYLAND_DISPLAY") is { Length: > 0 })
             page.Children.Add(Card("\uE946", "Your desktop decides about shortcuts", "It may ask you to allow them, or give you others. If it has none for apps, add one in its settings that runs: oddclipboard show"));
@@ -63,6 +69,8 @@ public partial class SettingsWindow
         page.Children.Add(Card("\uE77F", "Enter", "What it does with the copy you choose. Shift+Enter switches between formatted and plain text.",
             Choice(all => all.Enter, (all, value) => all.Enter = value, (EnterDoes.Paste, "Paste"), (EnterDoes.PastePlain, "Paste as plain text"), (EnterDoes.Copy, "Only copy"))));
         page.Children.Add(Card("\uE8FD", "Paste with 1 to 9", OperatingSystem.IsMacOS() ? "The number keys paste the newest copies while the search box is empty. With ⌘ they always do." : "The number keys paste the newest copies while the search box is empty. With Ctrl they always do.", Switch(all => all.NumbersPaste, (all, on) => all.NumbersPaste = on)));
+        page.Children.Add(Card("\uE8AB", "Several copies together", "What is between them when you paste several at once.",
+            Choice(all => all.JoinWith, (all, value) => all.JoinWith = value, PickerWindow.Joins)));
         page.Children.Add(Card("\uE81C", "Move what you paste to the top", "So that you find it there next time.", Switch(all => all.MovePastedUp, (all, on) => all.MovePastedUp = on)));
         page.Children.Add(Card("\uE71B", "Clean links when you copy them", "Removes the parts that only track you, like utm_source. The link still goes to the same page.", Switch(all => all.CleanLinksAlways, (all, on) => all.CleanLinksAlways = on)));
 
@@ -161,6 +169,7 @@ public partial class SettingsWindow
 
     private void FillHistory(StackPanel page)
     {
+        _shownHistory = HistoryPageOf(_running.Settings.Current);
         page.Children.Add(Section("How long", first: true));
         page.Children.Add(Card("\uE8FD", "Number of copies", "Older ones go first. What you pinned and your snippets always stay.",
             Choice(all => all.KeepItems, (all, value) => all.KeepItems = value, (100, "100"), (500, "500"), (1000, "1,000"), (5000, "5,000"), (20000, "20,000"), (0, "No limit"))));
@@ -178,18 +187,217 @@ public partial class SettingsWindow
         page.Children.Add(Card("\uE9D2", "Largest copy", "You can still paste a larger one. OddClipboard doesn't keep it.",
             Choice(all => all.LargestMegabytes, (all, value) => all.LargestMegabytes = value, (8, "8 MB"), (64, "64 MB"), (256, "256 MB"), (512, "512 MB"))));
 
+        FillRules(page);
+        FillSharing(page);
+
         page.Children.Add(Section("Your history"));
         var usage = Card("\uE838", "On this computer", " ", Push("Open the folder", () => AppInfo.Open(AppPaths.Data)));
         _usage = (TextBlock)WordsOf(usage).Children[1];
         page.Children.Add(usage);
         ShowUsage();
-        var delete = Push("Delete", () =>
-        {
-            if (ThemedConfirmDialog.Confirm(this, "Delete the history?", "Everything you copied is deleted for good. What you pinned and your snippets stay.", "Delete", "Cancel"))
-                _running.History.Clear();
-        });
-        page.Children.Add(Card("\uE74D", "Delete the history", "Everything but what you pinned and your snippets.", delete));
+        var note = Note();
+        var save = Push("Save", () => { });
+        var add = Push("Add", () => { });
+        save.Click += (_, _) => _ = SaveHistory(save, note);
+        add.Click += (_, _) => _ = AddHistory(add, note);
+        page.Children.Add(Card("\uE74E", "Save the history in a file", "All of it with your snippets, for a backup or a new computer. A password protects it.", save));
+        page.Children.Add(Card("\uE8F4", "Add copies from a file", "From a history you saved. What is here already stays.", add));
+        page.Children.Add(note);
+        var delete = Push("Delete...", () => { });
+        delete.Click += (_, _) => ChooseWhatToDelete(delete);
+        page.Children.Add(Card("\uE74D", "Delete the history", "All of it, or only the last minutes. What you pinned and your snippets stay.", delete));
     }
+
+    private void ChooseWhatToDelete(UIElement below)
+    {
+        var menu = Parts.Menu();
+        foreach (var (name, time) in ((string, TimeSpan?)[])[("The last 10 minutes", TimeSpan.FromMinutes(10)), ("The last hour", TimeSpan.FromHours(1)), ("The last 24 hours", TimeSpan.FromDays(1)), ("Everything", null)])
+        {
+            if (time is null)
+                menu.Items.Add(new Separator());
+            menu.Items.Add(Parts.Item(name, () =>
+            {
+                if (ThemedConfirmDialog.Confirm(this, time is null ? "Delete the history?" : "Delete these copies?", time is null
+                    ? "Everything you copied is deleted for good. What you pinned and your snippets stay."
+                    : Parts.T("What you copied in this time is deleted for good: {0}. What you pinned stays.", Parts.T(name)), "Delete", "Cancel"))
+                    _running.History.Clear(since: time is { } last ? DateTime.UtcNow - last : null);
+            }));
+        }
+
+        menu.PlacementTarget = below;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
+        Parts.Read(menu);
+        menu.IsOpen = true;
+    }
+
+    // The history in a file
+
+    private const string HistoryFiles = "OddClipboard|*.oddclipboard";
+
+    private async Task SaveHistory(Wpf.Ui.Controls.Button button, TextBlock note)
+    {
+        ShowNote(note, "");
+        if (PasswordWindow.Ask(this, "Save the history in a file", "Choose a password for the file. Without it nobody can open it, not even you.", "Next", twice: true) is not { } password)
+            return;
+        var dialog = new Microsoft.Win32.SaveFileDialog { FileName = $"OddClipboard {DateTime.Now:yyyy-MM-dd}.oddclipboard", DefaultExt = ".oddclipboard", Filter = HistoryFiles };
+        if (dialog.ShowDialog(this) != true)
+            return;
+        string path = dialog.FileName, unfinished = path + ".part";
+        await Work(button, note, "Saving...", () =>
+        {
+            int count;
+            using (var file = System.IO.File.Create(unfinished))
+                count = HistoryBackup.Export(_running.History, file, password);
+            System.IO.File.Move(unfinished, path, overwrite: true);
+            return Parts.Count(count, "1 copy is in the file.", "{0} copies are in the file.");
+        });
+        try { System.IO.File.Delete(unfinished); }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException) { }
+    }
+
+    private async Task AddHistory(Wpf.Ui.Controls.Button button, TextBlock note)
+    {
+        ShowNote(note, "");
+        var dialog = new Microsoft.Win32.OpenFileDialog { Filter = HistoryFiles, CheckFileExists = true };
+        if (dialog.ShowDialog(this) != true || PasswordWindow.Ask(this, "Add copies from a file", "The password that you chose when you saved it.", "Add", twice: false) is not { } password)
+            return;
+        await Work(button, note, "Adding the copies...", () =>
+        {
+            using var file = System.IO.File.OpenRead(dialog.FileName);
+            var (count, isWhole) = HistoryBackup.Import(_running.History, file, password);
+            string added = Parts.Count(count, "1 copy was in the file.", "{0} copies were in the file.");
+            return isWhole ? added : added + " " + Parts.T("The end of the file is missing.");
+        });
+    }
+
+    /// <summary>Something that takes a moment, with a word about it and about how it went.</summary>
+    private async Task Work(Wpf.Ui.Controls.Button button, TextBlock note, string doing, Func<string> work)
+    {
+        button.IsEnabled = false;
+        ShowNote(note, Parts.T(doing));
+        try
+        {
+            string said = await Task.Run(work);
+            ShowNote(note, said);
+        }
+        catch (SyncProblem problem)
+        {
+            ShowNote(note, Parts.T(problem.Message));
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException)
+        {
+            ShowNote(note, Parts.T("That didn't work") + ": " + ex.Message);
+        }
+        finally
+        {
+            button.IsEnabled = true;
+        }
+    }
+
+    // Rules
+
+    private void FillRules(StackPanel page)
+    {
+        page.Children.Add(Section("Your own rules"));
+        var rules = _running.Settings.Current.Rules;
+        for (int i = 0; i < rules.Count; i++)
+        {
+            int at = i;
+            var rule = rules[i];
+            var (title, about) = RuleWindow.Describe(rule);
+            var on = Switch(all => at < all.Rules.Count && !all.Rules[at].IsOff, (all, isOn) =>
+            {
+                if (at < all.Rules.Count)
+                    all.Rules[at].IsOff = !isOn;
+            });
+            AutomationProperties.SetName(on, title);
+            var edit = Parts.IconButton("\uE70F", "Edit", () =>
+            {
+                if (RuleWindow.Ask(this, _running, rule) is { } changed)
+                    _running.Settings.Change(all =>
+                    {
+                        if (at < all.Rules.Count)
+                            all.Rules[at] = changed;
+                    });
+            });
+            var delete = Parts.IconButton("\uE74D", "Delete", () => _running.Settings.Change(all => all.Rules.Remove(rule)));
+            page.Children.Add(Card("\uE71C", "", "", on, edit, delete).Also(card =>
+            {
+                // What the user wrote is not translated.
+                var words = WordsOf(card);
+                ((TextBlock)words.Children[0]).Text = title;
+                words.Children.Add(Styled(new TextBlock { Text = about }, "SettingDescription"));
+            }));
+        }
+
+        page.Children.Add(Card("\uE710", "New rule", "Skip, change, or group copies by what is in them or which app they come from.", Push("New rule", () =>
+        {
+            if (RuleWindow.Ask(this, _running, new CopyRule()) is { } made)
+                _running.Settings.Change(all => all.Rules.Add(made));
+        })));
+    }
+
+    // Other computers
+
+    private TextBlock? _sharing;
+
+    private void FillSharing(StackPanel page)
+    {
+        page.Children.Add(Section("Your other computers"));
+        var note = Note();
+        _sharing = null;
+        if (_running.Settings.Current.SyncFolder is { } folder)
+        {
+            var on = Card("\uE895", "Shared through a folder", " ", Push("Open the folder", () => AppInfo.Open(folder)), Push("Stop", () =>
+            {
+                if (ThemedConfirmDialog.Confirm(this, "Stop sharing?", "This computer keeps its copies. The encrypted files stay in the folder for your other computers.", "Stop", "Cancel"))
+                    _ = Task.Run(_running.Sync.TurnOff);
+            }));
+            _sharing = (TextBlock)WordsOf(on).Children[1];
+            AutomationProperties.SetLiveSetting(_sharing, AutomationLiveSetting.Polite);
+            page.Children.Add(on);
+            page.Children.Add(Card("\uE8FD", "What is shared", "Secrets are never shared.",
+                Choice(all => all.SyncWhat, (all, value) => all.SyncWhat = value, (SyncWhat.Everything, "Everything"), (SyncWhat.Kept, "Pinned copies and snippets"))));
+            ShowSharing();
+        }
+        else
+        {
+            var choose = Push("Choose a folder", () => { });
+            choose.Click += (_, _) => _ = Share(choose, note);
+            page.Children.Add(Card("\uE895", "Share your copies", "Choose a folder that all your computers have, like one in OneDrive, Dropbox, or Syncthing. Everything in it is encrypted.", choose));
+        }
+
+        page.Children.Add(note);
+    }
+
+    private async Task Share(Wpf.Ui.Controls.Button button, TextBlock note)
+    {
+        ShowNote(note, "");
+        var dialog = new Microsoft.Win32.OpenFolderDialog();
+        if (dialog.ShowDialog(this) != true)
+            return;
+        string folder = dialog.FolderName;
+        bool isFirst = FolderSync.Look(folder) != SyncFolderState.InUse;
+        if (PasswordWindow.Ask(this, "Share your copies", isFirst ? "Choose a password. You need it on your other computers, and nobody can bring it back." : "Another computer uses this folder already. Type the password you chose there.", "Share", twice: isFirst) is not { } password)
+            return;
+        await Work(button, note, "One moment...", () =>
+        {
+            _running.Sync.TurnOn(folder, password);
+            return "";
+        });
+    }
+
+    private void ShowSharing()
+    {
+        if (_sharing is null)
+            return;
+        var sync = _running.Sync;
+        string about = _running.Settings.Current.SyncFolder ?? "";
+        _sharing.Text = sync.Problem is { } problem ? Parts.T(problem) : sync.Done is { } done ? about + "  \u00B7  " + Parts.T("Up to date at {0}", done.ToLocalTime().ToString("t", System.Globalization.CultureInfo.CurrentCulture)) : about;
+        _sharing.SetResourceReference(TextBlock.ForegroundProperty, sync.Problem is null ? "ThemeTextSecondaryBrush" : "SystemFillColorCautionBrush");
+    }
+
+    private void SharingChanged() => Dispatcher.BeginInvoke(ShowSharing);
 
     private static StackPanel WordsOf(Border card) => (StackPanel)((Grid)card.Child!).Children[1];
 
@@ -212,19 +420,25 @@ public partial class SettingsWindow
 
     private bool _wasPaused;
     private int _leftOut = -1;
+    private bool _wasShared;
+    private string _shownHistory = "";
+
+    /// <summary>What the history page is built from, besides its switches.</summary>
+    private static string HistoryPageOf(Settings all) => all.SyncFolder + "\n" + string.Join('\n', all.Rules.Select(rule => $"{rule.Find}|{rule.IsPattern}|{rule.App}|{rule.Does}|{rule.With}"));
 
     private void FillPrivacy(StackPanel page)
     {
         var settings = _running.Settings.Current;
-        (_wasPaused, _leftOut) = (settings.IsPausedNow, settings.LeftOutApps.Count);
-        page.Children.Add(Section("Your copies stay here", first: true));
+        (_wasPaused, _leftOut, _wasShared) = (settings.IsPausedNow, settings.LeftOutApps.Count, settings.SyncFolder is not null);
+        string where = Parts.T(settings.SyncFolder is null ? "Nothing you copy leaves this computer." : "Only what you share with your other computers leaves it, encrypted with your password.");
+        page.Children.Add(Section(settings.SyncFolder is null ? "Your copies stay here" : "Your copies are yours", first: true));
         page.Children.Add(Card("\uE72E", _running.History.Start == HistoryStart.OnlyInMemory ? "The history is only in memory" : "The history is encrypted", _running.History switch
         {
             { HasNoKey: true } => "The system didn't give OddClipboard the key, so nothing is on the disk. It is gone when OddClipboard closes.",
             { Start: HistoryStart.OnlyInMemory } => "OddClipboard couldn't write to its folder, so nothing is on the disk. It is gone when OddClipboard closes.",
-            { KeyPlace: KeyPlace.System } => OperatingSystem.IsWindows() ? "Windows keeps the key for your account. Nothing you copy leaves this computer."
-                : OperatingSystem.IsMacOS() ? "macOS keeps the key in your keychain. Nothing you copy leaves this computer." : "Your desktop keeps the key in its keyring. Nothing you copy leaves this computer.",
-            _ => "This system has no place for keys, so the key is in a file that only your account can read. Nothing you copy leaves this computer."
+            { KeyPlace: KeyPlace.System } => OperatingSystem.IsWindows() ? Parts.T("Windows keeps the key for your account.") + " " + where
+                : OperatingSystem.IsMacOS() ? Parts.T("macOS keeps the key in your keychain.") + " " + where : Parts.T("Your desktop keeps the key in its keyring.") + " " + where,
+            _ => Parts.T("This system has no place for keys, so the key is in a file that only your account can read.") + " " + where
         }));
         page.Children.Add(Card("\uE769", settings.IsPausedNow ? "Paused" : "Pause", settings.IsPausedNow ? "New copies are not kept." : "Copy things without OddClipboard keeping them.", settings.IsPausedNow
             ? [Push("Resume", _running.Resume, does: true)]
@@ -284,8 +498,10 @@ public partial class SettingsWindow
     private void SettingsChanged() => Dispatcher.BeginInvoke(() =>
     {
         var settings = _running.Settings.Current;
-        if (_pages.ContainsKey(PrivacyTab) && (settings.IsPausedNow != _wasPaused || settings.LeftOutApps.Count != _leftOut))
+        if (_pages.ContainsKey(PrivacyTab) && (settings.IsPausedNow != _wasPaused || settings.LeftOutApps.Count != _leftOut || settings.SyncFolder is not null != _wasShared))
             Again(PrivacyTab);
+        if (_pages.ContainsKey(HistoryTab) && HistoryPageOf(settings) != _shownHistory)
+            Again(HistoryTab);
     });
 
     // Snippets
@@ -295,7 +511,7 @@ public partial class SettingsWindow
         var about = Styled(new TextBlock { Text = Parts.T("Texts you need again and again: an address, a reply, or a signature. They are in the clipboard window too, and always stay.") }, "InfoText");
         about.Margin = new Thickness(0, 0, 0, 12);
         page.Children.Add(about);
-        page.Children.Add(Card("\uE710", "New snippet", "{date}, {time}, and {clipboard} are filled in when you paste it.", Push("New snippet", () => Edit(null), does: true)));
+        page.Children.Add(Card("\uE710", "New snippet", "It can have a shortcut of its own, and blanks like {date} or {ask:Name} that are filled in when you paste it.", Push("New snippet", () => Edit(null), does: true)));
         foreach (var group in _running.History.Entries.Where(entry => entry.IsSnippet).OrderBy(entry => entry.Title ?? entry.Line, StringComparer.CurrentCultureIgnoreCase).GroupBy(entry => entry.Group ?? "").OrderBy(group => group.Key, StringComparer.CurrentCultureIgnoreCase))
         {
             var label = Section("Snippets");
@@ -343,7 +559,7 @@ public partial class SettingsWindow
     {
         page.Children.Add(Section("Updates", first: true));
         Wpf.Ui.Controls.Button? button = null;
-        var card = Card("\uE9D5", "OddClipboard " + AppInfo.Version, "OddClipboard looks for updates once a day.", button = Push("Check now", () => _ = CheckForUpdate(button!)));
+        var card = Card("\uE9D5", "OddClipboard v" + AppInfo.Version, "OddClipboard looks for updates once a day.", button = Push("Check now", () => _ = CheckForUpdate(button!)));
         _updateText = (TextBlock)WordsOf(card).Children[1];
         AutomationProperties.SetLiveSetting(_updateText, AutomationLiveSetting.Polite);
         page.Children.Add(card);
@@ -369,7 +585,7 @@ public partial class SettingsWindow
             : Card("\uE74D", "Uninstall OddClipboard", OperatingSystem.IsMacOS() ? "Quit OddClipboard, then move it from Applications to the Trash." : "Quit OddClipboard, then delete its file."));
 
         var logo = new Image { Source = AppLogo.Picture, Width = 32, Height = 32, Margin = new Thickness(0, 0, 16, 0), VerticalAlignment = VerticalAlignment.Center };
-        var name = Parts.Line("OddClipboard " + AppInfo.Version);
+        var name = Parts.Line("OddClipboard v" + AppInfo.Version);
         var line = Parts.Line(Parts.T("Free and open source clipboard history app"), Sizes.SmallText, "TextFillColorSecondaryBrush", wraps: true);
         line.Margin = new Thickness(0, 2, 0, 0);
         DockPanel.SetDock(logo, Dock.Left);

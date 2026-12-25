@@ -16,7 +16,7 @@ internal static partial class ShortcutBox
     static partial void Attach(TextBox box);
 
     /// <param name="said">What to tell the user about it, or empty.</param>
-    public static TextBox Create(string name, Func<(uint Modifiers, uint Key)> get, Action<uint, uint> set, Action<string> said)
+    public static TextBox Create(string name, Func<(uint Modifiers, uint Key)> get, Action<uint, uint> set, Action<string> said, string empty = "None")
     {
         var box = new TextBox();
         box.SetResourceReference(FrameworkElement.StyleProperty, "HotkeyBox");
@@ -28,7 +28,7 @@ internal static partial class ShortcutBox
         {
             isRecording = false;
             var (modifiers, key) = get();
-            box.Text = key == 0 ? Parts.T("None") : HotkeyFormatter.Format(modifiers, key);
+            box.Text = key == 0 ? Parts.T(empty) : HotkeyFormatter.Format(modifiers, key);
         }
 
         void Stop()

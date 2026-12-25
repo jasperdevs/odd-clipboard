@@ -1,0 +1,76 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using OddSnap.Helpers;
+using OddSnap.Services;
+using OddSnap.UI;
+
+namespace OddClipboard.UI;
+
+/// <summary>Asks for what a snippet leaves open, like the name in a reply, before it is pasted.</summary>
+internal sealed class BlanksWindow : BareWindow
+{
+    internal BlanksWindow(string title, IReadOnlyList<Blank> blanks, Action<IReadOnlyDictionary<string, string>> paste)
+    {
+        Title = title;
+        Width = Sizes.DialogWidth;
+        SizeToContent = SizeToContent.Height;
+        ResizeMode = ResizeMode.NoResize;
+        ShowInTaskbar = false;
+        Topmost = true;
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        FontFamily = UiChrome.UiFontFamily;
+        OddSnapWindowChrome.Apply(this);
+        SetResourceReference(ForegroundProperty, "TextFillColorPrimaryBrush");
+
+        var heading = Parts.Line(title, Sizes.Subtitle, wraps: true);
+        heading.FontWeight = FontWeights.SemiBold;
+        AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level1);
+        var fields = new StackPanel { Children = { heading } };
+        var boxes = new Dictionary<string, Wpf.Ui.Controls.TextBox>(StringComparer.CurrentCultureIgnoreCase);
+        foreach (var blank in blanks)
+        {
+            var label = Parts.Line(blank.Name);
+            label.Margin = new Thickness(0, 16, 0, 6);
+            var box = new Wpf.Ui.Controls.TextBox { Text = blank.Usual, Height = Sizes.ControlHeight, FontSize = Sizes.Text, MaxLength = 10_000, Padding = new Thickness(12, 4, 12, 4), VerticalContentAlignment = VerticalAlignment.Center };
+            AutomationProperties.SetName(box, blank.Name);
+            boxes[blank.Name] = box;
+            fields.Children.Add(label);
+            fields.Children.Add(box);
+        }
+
+        var does = WindowParts.Answer("Paste", () =>
+        {
+            Close();
+            paste(boxes.ToDictionary(box => box.Key, box => box.Value.Text, StringComparer.CurrentCultureIgnoreCase));
+        }, does: true);
+        does.IsDefault = true;
+        var layout = new StackPanel
+        {
+            Children =
+            {
+                new Border { Padding = WindowParts.Edge, Child = new ScrollViewer { MaxHeight = 480, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = fields } },
+                WindowParts.Footer(null, WindowParts.Answer("Cancel", Close, cancels: true), does)
+            }
+        };
+        Content = layout;
+        Parts.Read(this);
+        UiScale.ApplyToWindow(this, layout, scaleWindowBounds: true);
+        Loaded += (_, _) =>
+        {
+            Activate();
+            var first = boxes.Values.FirstOrDefault(box => box.Text.Length == 0) ?? boxes.Values.First();
+            first.Focus();
+            first.SelectAll();
+        };
+        PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != Key.Escape)
+                return;
+            e.Handled = true;
+            Close();
+        };
+        Closed += (_, _) => Services.Running.Current?.RestSoon();
+    }
+}

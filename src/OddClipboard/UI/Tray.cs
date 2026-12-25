@@ -18,7 +18,7 @@ internal sealed partial class Tray : IDisposable
         Theme.Refresh();
         var menu = new TrayMenu();
         var settings = _running.Settings.Current;
-        menu.Add(Parts.T("Open clipboard"), settings.OpenKey == 0 ? null : HotkeyFormatter.Format(settings.OpenModifiers, settings.OpenKey), null, _running.ShowPicker);
+        menu.Add(Parts.T("Open clipboard"), settings.OpenKey == 0 ? null : HotkeyFormatter.Format(settings.OpenModifiers, settings.OpenKey), null, () => _running.ShowPicker());
         menu.AddSeparator();
         if (settings.IsPausedNow)
             menu.Add(Parts.T("Resume"), null, null, _running.Resume);

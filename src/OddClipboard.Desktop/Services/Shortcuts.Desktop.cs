@@ -16,7 +16,7 @@ internal sealed partial class Shortcuts
         return true;
     }
 
-    private void Remove(string name)
+    public void Remove(string name)
     {
         if (_taken.Remove(name, out var old))
             old.Dispose();

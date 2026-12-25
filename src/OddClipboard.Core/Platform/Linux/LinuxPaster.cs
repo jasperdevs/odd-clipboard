@@ -13,6 +13,8 @@ internal sealed class LinuxPaster(IClipboard clipboard, Func<string?> permission
     private readonly RemoteKeyboard _remote = new(permission, keepPermission);
 
     public bool CanPaste => !IsWayland || clipboard is WaylandClipboard { HasKeyboard: true } || _remote.HasPermission;
+    public bool? IsAnyModifierDown => !IsWayland && clipboard is X11Clipboard x ? x.IsAnyModifierDown : null;
+
     /// <summary>Why it can't. For the log.</summary>
     public string? Problem => _remote.Problem;
 

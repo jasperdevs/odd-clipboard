@@ -40,7 +40,7 @@ public partial class SettingsWindow : Window
         WindowReveal.ShowWhenDrawn(this);
         OddSnapWindowChrome.ExtendIntoTitleBar(this);
         SourceInitialized += (_, _) => ApplyFrame();
-        SidebarVersionText.Text = AppInfo.Version;
+        SidebarVersionText.Text = "v" + AppInfo.Version;
         HideWhatIsNotHere();
         ApplyColors();
         Theme.Changed += ApplyColors;
@@ -84,12 +84,14 @@ public partial class SettingsWindow : Window
         };
         _running.History.Changed += HistoryChanged;
         _running.Settings.Changed += SettingsChanged;
+        _running.Sync.Changed += SharingChanged;
         Closed += (_, _) =>
         {
             Theme.Changed -= ApplyColors;
             UiScale.Changed -= ScaleChanged;
             _running.History.Changed -= HistoryChanged;
             _running.Settings.Changed -= SettingsChanged;
+            _running.Sync.Changed -= SharingChanged;
         };
     }
 

@@ -106,6 +106,22 @@ public sealed class Pasting(IClipboard clipboard, IPaster paster, History histor
         return paster.Paste(target);
     }
 
+    /// <summary>What another program gets when these are dragged into it. Null when they can't go together.</summary>
+    public ClipContent? ForDragging(IReadOnlyList<long> ids)
+    {
+        var parts = new List<ClipContent>();
+        foreach (long id in ids)
+            if (history.Find(id) is { } entry && history.Load(id) is { } content)
+                parts.Add(Prepare(entry, content, settings.Current.Enter == EnterDoes.PastePlain && content.Files.Count == 0, DateTime.Now, null, out _));
+        return parts.Count switch
+        {
+            0 => null,
+            1 => parts[0],
+            _ when parts.TrueForAll(part => part.Files.Count > 0 || part.Text is not null) => Join(parts, settings.Current.JoinWith),
+            _ => null
+        };
+    }
+
     private ClipContent Prepare(ClipEntry entry, ClipContent content, bool plain, DateTime now, IReadOnlyDictionary<string, string>? answers, out bool secret)
     {
         secret = false;

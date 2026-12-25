@@ -16,8 +16,9 @@ internal sealed partial class MessageWindow : BareWindow
 {
     private static MessageWindow? _open;
     private readonly DispatcherTimer _time;
+    private readonly TextBlock _heading, _message;
 
-    internal MessageWindow(string title, string text, string? action, Action? clicked)
+    internal MessageWindow(string title, string text, string? action, Action? clicked, bool stays = false)
     {
         Title = Parts.T(title);
         SizeToContent = SizeToContent.WidthAndHeight;
@@ -31,10 +32,10 @@ internal sealed partial class MessageWindow : BareWindow
         OddSnapWindowChrome.Apply(this);
         NeverInFront();
 
-        var heading = Parts.Line(Title, wraps: true);
+        var heading = _heading = Parts.Line(Title, wraps: true);
         heading.FontWeight = FontWeights.SemiBold;
         AutomationProperties.SetLiveSetting(heading, AutomationLiveSetting.Polite);
-        var message = Parts.Line(Parts.T(text), wraps: true);
+        var message = _message = Parts.Line(Parts.T(text), wraps: true);
         message.Margin = new Thickness(0, 2, 0, 0);
         AutomationProperties.SetLiveSetting(message, AutomationLiveSetting.Polite);
         var words = new StackPanel { Children = { heading, message }, MaxWidth = 292, HorizontalAlignment = HorizontalAlignment.Left };
@@ -65,9 +66,13 @@ internal sealed partial class MessageWindow : BareWindow
         // Time to read it. One with a button waits longer.
         _time = new DispatcherTimer { Interval = TimeSpan.FromSeconds(action is null ? Math.Max(4, message.Text.Length / 14.0) : 10) };
         _time.Tick += (_, _) => Close();
-        Loaded += (_, _) => _time.Start();
-        MouseEnter += (_, _) => _time.Stop();
-        MouseLeave += (_, _) => _time.Start();
+        if (!stays)
+        {
+            Loaded += (_, _) => _time.Start();
+            MouseEnter += (_, _) => _time.Stop();
+            MouseLeave += (_, _) => _time.Start();
+        }
+
         Closed += (_, _) =>
         {
             _time.Stop();
@@ -76,6 +81,9 @@ internal sealed partial class MessageWindow : BareWindow
             Services.Running.Current?.RestSoon();
         };
     }
+
+    /// <summary>For one that stays: it says something else now. Both are translated already.</summary>
+    public void Say(string title, string text) => (Title, _heading.Text, _message.Text) = (title, title, text);
 
     /// <summary>The texts are translated here. A new one takes the place of the last.</summary>
     public static void Show(string title, string text, string? action = null, Action? clicked = null)
@@ -90,6 +98,6 @@ internal sealed partial class MessageWindow : BareWindow
     private void PutInCorner()
     {
         var area = WindowPlacement.WorkAreaOf(this);
-        WindowPlacement.Put(this, area.Right - ActualWidth - 16, area.Bottom - ActualHeight - 16);
+        WindowPlacement.Put(this, area.Right - ActualWidth - 8, area.Bottom - ActualHeight - 8);
     }
 }

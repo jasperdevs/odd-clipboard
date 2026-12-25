@@ -15,13 +15,200 @@ internal sealed partial class PickerWindow
     /// <summary>What Shift changes about Enter: without formatting, or with it for someone who usually pastes without.</summary>
     private EnterDoes OtherWay() => _running.Settings.Current.Enter == EnterDoes.PastePlain ? EnterDoes.Paste : EnterDoes.PastePlain;
 
-    private void PasteSelected(EnterDoes? how = null)
+    /// <summary>What was marked, in the order it was marked in, or else the selected one.</summary>
+    private IReadOnlyList<long> Chosen => _marked.Count > 0 ? [.. _marked] : Selected is { } entry ? [entry.Id] : [];
+
+    private void PasteSelected(EnterDoes? how = null, JoinWith? join = null)
     {
-        IReadOnlyList<long> ids = _marked.Count > 0 ? [.. _marked] : Selected is { } entry ? [entry.Id] : [];
+        var ids = Chosen;
         if (ids.Count == 0)
             return;
         var does = how ?? _running.Settings.Current.Enter;
-        Finish(() => _running.Pasting.Paste(ids, does, _target), copies: does == EnterDoes.Copy);
+        var target = _target;
+        WithBlanks(ids, answers => Finish(() => _running.Pasting.Paste(ids, does, target, answers: answers, join: join), copies: does == EnterDoes.Copy));
+    }
+
+    /// <summary>A snippet can ask for something first, such as a name.</summary>
+    private void WithBlanks(IReadOnlyList<long> ids, Action<IReadOnlyDictionary<string, string>?> paste)
+    {
+        if (_running.Pasting.Blanks(ids) is not { Count: > 0 } blanks)
+        {
+            paste(null);
+            return;
+        }
+
+        string title = ids.Count == 1 && _running.History.Find(ids[0])?.Title is { Length: > 0 } name ? name : Parts.T("Fill in");
+        Dismiss();
+        new BlanksWindow(title, blanks, paste).Show();
+    }
+
+    private void PasteInTurn()
+    {
+        var ids = Chosen;
+        Dismiss();
+        if (!_running.Queue.Start(ids))
+            MessageWindow.Show("That doesn't work here", Parts.T("Another app has {0}, or your desktop doesn't give it to apps.", HotkeyFormatter.Shown("Ctrl+V")));
+    }
+
+    private void TypeSelected()
+    {
+        if (Selected is not { } entry)
+            return;
+        var target = _target;
+        WithBlanks([entry.Id], answers => Finish(() => _running.Pasting.TypeOut(entry.Id, target, answers), copies: true));
+    }
+
+    private void NameSelected()
+    {
+        if (Selected is not { } entry)
+            return;
+        _holds++;
+        string? name = AskWindow.Ask(this, "Name", "Name", entry.Title ?? "", mayBeEmpty: entry.Title is not null);
+        _holds--;
+        if (name is not null)
+            _running.History.SetTitle(entry.Id, name);
+        Activate();
+        Refresh();
+        _search.Focus();
+    }
+
+    /// <summary>What was copied right before and after it is often what someone looks for as well.</summary>
+    private void ShowAmongOthers()
+    {
+        if (Selected is not { } entry)
+            return;
+        (_group, _app, _days) = (null, null, 0);
+        SetFilter(entry.IsSnippet ? PickerFilter.Snippets : PickerFilter.All);
+        _search.Text = "";
+        Refresh(selectFirst: true);
+        if (IndexOf(_shown, entry.Id) is >= 0 and var at)
+            Select(at);
+        _search.Focus();
+    }
+
+    /// <summary>The link in the browser, or the folder of a file.</summary>
+    private void OpenSelected()
+    {
+        if (Selected is not { } entry || (entry.Kind == ClipKind.Link ? LinkOf(entry) : entry.Kind == ClipKind.Files ? Folder(entry) : null) is not { } address)
+            return;
+        Dismiss();
+        AppInfo.Open(address);
+    }
+
+    private void SaveAsFile()
+    {
+        if (Selected is not { } entry || _running.History.Load(entry.Id) is not { } content)
+            return;
+        var (ending, data) = entry.Kind == ClipKind.Image && content.Get(ClipFormats.Png) is { } png ? ("png", png) : ("txt", System.Text.Encoding.UTF8.GetBytes(content.AsPlainText().Text ?? ""));
+        string name = string.Concat(TextRules.OneLine(entry.Title ?? entry.PageTitle ?? (entry.Kind == ClipKind.Image ? $"{Parts.T("Picture")} {entry.Added.ToLocalTime():yyyy-MM-dd HH.mm.ss}" : entry.Line), 60).Split(Path.GetInvalidFileNameChars())).Trim(' ', '.', '…');
+        var dialog = new Microsoft.Win32.SaveFileDialog { FileName = (name.Length > 0 ? name : "Copy") + "." + ending, DefaultExt = "." + ending, Filter = $"{ending.ToUpperInvariant()}|*.{ending}" };
+        _holds++;
+        Topmost = false; // the dialog is not the window's own on every system, and would be below it
+        try
+        {
+            if (dialog.ShowDialog(this) == true)
+            {
+                File.WriteAllBytes(dialog.FileName, data);
+                Dismiss();
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            MessageWindow.Show("That didn't work", ex.Message);
+        }
+        finally
+        {
+            _holds--;
+            Topmost = true;
+        }
+
+        if (IsVisible)
+        {
+            Activate();
+            _search.Focus();
+        }
+    }
+
+    // Dragging a copy into another program
+
+    private static string DragFolder => Path.Combine(AppPaths.Data, "dragged");
+
+    /// <summary>Pictures that were dragged went out as files. They are deleted when OddClipboard starts and when it closes.</summary>
+    internal static void ForgetDragged()
+    {
+        try
+        {
+            if (Directory.Exists(DragFolder))
+                Directory.Delete(DragFolder, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Warning("drag", ex.Message);
+        }
+    }
+
+    internal void DragOut(PickerRow row)
+    {
+        _list.SelectedItem = row;
+        IReadOnlyList<long> ids = _marked.Contains(row.Entry.Id) ? [.. _marked] : [row.Entry.Id];
+        if (DataFor(ids) is not { } data)
+            return;
+        _holds++;
+        var done = System.Windows.DragDropEffects.None;
+        try
+        {
+            done = System.Windows.DragDrop.DoDragDrop(row, data, System.Windows.DragDropEffects.Copy);
+        }
+        catch (System.Runtime.InteropServices.COMException ex)
+        {
+            Log.Warning("drag", ex.Message);
+        }
+        finally
+        {
+            _holds--;
+        }
+
+        if (done == System.Windows.DragDropEffects.None)
+        {
+            if (IsVisible)
+                Activate();
+            _search.Focus();
+            return;
+        }
+
+        foreach (long id in ids)
+            _running.History.MarkPasted(id, moveUp: false);
+        Dismiss();
+    }
+
+    internal System.Windows.DataObject? DataFor(IReadOnlyList<long> ids)
+    {
+        if (_running.Pasting.ForDragging(ids) is not { } content)
+            return null;
+        var data = new System.Windows.DataObject();
+        if (content.Files.Count > 0)
+            data.SetData(System.Windows.DataFormats.FileDrop, content.Files.ToArray());
+        else if (content.Text is { } text)
+            data.SetData(System.Windows.DataFormats.UnicodeText, text);
+        else if (content.Get(ClipFormats.Png) is { } png)
+        {
+            // A picture goes into a folder, a mail, or a website as a file, and that is what all of them take.
+            try
+            {
+                Directory.CreateDirectory(DragFolder);
+                string path = Path.Combine(DragFolder, $"{Parts.T("Picture")} {DateTime.Now:yyyy-MM-dd HH.mm.ss}.png");
+                File.WriteAllBytes(path, png);
+                data.SetData(System.Windows.DataFormats.FileDrop, new[] { path });
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                Log.Warning("drag", ex.Message);
+                return null;
+            }
+        }
+        else
+            return null;
+        return data;
     }
 
     /// <summary>Goes away first, so that the program below is in front again when it should paste.</summary>
@@ -53,7 +240,7 @@ internal sealed partial class PickerWindow
 
     private void DeleteSelected()
     {
-        IReadOnlyList<long> ids = _marked.Count > 0 ? [.. _marked] : Selected is { } entry ? [entry.Id] : [];
+        var ids = Chosen;
         if (ids.Count == 0)
             return;
         _marked.Clear();
@@ -72,10 +259,8 @@ internal sealed partial class PickerWindow
 
     private void PinSelected()
     {
-        if (Selected is not { } entry)
-            return;
-        IReadOnlyList<long> ids = _marked.Count > 0 ? [.. _marked] : [entry.Id];
-        bool pin = !entry.IsPinned;
+        var ids = Chosen;
+        bool pin = ids.Any(id => _running.History.Find(id)?.IsPinned == false);
         _marked.Clear();
         foreach (long id in ids)
             _running.History.SetPinned(id, pin);
@@ -120,6 +305,11 @@ internal sealed partial class PickerWindow
         var menu = Parts.Menu();
         string? K(string keys) => HotkeyFormatter.Shown(keys);
         bool hasText = entry.Kind is not (ClipKind.Image or ClipKind.Files);
+        if (_marked.Count > 1)
+        {
+            FillForSeveral(menu);
+            return menu;
+        }
 
         menu.Items.Add(Parts.Item("Paste", () => PasteSelected(EnterDoes.Paste), _running.Settings.Current.Enter == EnterDoes.Paste ? K("Enter") : null));
         if (hasText || entry.Kind == ClipKind.Files)
@@ -129,37 +319,99 @@ internal sealed partial class PickerWindow
         if (hasText)
             AddChanges(menu, entry);
         menu.Items.Add(Parts.Item("Copy", () => PasteSelected(EnterDoes.Copy), K("Ctrl+C")));
-        // A snippet by its name, because that says more than a number.
-        string command = Commands.CommandLine.Quote("paste", Commands.Call.NameOf(entry));
-        menu.Items.Add(Parts.Item("Copy as command", () => Finish(() => _running.Keeper.Clipboard.Write(ClipContent.FromText(command)) ? PasteResult.OnlyCopied : PasteResult.Failed, copies: true)));
-        if (entry.Kind == ClipKind.Link && LinkOf(entry) is { } link)
-            menu.Items.Add(Parts.Item("Open the link", () =>
-            {
-                Dismiss();
-                AppInfo.Open(link);
-            }));
-        if (entry.Kind == ClipKind.Files && Folder(entry) is { } folder)
-            menu.Items.Add(Parts.Item("Open the folder", () =>
-            {
-                Dismiss();
-                AppInfo.Open(folder);
-            }));
+        if (entry.Kind == ClipKind.Link && LinkOf(entry) is not null)
+            menu.Items.Add(Parts.Item("Open the link", OpenSelected, K("Ctrl+O")));
+        if (entry.Kind == ClipKind.Files && Folder(entry) is not null)
+            menu.Items.Add(Parts.Item("Open the folder", OpenSelected, K("Ctrl+O")));
 
         menu.Items.Add(new Separator());
         if (!entry.IsSnippet)
             menu.Items.Add(Parts.Item(entry.IsPinned ? "Unpin" : "Pin", PinSelected, K("Ctrl+P")));
+        if (entry is { IsPinned: true, IsSnippet: false } && (_onTop > 1 || _filter == PickerFilter.Pinned))
+        {
+            void Move(int by)
+            {
+                _running.History.MovePinned(entry.Id, by);
+                Refresh();
+            }
+
+            menu.Items.Add(Parts.Item("Move up", () => Move(-1), K("Alt+Up")));
+            menu.Items.Add(Parts.Item("Move down", () => Move(1), K("Alt+Down")));
+        }
+
         menu.Items.Add(GroupMenu(entry));
         if (hasText)
             menu.Items.Add(Parts.Item("Edit", EditSelected, K("Ctrl+E")));
         if (hasText && !entry.IsSnippet)
             menu.Items.Add(Parts.Item("Save as snippet", SaveAsSnippet, K("Ctrl+S")));
+        if (_search.Text.Trim().Length > 0 || _filter != PickerFilter.All || IsFiltered)
+            menu.Items.Add(Parts.Item("Show among the others", ShowAmongOthers, K("Ctrl+G")));
+        menu.Items.Add(MoreFor(entry, hasText));
 
         menu.Items.Add(new Separator());
-        if (entry is { IsSnippet: false, SourceApp: { Length: > 0 } app })
-            menu.Items.Add(Parts.Item(Parts.T("Never keep copies from {0}", EntryLook.AppName(app)), () => LeaveOut(app), isTranslated: true));
         menu.Items.Add(Parts.Item("Delete", DeleteSelected, OperatingSystem.IsMacOS() ? "⌘⌫" : "Del"));
         return menu;
     }
+
+    /// <summary>What is needed now and then. The menu itself stays short.</summary>
+    private MenuItem MoreFor(ClipEntry entry, bool hasText)
+    {
+        var more = Parts.Item("More");
+        if (!entry.IsSnippet)
+            more.Items.Add(Parts.Item("Name", NameSelected, "F2"));
+        if (hasText && _running.Paster.CanType)
+            more.Items.Add(Parts.Item("Type it", TypeSelected));
+        if (entry.Kind != ClipKind.Files)
+            more.Items.Add(Parts.Item("Save as a file...", SaveAsFile));
+        // A snippet by its name, because that says more than a number.
+        string command = Commands.CommandLine.Quote("paste", Commands.Call.NameOf(entry));
+        more.Items.Add(Parts.Item("Copy as command", () => Finish(() => _running.Keeper.Clipboard.Write(ClipContent.FromText(command)) ? PasteResult.OnlyCopied : PasteResult.Failed, copies: true)));
+        if (!entry.IsSnippet && Commands.CommandLine.PageOf(_running.History, entry.Id) is { } page)
+            more.Items.Add(Parts.Item("Open the page it is from", () =>
+            {
+                Dismiss();
+                AppInfo.Open(page);
+            }));
+        if (entry is { IsSnippet: false, SourceApp: { Length: > 0 } app })
+        {
+            more.Items.Add(new Separator());
+            more.Items.Add(Parts.Item(Parts.T("Never keep copies from {0}", EntryLook.AppName(app)), () => LeaveOut(app), isTranslated: true));
+        }
+
+        return more;
+    }
+
+    /// <summary>Several are marked.</summary>
+    private void FillForSeveral(ContextMenu menu)
+    {
+        var usual = _running.Settings.Current.JoinWith;
+        var entries = _marked.Select(_running.History.Find).OfType<ClipEntry>().ToArray();
+        menu.Items.Add(Parts.Item("Paste", () => PasteSelected(), HotkeyFormatter.Shown("Enter")));
+        if (entries.All(entry => entry.Kind is not (ClipKind.Image or ClipKind.Files)))
+        {
+            var together = Parts.Item("Put together with");
+            foreach (var (join, name) in Joins)
+            {
+                var item = Parts.Item(name, () => PasteSelected(join: join));
+                item.IsChecked = join == usual;
+                together.Items.Add(item);
+            }
+
+            menu.Items.Add(together);
+        }
+
+        menu.Items.Add(Parts.Item("Paste one after the other", PasteInTurn));
+        menu.Items.Add(Parts.Item("Copy", () => PasteSelected(EnterDoes.Copy), HotkeyFormatter.Shown("Ctrl+C")));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(Parts.Item(entries.All(entry => entry.IsPinned) ? "Unpin" : "Pin", PinSelected, HotkeyFormatter.Shown("Ctrl+P")));
+        if (Selected is { } selected)
+            menu.Items.Add(GroupMenu(selected));
+        menu.Items.Add(new Separator());
+        menu.Items.Add(Parts.Item("Delete", DeleteSelected, OperatingSystem.IsMacOS() ? "⌘⌫" : "Del"));
+    }
+
+    internal static readonly (JoinWith Join, string Name)[] Joins =
+        [(JoinWith.Line, "A new line"), (JoinWith.EmptyLine, "An empty line"), (JoinWith.Space, "A space"), (JoinWith.Comma, "A comma"), (JoinWith.Tab, "A tab"), (JoinWith.Nothing, "Nothing")];
 
     /// <summary>Only those that would change this text. The copy itself stays as it is.</summary>
     private void AddChanges(ContextMenu menu, ClipEntry entry)
@@ -180,7 +432,9 @@ internal sealed partial class PickerWindow
         var menu = Parts.Item("Group");
         void Set(string? group)
         {
-            _running.History.SetGroup(entry.Id, group);
+            foreach (long id in Chosen)
+                _running.History.SetGroup(id, group);
+            _marked.Clear();
             Refresh();
         }
 

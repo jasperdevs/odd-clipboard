@@ -15,8 +15,8 @@ namespace OddClipboard.WindowTests;
 /// <summary>A made-up history, and every window with it. The clipboard, the disk and the shortcuts of the computer are not used.</summary>
 internal static class Demo
 {
-    public static readonly string[] Windows = ["Clipboard", "ClipboardSearch", "ClipboardMarked", "ClipboardNothing", "ClipboardEmpty", "Edit", "Snippet", "Ask", "Message", "News", "Question",
-        "Setup", "SetupHow", "SetupKeeping", "SetupDone", "General", "GeneralAll", "History", "Privacy", "PrivacyAll", "Snippets", "About", "AboutAll", "SettingsNarrow"];
+    public static readonly string[] Windows = ["Clipboard", "ClipboardSearch", "ClipboardMarked", "ClipboardNothing", "ClipboardEmpty", "ClipboardLarge", "ClipboardLargePicture", "ClipboardLargeColor", "ClipboardLargeLink", "ClipboardLargeCode", "ClipboardLargeFiles", "ClipboardPinned", "Blanks", "Queue", "Edit", "Snippet", "Ask", "Message", "News", "Question",
+        "Setup", "SetupTry", "Rule", "Password", "General", "GeneralAll", "History", "Privacy", "HistoryAll", "PrivacyAll", "Snippets", "About", "AboutAll", "SettingsNarrow"];
 
     /// <summary>For the settings of all of them, and gone afterwards.</summary>
     private static readonly string Folder = Directory.CreateTempSubdirectory("oddclipboard-demo-").FullName;
@@ -63,6 +63,7 @@ internal static class Demo
         ClipContent Rich(string text, string html) => new([new ClipFormat(ClipFormats.Text, Encoding.UTF8.GetBytes(text)), new ClipFormat(ClipFormats.Html, Encoding.UTF8.GetBytes(html))]);
         history.AddSnippet("Address", "Lindenstraße 12\n10969 Berlin", "Personal");
         history.AddSnippet("Thanks for the report", "Thank you for the report. I can see it here too, and will write again once it is fixed.\n\n{date}", "Support");
+        history.AddSnippet("Reply", "Dear {ask:Name},\n\nthank you for your message. I will be back on {ask:Day=Monday}.", "Support", (3, 'R'));
         history.AddSnippet("", "git log --oneline --graph --all", null);
         Add(ClipContent.FromText("SELECT name, city FROM customers WHERE city = 'Utrecht' ORDER BY name;"), "datagrip64.exe", TimeSpan.FromDays(9));
         Add(ClipContent.FromFiles([Path.Combine(Path.GetTempPath(), "Quarterly report.pdf")]), "explorer.exe", TimeSpan.FromDays(3));
@@ -70,10 +71,11 @@ internal static class Demo
         Add(ClipContent.FromText("4111 1111 1111 1111"), "firefox.exe", TimeSpan.FromHours(7), secret: true);
         Add(ClipContent.FromText("こんにちは。明日の会議は十時からです。"), "Teams.exe", TimeSpan.FromHours(5));
         Add(ClipContent.FromText("#0A7D45"), "Figma.exe", TimeSpan.FromHours(2), group: "Design");
-        Add(ClipContent.FromFiles(["Beach.jpg", "Harbour.jpg", "Market.jpg"]), "explorer.exe", TimeSpan.FromMinutes(48));
+        Add(ClipContent.FromFiles(new[] { "Beach.jpg", "Harbour.jpg", "Market.jpg" }.Select(name => Path.Combine(Path.GetTempPath(), name))), "explorer.exe", TimeSpan.FromMinutes(48));
         Add(Rich("Meeting on Thursday at 10:00, room 4. Please bring the numbers for the last quarter, and the plan for the next one.", "<b>Meeting on Thursday</b> at 10:00, room 4."), "OUTLOOK.EXE", TimeSpan.FromMinutes(26), pin: true);
         Add(new ClipContent([new ClipFormat(ClipFormats.Png, Landscape())]), "chrome.exe", TimeSpan.FromMinutes(12));
-        Add(ClipContent.FromText("https://en.wikipedia.org/wiki/Clipboard_(computing)"), "chrome.exe", TimeSpan.FromMinutes(4));
+        Add(new ClipContent([new ClipFormat(ClipFormats.Text, "https://en.wikipedia.org/wiki/Clipboard_(computing)"u8.ToArray()),
+            new ClipFormat(ClipFormats.Html, "<a href=\"https://en.wikipedia.org/wiki/Clipboard_(computing)\">Clipboard (computing) - Wikipedia</a>"u8.ToArray())]), "chrome.exe", TimeSpan.FromMinutes(4));
         Add(ClipContent.FromText("def greet(name):\n    print(f\"Hello, {name}!\")"), "Code.exe", TimeSpan.FromMinutes(1));
         Add(ClipContent.FromText("See you at half past seven!"), "WhatsApp.exe", TimeSpan.FromSeconds(8));
     }
@@ -83,7 +85,11 @@ internal static class Demo
         Window window;
         switch (name)
         {
-            case "Clipboard" or "ClipboardSearch" or "ClipboardMarked" or "ClipboardNothing" or "ClipboardEmpty":
+            case var _ when name is "Clipboard" or "ClipboardSearch" or "ClipboardMarked" or "ClipboardNothing" or "ClipboardEmpty" or "ClipboardPinned" || name.StartsWith("ClipboardLarge", StringComparison.Ordinal):
+                if (name.StartsWith("ClipboardLarge", StringComparison.Ordinal))
+                    running.Settings.Change(all => all.ShowPreview = true);
+                if (name == "ClipboardPinned")
+                    running.Settings.Change(all => all.PinnedFirst = true);
                 var picker = new PickerWindow(running) { StaysOpen = true };
                 picker.Open(new PasteTarget(0, "Notes", (500, 200, 2, 20)));
                 if (name == "ClipboardSearch")
@@ -92,6 +98,8 @@ internal static class Demo
                     picker.TypeForPicture("zebra crossing");
                 else if (name == "ClipboardMarked")
                     picker.MarkForPicture(3);
+                else if (name["Clipboard".Length..] is "LargePicture" or "LargeColor" or "LargeLink" or "LargeCode" or "LargeFiles")
+                    picker.SelectForPicture(name["ClipboardLarge".Length..] switch { "Picture" => ClipKind.Image, "Color" => ClipKind.Color, "Link" => ClipKind.Link, "Files" => ClipKind.Files, _ => ClipKind.Text }, name.EndsWith("Code", StringComparison.Ordinal) ? "def " : "");
                 return picker;
             case "Edit":
                 var entry = running.History.Copies.First(one => one.Text.StartsWith("def", StringComparison.Ordinal));
@@ -100,6 +108,18 @@ internal static class Demo
             case "Snippet":
                 var snippet = running.History.Entries.First(one => one.Title == "Thanks for the report");
                 window = new EditWindow(running, snippet, running.History.Load(snippet.Id)!.Text!, null, isSnippet: true);
+                break;
+            case "Rule":
+                window = new RuleWindow(running, new CopyRule { Find = @"order (\d+)", IsPattern = true, Does = RuleDoes.Replace, With = "https://shop.example/$1" });
+                break;
+            case "Password":
+                window = new PasswordWindow("Share with your other computers", "Choose a password. Your other computers need the same one.", "Share", twice: true);
+                break;
+            case "Blanks":
+                window = new BlanksWindow("Reply", [new Blank("Name", ""), new Blank("Day", "Monday")], _ => { });
+                break;
+            case "Queue":
+                window = new MessageWindow("3 copies left", "Ctrl+V pastes this next:\nSee you at half past seven!", "Stop", () => { }, stays: true);
                 break;
             case "Ask":
                 window = new AskWindow("New group", "Its name", "");
@@ -113,9 +133,9 @@ internal static class Demo
             case "Question":
                 window = (Window)Activator.CreateInstance(typeof(ThemedConfirmDialog), BindingFlags.Instance | BindingFlags.NonPublic, null, ["Delete the history?", "Everything you copied is deleted for good. What you pinned and your snippets stay.", "Delete", "Cancel", true], null)!;
                 break;
-            case "Setup" or "SetupHow" or "SetupKeeping" or "SetupDone":
+            case "Setup" or "SetupTry":
                 var setup = new SetupWindow(running);
-                setup.Show(name switch { "SetupHow" => 1, "SetupKeeping" => 2, "SetupDone" => 3, _ => 0 });
+                setup.Show(name == "SetupTry" ? 1 : 0);
                 window = setup;
                 break;
             default:

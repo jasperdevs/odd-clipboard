@@ -85,6 +85,7 @@ internal static unsafe partial class Apple
     [LibraryImport(Services)] public static partial nint AXValueCreate(int type, void* value);
     [LibraryImport(Services)] public static partial nint CGEventSourceCreate(int state);
     [LibraryImport(Services)] public static partial nint CGEventCreateKeyboardEvent(nint source, ushort key, [MarshalAs(UnmanagedType.U1)] bool down);
+    [LibraryImport(Services)] public static partial ulong CGEventSourceFlagsState(int state);
     [LibraryImport(Services)] public static partial void CGEventSetFlags(nint e, ulong flags);
     [LibraryImport(Services)] public static partial void CGEventKeyboardSetUnicodeString(nint e, nint length, char* text);
     [LibraryImport(Services)] public static partial void CGEventPost(int place, nint e);

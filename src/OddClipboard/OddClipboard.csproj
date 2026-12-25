@@ -60,7 +60,7 @@
     <Page Include="$(Shared)App.xaml" Link="OddSnap\App.xaml" />
     <Page Include="$(Shared)UI\Controls\OddSnapTitleBar.xaml" Link="OddSnap\OddSnapTitleBar.xaml" />
     <Resource Include="Assets\oddclipboard.ico" />
-    <Resource Include="Assets\*.png" Exclude="Assets\menu-icon.png" />
+    <Resource Include="Assets\*.png" />
     <EmbeddedResource Include="..\..\docs\CHANGELOG.md" LogicalName="CHANGELOG.md" />
     <Content Include="Localization\*.json" CopyToOutputDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>

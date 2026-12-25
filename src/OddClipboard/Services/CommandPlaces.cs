@@ -147,6 +147,8 @@ internal sealed class ClosedPlace : ICommandPlace, IDisposable
     public IClipboard? Clipboard => OperatingSystem.IsLinux() && !Systems.UsesStandIn ? null : _clipboard ??= Systems.OpenClipboard();
 
     public PasteResult Paste(Func<Pasting, PasteTarget, PasteResult> paste) => throw new InvalidOperationException("Only the open app pastes.");
+    public void PasteInTurn(IReadOnlyList<long> ids) => throw new InvalidOperationException("Only the open app pastes.");
+    public FolderSync? Sync => null;
     public IReadOnlyList<string> TakeSettings(string? changed) => [.. new[] { StartEntry.TrySet(Settings.Current.StartWithSystem), TerminalCommand.TrySet(Settings.Current.CommandInTerminal, changed == nameof(OddClipboard.Settings.CommandInTerminal)) }.OfType<string>()];
 
     public void Start()
@@ -272,6 +274,13 @@ internal sealed class OpenPlace(Running running) : ICommandPlace
     public string? Problem => running.Keeper.Clipboard.Problem;
 
     public PasteResult Paste(Func<Pasting, PasteTarget, PasteResult> paste) => paste(running.Pasting, running.OnWindowsNow(running.Paster.FindTarget));
+    public void PasteInTurn(IReadOnlyList<long> ids)
+    {
+        if (!running.OnWindowsNow(() => running.Queue.Start(ids)))
+            throw new CommandProblem("Another app has Ctrl+V, or this desktop doesn't give it to apps.");
+    }
+
+    public FolderSync Sync => running.Sync;
     public IReadOnlyList<string> TakeSettings(string? changed) => running.OnWindowsNow(() => running.TakeSettings(changed));
     public void Show() => running.OnWindowsNow(() => running.ShowPicker());
     public void ShowSettings(string? page) => running.OnWindowsNow(() => { if (page is null) running.ShowSettings(); else running.ShowSettings(page); });

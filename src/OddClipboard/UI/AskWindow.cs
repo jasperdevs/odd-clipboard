@@ -14,7 +14,7 @@ internal sealed class AskWindow : BareWindow
     private readonly Wpf.Ui.Controls.TextBox _text;
     private bool _isDone;
 
-    internal AskWindow(string title, string label, string text)
+    internal AskWindow(string title, string label, string text, bool mayBeEmpty = false)
     {
         Title = Parts.T(title);
         Width = Sizes.DialogWidth;
@@ -34,7 +34,7 @@ internal sealed class AskWindow : BareWindow
         AutomationProperties.SetName(_text, Parts.T(label));
         void Finish()
         {
-            _isDone = _text.Text.Trim().Length > 0;
+            _isDone = mayBeEmpty || _text.Text.Trim().Length > 0;
             Close();
         }
 
@@ -67,9 +67,9 @@ internal sealed class AskWindow : BareWindow
     }
 
     /// <summary>Null when it was cancelled.</summary>
-    public static string? Ask(Window owner, string title, string label, string text)
+    public static string? Ask(Window owner, string title, string label, string text, bool mayBeEmpty = false)
     {
-        var window = new AskWindow(title, label, text) { Topmost = owner.Topmost };
+        var window = new AskWindow(title, label, text, mayBeEmpty) { Topmost = owner.Topmost };
         if (owner.IsVisible)
             window.Owner = owner;
         window.ShowDialog();

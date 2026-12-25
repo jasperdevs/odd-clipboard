@@ -6,6 +6,9 @@ Everything in the window works in a terminal too. A test compares this page with
 | --- | --- |
 | Open clipboard | `oddclipboard open`, or `oddclipboard list` in the terminal |
 | Search | `oddclipboard search invoice` |
+| More | Each of what is under it has its own line here |
+| More apps | `oddclipboard list --app chrome` |
+| Show among the others | `oddclipboard list`, which has them in the order you copied them |
 | Show only | `oddclipboard search invoice --kind link --app chrome`, `oddclipboard list --kind image` |
 | Search with a regular expression | `oddclipboard search --pattern "INV-\d+"`, or `/INV-\d+/` in the window |
 | Look at a copy | `oddclipboard get 42` |
@@ -14,7 +17,8 @@ Everything in the window works in a terminal too. A test compares this page with
 | Paste | `oddclipboard paste 42` |
 | Paste several in a row | `oddclipboard paste 41 42` |
 | Paste one after the other | `oddclipboard paste 41 42 --in-turn` |
-| Put together with | `oddclipboard paste 41 42 --join comma`, `oddclipboard settings join-with comma` |
+| Put together with | `oddclipboard paste 41 42 --join comma` |
+| Several copies together | `oddclipboard settings join-with comma` |
 | Paste the copy before the last | `oddclipboard paste-previous`, `oddclipboard settings previous-shortcut Ctrl+Alt+B` |
 | Type it | `oddclipboard paste 42 --type` |
 | Paste as plain text | `oddclipboard paste-plain`, `oddclipboard paste 42 --plain`, `oddclipboard settings plain-shortcut Ctrl+Alt+P` |
@@ -38,7 +42,7 @@ Everything in the window works in a terminal too. A test compares this page with
 | Pin | `oddclipboard pin 42`, `oddclipboard unpin 42` |
 | Move up | `oddclipboard pin 42 --first` |
 | Move down | `oddclipboard pin 42 --first`, for those that should be above it |
-| Show pinned copies on top | `oddclipboard settings pinned-first on` |
+| Pinned copies on top | `oddclipboard settings pinned-first on` |
 | Group | `oddclipboard group Work 42`, `oddclipboard groups` |
 | New group... | `oddclipboard group Work 42` |
 | Take out of the group | `oddclipboard ungroup 42` |
@@ -83,12 +87,13 @@ Everything in the window works in a terminal too. A test compares this page with
 | What to do with them | `oddclipboard settings skip-secrets on`, `oddclipboard settings secret-minutes 10` |
 | Delete the history when OddClipboard closes | `oddclipboard settings clear-on-exit on` |
 | Leave out an app | `oddclipboard leave-out keepass.exe` |
-| Rules | `oddclipboard rules`, `oddclipboard rules add confidential --skip` |
-| Share with your other computers | `oddclipboard sync on ~/Dropbox`, `oddclipboard sync now`, `oddclipboard sync off` |
+| New rule | `oddclipboard rules`, `oddclipboard rules add confidential --skip` |
+| Share your copies | `oddclipboard sync on ~/Dropbox`, `oddclipboard sync now`, `oddclipboard sync off` |
+| Shared through a folder | `oddclipboard sync` |
 | What is shared | `oddclipboard settings sync-what pinned` |
 | Another one... | `oddclipboard leave-out keepass.exe` |
 | This doesn't work on your desktop | `oddclipboard status` says it too |
-| OddClipboard | `oddclipboard status`, `oddclipboard update` |
+| OddClipboard v | `oddclipboard status`, `oddclipboard update` |
 | Look for updates | `oddclipboard settings look-for-updates on`, `oddclipboard update --check` |
 | Show what's new | `oddclipboard settings show-news on`, `oddclipboard news` |
 | Open the log | `oddclipboard log` |

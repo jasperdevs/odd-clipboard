@@ -21,7 +21,8 @@ internal sealed class EditWindow : Window
     private readonly PasteTarget? _target;
     private readonly TextBox _text, _title, _group;
     private readonly TextBlock _count = Parts.Line("", Sizes.SmallText, "TextFillColorSecondaryBrush");
-    private readonly Button _paste, _save, _change;
+    private readonly Button _paste, _save, _change, _insert;
+    private (uint Modifiers, uint Key) _keys;
     private string _saved;
 
     /// <param name="entry">The one to change, or null for a new snippet.</param>
@@ -31,7 +32,7 @@ internal sealed class EditWindow : Window
         (_running, _entry, _target, _isSnippet) = (running, entry, target, isSnippet || entry?.IsSnippet == true);
         Title = Parts.T(_isSnippet ? entry is null ? "New snippet" : "Edit snippet" : "Edit copy");
         Width = 560;
-        Height = _isSnippet ? 480 : 420;
+        Height = _isSnippet ? 520 : 420;
         MinWidth = 420;
         MinHeight = 320;
         ResizeMode = ResizeMode.CanResize;
@@ -54,9 +55,10 @@ internal sealed class EditWindow : Window
         _group = Field("Group", entry?.Group ?? "", 80);
         _text = Named(new TextBox
         {
-            Text = text, AcceptsReturn = true, AcceptsTab = false, TextWrapping = TextWrapping.Wrap, FontSize = Sizes.Text, Padding = new Thickness(12, 8, 12, 8), VerticalContentAlignment = VerticalAlignment.Top,
+            Text = text, AcceptsReturn = true, TextAlignment = TextAlignment.Left, AcceptsTab = false, TextWrapping = TextWrapping.Wrap, FontSize = Sizes.Text, Padding = new Thickness(12, 8, 12, 8), VerticalContentAlignment = VerticalAlignment.Top,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, ClearButtonEnabled = false, PlaceholderText = Parts.T("Text")
         }, "Text");
+        _keys = entry is null ? default : (entry.KeyModifiers, entry.Key);
         _saved = State();
 
         var layout = new Grid();
@@ -74,15 +76,26 @@ internal sealed class EditWindow : Window
             names.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(2, GridUnitType.Star) });
             names.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
             names.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            names.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(8) });
+            names.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             names.Children.Add(_title);
             Grid.SetColumn(_group, 2);
             names.Children.Add(_group);
+            var keys = ShortcutBox.Create("Shortcut", () => _keys, (modifiers, key) => _keys = IsFree(modifiers, key) ? (modifiers, key) : _keys, text =>
+            {
+                if (text.Length > 0 || _isTold)
+                    Tell(text);
+                _isTold = false;
+            }, empty: "No shortcut");
+            keys.ToolTip = Parts.T("The shortcut that pastes it");
+            Grid.SetColumn(keys, 4);
+            names.Children.Add(keys);
             Put(names, 0);
         }
 
         _text.Margin = new Thickness(Sizes.WindowEdge, _isSnippet ? 0 : 8, Sizes.WindowEdge, 0);
         Put(_text, 1);
-        var hint = Parts.Line(_isSnippet ? Parts.T("{date}, {time}, and {clipboard} are filled in when it is pasted.") : Parts.T("The formatting goes when you save a change."), Sizes.SmallText, "TextFillColorSecondaryBrush", wraps: true);
+        var hint = _hint = Parts.Line(_isSnippet ? Parts.T("Blanks like {date} or {ask:Name} are filled in when it is pasted.") : Parts.T("The formatting goes when you save a change."), Sizes.SmallText, "TextFillColorSecondaryBrush", wraps: true);
         var below = new Grid { Margin = new Thickness(Sizes.WindowEdge, 8, Sizes.WindowEdge, 0) };
         below.ColumnDefinitions.Add(new ColumnDefinition());
         below.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
@@ -101,7 +114,11 @@ internal sealed class EditWindow : Window
                 Close();
         }, does: _target is null, tip: HotkeyFormatter.Shown("Ctrl+S"));
         _paste = WindowParts.Answer("Paste", Paste, does: true, tip: HotkeyFormatter.Shown("Ctrl+Enter"));
-        Put(_target is null ? WindowParts.Footer(_change, WindowParts.Answer("Cancel", Close), _save) : WindowParts.Footer(_change, _save, _paste), 3);
+        _insert = WindowParts.Answer("Insert", OpenBlanks);
+        _insert.Visibility = _isSnippet ? Visibility.Visible : Visibility.Collapsed;
+        _insert.Margin = new Thickness(8, 0, 0, 0);
+        var left = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, Children = { _change, _insert } };
+        Put(_target is null ? WindowParts.Footer(left, WindowParts.Answer("Cancel", Close), _save) : WindowParts.Footer(left, _save, _paste), 3);
         Content = layout;
         Parts.Read(this);
         UiScale.ApplyToWindow(this, layout, scaleWindowBounds: true);
@@ -142,7 +159,51 @@ internal sealed class EditWindow : Window
         Closed += (_, _) => _running.RestSoon();
     }
 
-    private string State() => _title.Text + "\0" + _group.Text + "\0" + _text.Text;
+    private readonly TextBlock _hint;
+    private bool _isTold;
+
+    private string State() => _title.Text + "\0" + _group.Text + "\0" + _text.Text + "\0" + _keys;
+
+    private void Tell(string text)
+    {
+        _hint.Text = text.Length > 0 ? text : Parts.T("Blanks like {date} or {ask:Name} are filled in when it is pasted.");
+        _hint.SetResourceReference(TextBlock.ForegroundProperty, text.Length > 0 ? "SystemFillColorCautionBrush" : "TextFillColorSecondaryBrush");
+    }
+
+    /// <summary>Tried right away, so that nobody saves a shortcut that another app has.</summary>
+    private bool IsFree(uint modifiers, uint key)
+    {
+        if (key == 0 || _entry is not null && (_entry.KeyModifiers, _entry.Key) == (modifiers, key))
+            return true;
+        const string name = "tried";
+        bool isFree = _running.Shortcuts.Set(name, modifiers, key, () => { });
+        _running.Shortcuts.Remove(name);
+        if (!isFree)
+        {
+            Tell(Parts.T("Another app has {0}. Choose another one.", HotkeyFormatter.Format(modifiers, key)));
+            _isTold = true;
+        }
+
+        return isFree;
+    }
+
+    /// <summary>What can stand in a snippet, by what it is and not by how it is written.</summary>
+    private void OpenBlanks()
+    {
+        var menu = Parts.Menu();
+        foreach (var (name, blank) in ((string, string)[])[("Date", "{date}"), ("Time", "{time}"), ("The date in a week", "{date+7}"), ("What is on the clipboard", "{clipboard}"), ("A question", "{ask:" + Parts.T("Name") + "}")])
+            menu.Items.Add(Parts.Item(name, () =>
+            {
+                int at = _text.SelectionStart;
+                _text.SelectedText = blank;
+                _text.CaretIndex = at + blank.Length;
+                _text.Focus();
+            }, blank));
+        menu.PlacementTarget = _insert;
+        menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Top;
+        Parts.Read(menu);
+        menu.IsOpen = true;
+    }
 
     private void Count()
     {
@@ -183,14 +244,14 @@ internal sealed class EditWindow : Window
         if (_text.Text.Length == 0)
             return false;
         if (_entry is null)
-            _running.History.AddSnippet(_title.Text, _text.Text, _group.Text);
+            _running.History.AddSnippet(_title.Text, _text.Text, _group.Text, _keys);
         else
         {
-            if (_text.Text != _saved.Split('\0', 3)[2] && !_running.History.Edit(_entry.Id, _text.Text))
+            if (_text.Text != _saved.Split('\0')[2] && !_running.History.Edit(_entry.Id, _text.Text))
             {
                 // It got too old, or was deleted, while this window was open. What was written is kept as a new one.
                 if (_isSnippet)
-                    _running.History.AddSnippet(_title.Text, _text.Text, _group.Text);
+                    _running.History.AddSnippet(_title.Text, _text.Text, _group.Text, _keys);
                 else
                     _running.History.Add(ClipContent.FromText(_text.Text), _entry.SourceApp, onlyInMemory: _entry.IsSensitive);
             }
@@ -198,6 +259,7 @@ internal sealed class EditWindow : Window
             {
                 _running.History.SetTitle(_entry.Id, _title.Text);
                 _running.History.SetGroup(_entry.Id, _group.Text);
+                _running.History.SetKeys(_entry.Id, _keys.Modifiers, _keys.Key);
             }
         }
 
@@ -215,10 +277,20 @@ internal sealed class EditWindow : Window
         string text = _text.Text;
         _saved = State();
         Close();
+        if (_isSnippet && SnippetText.Blanks(text) is { Count: > 0 } blanks)
+            new BlanksWindow(_title.Text.Length > 0 ? _title.Text : Parts.T("Fill in"), blanks, answers => PasteNow(text, answers)).Show();
+        else
+            PasteNow(text, null);
+    }
+
+    private void PasteNow(string text, IReadOnlyDictionary<string, string>? answers)
+    {
+        if (_target is null)
+            return;
         bool secret = _entry?.IsSensitive == true;
         Task.Run(() =>
         {
-            var result = _isSnippet ? _running.Pasting.PasteSnippet(text, _target) : _running.Pasting.PasteText(text, _target, secret);
+            var result = _isSnippet ? _running.Pasting.PasteSnippet(text, _target, answers) : _running.Pasting.PasteText(text, _target, secret);
             if (result != PasteResult.Pasted)
                 Dispatcher.BeginInvoke(() => MessageWindow.Show(result == PasteResult.Failed ? "That didn't work" : "It is on the clipboard", Parts.T("Press {0} where you want it.", HotkeyFormatter.Shown("Ctrl+V"))));
         });

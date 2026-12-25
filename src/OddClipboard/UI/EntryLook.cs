@@ -29,6 +29,7 @@ internal static class EntryLook
         {
             ClipKind.Image => entry.PictureText is { Length: > 0 } text ? TextRules.OneLine(text, 120) : Parts.T("Picture"),
             ClipKind.Files => FilesTitle(entry.Text),
+            ClipKind.Link when entry.PageTitle is { Length: > 0 } page => page,
             _ => entry.Line.Length > 0 ? entry.Line : Parts.T("Only spaces")
         };
     }
@@ -61,6 +62,8 @@ internal static class EntryLook
             parts.Add(Ago(entry.Copied, now));
             if (entry.SourceApp is { Length: > 0 } app)
                 parts.Add(AppName(app));
+            if (entry is { Kind: ClipKind.Link, PageTitle.Length: > 0 } or { Kind: ClipKind.Link, Title.Length: > 0 } && Uri.TryCreate(TextRules.WebAddress(entry.Text), UriKind.Absolute, out var address))
+                parts.Add(address.IdnHost.StartsWith("www.", StringComparison.Ordinal) ? address.IdnHost[4..] : address.IdnHost);
             if (entry.Kind == ClipKind.Image && entry.Width > 0)
                 parts.Add($"{entry.Width} × {entry.Height}");
             else if (entry.Kind == ClipKind.Files && entry.Text.AsSpan().Trim().Count('\n') is > 0 and var more)
@@ -73,6 +76,8 @@ internal static class EntryLook
 
         if (entry.Group is { Length: > 0 } group)
             parts.Add(group);
+        if (entry.IsSnippet && entry.Key != 0)
+            parts.Add(OddSnap.Helpers.HotkeyFormatter.Format(entry.KeyModifiers, entry.Key));
         return string.Join("  ·  ", parts.Where(part => part.Length > 0));
     }
 

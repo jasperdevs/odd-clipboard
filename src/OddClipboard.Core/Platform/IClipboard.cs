@@ -96,6 +96,9 @@ public interface IPaster
     /// <summary>Brings the program back to the front and pastes there. The content is on the clipboard already.</summary>
     PasteResult Paste(PasteTarget target);
 
+    /// <summary>Whether Ctrl, Alt, Shift, or the like is down now. Null where a program can't know that.</summary>
+    bool? IsAnyModifierDown => null;
+
     /// <summary>Whether <see cref="Type"/> works here.</summary>
     bool CanType => false;
 

@@ -32,7 +32,7 @@ internal sealed class PickerRow : ListBoxItem
 
     public ClipEntry Entry { get; }
 
-    public PickerRow(ClipEntry entry, DateTime now, int index, PickerWindow window)
+    public PickerRow(ClipEntry entry, DateTime now, int number, PickerWindow window, string query = "")
     {
         Entry = entry;
         _window = window;
@@ -58,7 +58,14 @@ internal sealed class PickerRow : ListBoxItem
         _markNumber.SetResourceReference(TextBlock.ForegroundProperty, "TextOnAccentFillColorPrimaryBrush");
         row.Children.Add(new Grid { Children = { _tile, _mark } });
 
-        var title = Parts.Line(EntryLook.TitleOf(entry));
+        string name = EntryLook.TitleOf(entry), asked = query.Trim();
+        var title = Parts.Line("");
+        // Someone who searched wants to see why this one was found.
+        if (asked.Length > 0 && !entry.IsSensitive && TextRules.Places(name, asked).Count == 0 && TextRules.Around(entry.Kind == ClipKind.Image ? entry.PictureText ?? "" : entry.Text, asked, 120) is { } around)
+            name = around;
+        if (entry.Kind == ClipKind.Text && !entry.IsSensitive && entry.Title is null && TextRules.LooksLikeCode(entry.Text))
+            (title.FontFamily, title.FontSize) = (PreviewPane.Code, 13);
+        Mark(title, name, entry.IsSensitive ? "" : asked);
         title.HorizontalAlignment = HorizontalAlignment.Left;
         if (entry.Kind is ClipKind.Files or ClipKind.Link or ClipKind.Color)
             title.FlowDirection = System.Windows.FlowDirection.LeftToRight;
@@ -76,7 +83,7 @@ internal sealed class PickerRow : ListBoxItem
             right.Children.Add(pin);
         }
 
-        _number = Parts.Line(index < 9 ? (index + 1).ToString() : "", Sizes.SmallText, "TextFillColorTertiaryBrush");
+        _number = Parts.Line(number is >= 0 and < 9 ? (number + 1).ToString() : "", Sizes.SmallText, "TextFillColorTertiaryBrush");
         _number.Width = 32;
         _number.TextAlignment = TextAlignment.Center;
         _number.VerticalAlignment = VerticalAlignment.Center;
@@ -99,6 +106,24 @@ internal sealed class PickerRow : ListBoxItem
                 return;
             e.Handled = true; // the list must not take the keyboard from the search box
             _isPressed = true;
+            _pressedAt = e.GetPosition(this);
+        };
+        PreviewMouseMove += (_, e) =>
+        {
+            if (!_isPressed)
+                return;
+            if (e.LeftButton != MouseButtonState.Pressed)
+            {
+                _isPressed = false;
+                return;
+            }
+
+            var way = e.GetPosition(this) - _pressedAt;
+            if (Math.Abs(way.X) < SystemParameters.MinimumHorizontalDragDistance * 2 && Math.Abs(way.Y) < SystemParameters.MinimumVerticalDragDistance * 2)
+                return;
+            _isPressed = false;
+            e.Handled = true;
+            window.DragOut(this);
         };
         MouseLeftButtonUp += (_, e) =>
         {
@@ -116,6 +141,31 @@ internal sealed class PickerRow : ListBoxItem
     }
 
     private bool _isPressed;
+    private System.Windows.Point _pressedAt;
+
+    /// <summary>Puts a text into a block, with the words that were searched for in bold.</summary>
+    internal static void Mark(TextBlock block, string text, string query)
+    {
+        var places = query.Trim().Length == 0 ? [] : TextRules.Places(text, query);
+        if (places.Count == 0)
+        {
+            block.Text = text;
+            return;
+        }
+
+        block.Inlines.Clear();
+        int at = 0;
+        foreach (var (start, length) in places)
+        {
+            if (start > at)
+                block.Inlines.Add(new System.Windows.Documents.Run(text[at..start]));
+            block.Inlines.Add(new System.Windows.Documents.Run(text.Substring(start, length)) { FontWeight = FontWeights.Bold });
+            at = start + length;
+        }
+
+        if (at < text.Length)
+            block.Inlines.Add(new System.Windows.Documents.Run(text[at..]));
+    }
 
     private bool IsInMore(System.Windows.Input.MouseEventArgs e)
     {
@@ -158,7 +208,7 @@ internal sealed class PickerRow : ListBoxItem
     }
 
     /// <summary>No larger than the tile on a screen with a scaling of 300 %, because a long list has many of them.</summary>
-    public static BitmapSource? Decode(byte[] png)
+    public static BitmapSource? Decode(byte[] png, int widest = 264)
     {
         try
         {
@@ -166,8 +216,8 @@ internal sealed class PickerRow : ListBoxItem
             var bitmap = new BitmapImage();
             bitmap.BeginInit();
             bitmap.CacheOption = BitmapCacheOption.OnLoad;
-            if (PictureFiles.TryReadSize(png, out int width, out int height) && Math.Max(264.0 / width, 168.0 / height) is < 1 and var scale)
-                bitmap.DecodePixelWidth = (int)Math.Ceiling(width * scale);
+            if (PictureFiles.TryReadSize(png, out int width, out int height) && (widest == 264 ? Math.Max(264.0 / width, 168.0 / height) : Math.Min((double)widest / width, (double)widest / height)) is < 1 and var scale)
+                bitmap.DecodePixelWidth = Math.Max(1, (int)Math.Ceiling(width * scale));
             bitmap.StreamSource = stream;
             bitmap.EndInit();
             bitmap.Freeze();

@@ -15,6 +15,8 @@ using Control = System.Windows.Controls.Control;
 using HorizontalAlignment = System.Windows.HorizontalAlignment;
 using KeyEventArgs = System.Windows.Input.KeyEventArgs;
 using ListBox = System.Windows.Controls.ListBox;
+using MenuItem = System.Windows.Controls.MenuItem;
+using Panel = System.Windows.Controls.Panel;
 using Orientation = System.Windows.Controls.Orientation;
 using Rectangle = System.Drawing.Rectangle;
 using SelectionMode = System.Windows.Controls.SelectionMode;
@@ -33,6 +35,9 @@ internal sealed partial class PickerWindow : BareWindow
 {
     private const double FullWidth = 440, FullHeight = 540;
 
+    /// <summary>With the preview it is this much wider.</summary>
+    private const double PreviewShare = 1.8;
+
     /// <summary>Rows are made when they come into view, this many at a time. The first ones fill the window.</summary>
     private const int FirstPage = 12, NextPage = 30;
 
@@ -48,7 +53,9 @@ internal sealed partial class PickerWindow : BareWindow
     private readonly TextBlock _empty = Parts.Line("", wraps: true), _emptyMore = Parts.Line("", color: "TextFillColorSecondaryBrush", wraps: true);
     private readonly TextBlock _status = Parts.Line("", Sizes.SmallText, "TextFillColorSecondaryBrush");
     private readonly TextBlock _spoken = new() { FontSize = 1, Opacity = 0, IsHitTestVisible = false, Height = 1, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom };
-    private readonly Button _pause, _groups;
+    private readonly Button _pause, _more, _large;
+    private readonly PreviewPane _preview;
+    private readonly ColumnDefinition _previewRoom = new() { Width = new GridLength(0) };
     private readonly Dictionary<PickerFilter, FilterButton> _filters = [];
     private readonly Border _content;
 
@@ -56,7 +63,9 @@ internal sealed partial class PickerWindow : BareWindow
     private IReadOnlyList<ClipEntry> _shown = [];
     private readonly List<long> _marked = [];
     private PickerFilter _filter;
-    private string? _group;
+    private string? _group, _app;
+    private int _days;
+    private int _onTop;
     private int _version;
     private int _holds;
 
@@ -74,7 +83,7 @@ internal sealed partial class PickerWindow : BareWindow
         MinHeight = 300;
         ShowInTaskbar = false;
         Topmost = true;
-        ResizeMode = ResizeMode.NoResize;
+        ResizeMode = ResizeMode.CanResize;
         WindowStartupLocation = WindowStartupLocation.Manual;
         SetResourceReference(FontFamilyProperty, "UiFontFamily");
         SetResourceReference(ForegroundProperty, "TextFillColorPrimaryBrush");
@@ -87,8 +96,12 @@ internal sealed partial class PickerWindow : BareWindow
                 _running.Pause(null);
             _search.Focus();
         });
-        _groups = Parts.IconButton("\uE8EC", "Groups", OpenGroups);
-        _groups.Focusable = false;
+        _more = Parts.IconButton("\uE71C", "Show only", OpenFilters);
+        _more.Focusable = false;
+        _more.ToolTip = Parts.T("Show only") + "  " + HotkeyFormatter.Shown("Ctrl+F");
+        _large = Parts.IconButton("\uE8A0", "Preview", TogglePreview);
+        _large.ToolTip = Parts.T("Preview") + "  " + Parts.T("Space");
+        _preview = new PreviewPane(running, text => Finish(() => _running.Pasting.PasteText(text, _target)));
 
         var layout = new Grid();
         foreach (var height in (GridLength[])[GridLength.Auto, GridLength.Auto, new GridLength(1, GridUnitType.Star), GridLength.Auto])
@@ -104,12 +117,30 @@ internal sealed partial class PickerWindow : BareWindow
         Put(BuildList(), 2);
         Put(BuildFooter(), 3);
 
-        _content = new Border { Child = layout, BorderThickness = Look.Outline };
+        var both = new Grid();
+        both.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        both.ColumnDefinitions.Add(_previewRoom);
+        both.Children.Add(layout);
+        Grid.SetColumn(_preview, 1);
+        both.Children.Add(_preview);
+        _content = new Border { Child = both, BorderThickness = Look.Outline };
         _content.SetResourceReference(Border.BackgroundProperty, "SolidBackgroundFillColorBaseBrush");
         _content.SetResourceReference(Border.BorderBrushProperty, "SurfaceStrokeColorFlyoutBrush");
         Content = _content;
         Parts.Read(this);
         OddSnapWindowChrome.Apply(this);
+        DressForSystem();
+        // Where there is nothing to press, the whole window can be moved.
+        _content.MouseLeftButtonDown += (_, e) =>
+        {
+            if (e.ButtonState != MouseButtonState.Pressed || e.OriginalSource is not (Border or Grid or Panel))
+                return;
+            _holds++;
+            try { DragMove(); }
+            catch (InvalidOperationException) { } // the button is up again
+            _holds--;
+            _search.Focus();
+        };
 
         _soon.Tick += (_, _) => Prepare();
         PreviewKeyDown += KeyPressed;
@@ -173,8 +204,8 @@ internal sealed partial class PickerWindow : BareWindow
 
         _filters[PickerFilter.All].IsChosen = true;
         row.Children.Add(buttons);
-        Grid.SetColumn(_groups, 1);
-        row.Children.Add(_groups);
+        Grid.SetColumn(_more, 1);
+        row.Children.Add(_more);
         return row;
     }
 
@@ -203,6 +234,8 @@ internal sealed partial class PickerWindow : BareWindow
         }));
         _list.SelectionChanged += (_, _) => SelectionMoved();
 
+        _empty.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
+        _emptyMore.FontSize = Sizes.SmallText;
         _empty.FontWeight = FontWeights.SemiBold;
         _empty.TextAlignment = _emptyMore.TextAlignment = TextAlignment.Center;
         _emptyMore.Margin = new Thickness(0, 4, 0, 0);
@@ -221,7 +254,7 @@ internal sealed partial class PickerWindow : BareWindow
         _status.VerticalAlignment = VerticalAlignment.Center;
         footer.Children.Add(_status);
         var settings = Parts.IconButton("\uE713", "Settings", () => _running.ShowSettings());
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Children = { _pause, settings } };
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, Children = { _large, _pause, settings } };
         Grid.SetColumn(buttons, 1);
         footer.Children.Add(buttons);
         return footer;
@@ -261,6 +294,9 @@ internal sealed partial class PickerWindow : BareWindow
         // The rest of the rows, once the window is there.
         Dispatcher.BeginInvoke(DispatcherPriority.Background, () => ShowMore(NextPage));
     }
+
+    /// <summary>The ground and the edges, as this system has them for a window like this.</summary>
+    partial void DressForSystem();
 
     partial void TakeKeyboard();
     partial void WasNotAsked(ref bool wasNotAsked);
@@ -338,7 +374,7 @@ internal sealed partial class PickerWindow : BareWindow
     {
         _marked.Clear();
         _deleted = null;
-        _group = null;
+        (_group, _app, _days) = (null, null, 0);
         SetFilter(PickerFilter.All);
         if (_search.Text.Length > 0)
             _search.Text = "";
@@ -346,6 +382,16 @@ internal sealed partial class PickerWindow : BareWindow
 
     // For pictures of it and tests
     internal void TypeForPicture(string text) => _search.Text = text;
+    internal void SelectForPicture(ClipKind kind, string start)
+    {
+        for (int i = 0; i < _shown.Count; i++)
+            if (_shown[i].Kind == kind && !_shown[i].IsSensitive && _shown[i].Text.StartsWith(start, StringComparison.Ordinal))
+            {
+                Select(i);
+                return;
+            }
+    }
+
     internal void MarkForPicture(int count)
     {
         _marked.AddRange(_shown.Where(entry => !entry.IsSnippet).Take(count).Select(entry => entry.Id));
@@ -356,7 +402,10 @@ internal sealed partial class PickerWindow : BareWindow
     {
         if (!IsVisible)
             return;
+        KeepSize();
+        StopCycling();
         Hide();
+        _preview.Clear();
         _version++;
         (_searches, _afterSearch) = (false, null);
         _shown = [];
@@ -370,7 +419,100 @@ internal sealed partial class PickerWindow : BareWindow
     {
         double scale = UiScale.Current;
         UiScale.ApplyToWindow(this, _content, scaleWindowBounds: false);
-        (Width, Height) = (FullWidth * scale, FullHeight * scale);
+        var settings = _running.Settings.Current;
+        bool large = settings.ShowPreview;
+        _preview.Visibility = large ? Visibility.Visible : Visibility.Collapsed;
+        _previewRoom.Width = large ? new GridLength(PreviewShare - 1, GridUnitType.Star) : new GridLength(0);
+        ((TextBlock)_large.Content!).SetResourceReference(TextBlock.ForegroundProperty, large ? "AccentTextFillColorPrimaryBrush" : "TextFillColorPrimaryBrush");
+        AutomationProperties.SetHelpText(_large, large ? Parts.T("Selected") : "");
+        MinWidth = 340 * (large ? PreviewShare : 1) * scale;
+        MinHeight = 300 * scale;
+        Width = (settings.WindowWidth > 0 ? Math.Max(340, settings.WindowWidth) : FullWidth) * (large ? PreviewShare : 1) * scale;
+        Height = (settings.WindowHeight > 0 ? Math.Max(300, settings.WindowHeight) : FullHeight) * scale;
+    }
+
+    /// <summary>The size it got on this screen, to know whether someone pulled at its edges.</summary>
+    private System.Windows.Size _given;
+
+    /// <summary>The next time it is as large as it was made now.</summary>
+    private void KeepSize()
+    {
+        if (_given.Width <= 0 || Math.Abs(ActualWidth - _given.Width) < 3 && Math.Abs(ActualHeight - _given.Height) < 3)
+            return;
+        double scale = UiScale.Current, width = ActualWidth / scale / (_running.Settings.Current.ShowPreview ? PreviewShare : 1), height = ActualHeight / scale;
+        bool wider = Math.Abs(ActualWidth - _given.Width) >= 3, higher = Math.Abs(ActualHeight - _given.Height) >= 3;
+        _given = new System.Windows.Size(ActualWidth, ActualHeight);
+        _running.Settings.Change(all =>
+        {
+            if (wider)
+                all.WindowWidth = Math.Round(width);
+            if (higher)
+                all.WindowHeight = Math.Round(height);
+        });
+    }
+
+    private void TogglePreview()
+    {
+        KeepSize();
+        double left = Left, top = Top;
+        _running.Settings.Change(all => all.ShowPreview = !all.ShowPreview);
+        double height = ActualHeight;
+        ApplyScale();
+        var area = WindowPlacement.WorkAreaOf(this);
+        Width = Math.Min(Width, area.Width - 16);
+        Height = height;
+        _given = new System.Windows.Size(Width, Height);
+        // It grows to the right, and moves to the left where there is no room.
+        WindowPlacement.Put(this, Math.Clamp(left, area.Left + 8, Math.Max(area.Left + 8, area.Right - Width - 8)), top);
+        if (_running.Settings.Current.ShowPreview)
+            _preview.Show(Selected, _search.Text);
+        else
+            _preview.Clear();
+        _search.Focus();
+    }
+
+    // Holding the keys of the shortcut and pressing the last one again goes down the list, and letting go pastes.
+
+    private readonly DispatcherTimer _held = new() { Interval = TimeSpan.FromMilliseconds(25) };
+    private bool _cycled;
+
+    /// <summary>The shortcut was pressed, and its keys are still down. False where a program can't know that.</summary>
+    public void WatchKeys()
+    {
+        _cycled = false;
+        if (_running.Paster.IsAnyModifierDown != true)
+            return;
+        if (_held.Tag is null)
+        {
+            _held.Tag = this;
+            _held.Tick += (_, _) =>
+            {
+                if (_running.Paster.IsAnyModifierDown == true)
+                    return;
+                bool pastes = _cycled && IsVisible;
+                StopCycling();
+                if (pastes)
+                    WhenFound(() => PasteSelected());
+            };
+        }
+
+        _held.Start();
+    }
+
+    /// <summary>The shortcut again while this is open. False when its keys were let go before, and then it closes.</summary>
+    public bool CycleNext()
+    {
+        if (!_held.IsEnabled || !IsVisible)
+            return false;
+        _cycled = true;
+        Move(1, wrap: true);
+        return true;
+    }
+
+    private void StopCycling()
+    {
+        _held.Stop();
+        _cycled = false;
     }
 
     private void Place(PasteTarget target)
@@ -382,7 +524,8 @@ internal sealed partial class PickerWindow : BareWindow
         var area = System.Windows.Forms.Screen.FromPoint(at.Location).WorkingArea;
         var room = WindowPlacement.MoveTo(this, area);
         var units = WindowPlacement.ToUnitsOf(this, at);
-        Height = Math.Min(Height, room.Height - 16);
+        (Width, Height) = (Math.Min(Width, room.Width - 16), Math.Min(Height, room.Height - 16));
+        _given = new System.Windows.Size(Width, Height);
         var (left, top) = place == PopupPlace.Center
             ? (room.Left + (room.Width - Width) / 2, room.Top + (room.Height - Height) / 2)
             : NextTo(units, room, Width, Height);
@@ -444,7 +587,6 @@ internal sealed partial class PickerWindow : BareWindow
 
     private void Choose(PickerFilter filter)
     {
-        _group = null;
         SetFilter(filter);
         Refresh(selectFirst: true);
         _search.Focus();
@@ -454,33 +596,89 @@ internal sealed partial class PickerWindow : BareWindow
     {
         _filter = filter;
         foreach (var (which, button) in _filters)
-            button.IsChosen = which == filter && _group is null;
+            button.IsChosen = which == filter;
     }
 
-    private void OpenGroups()
+    /// <summary>By app, by group, and by day. They go together with each other, with the icons, and with the search.</summary>
+    private void OpenFilters()
     {
         var menu = Parts.Menu();
-        foreach (var group in _running.History.Groups)
+        MenuItem Add(string text, bool isOn, Action choose, bool isTranslated = false)
         {
-            var item = Parts.Item(group, () =>
+            var item = Parts.Item(text, () =>
             {
-                _group = group;
-                SetFilter(PickerFilter.All);
-                Refresh(selectFirst: true);
-            }, isTranslated: true);
+                choose();
+                ShowFiltered();
+            }, isTranslated: isTranslated);
+            item.IsChecked = isOn;
             menu.Items.Add(item);
+            return item;
         }
 
-        OpenMenu(menu, _groups);
+        void Line()
+        {
+            if (menu.Items.Count > 0)
+                menu.Items.Add(new Separator());
+        }
+
+        if (IsFiltered)
+            Add("Show everything", false, () => (_group, _app, _days) = (null, null, 0));
+        var entries = _running.History.Entries;
+        var apps = entries.Where(entry => !entry.IsSnippet && entry.SourceApp is { Length: > 0 }).GroupBy(entry => entry.SourceApp!, StringComparer.OrdinalIgnoreCase).OrderByDescending(app => app.Count()).ToArray();
+        if (apps.Length > 0)
+            Line();
+        foreach (var app in apps.Take(8).OrderBy(app => EntryLook.AppName(app.Key), StringComparer.CurrentCultureIgnoreCase))
+            Add(EntryLook.AppName(app.Key), app.Key.Equals(_app, StringComparison.OrdinalIgnoreCase), () => _app = app.Key.Equals(_app, StringComparison.OrdinalIgnoreCase) ? null : app.Key, isTranslated: true);
+        if (apps.Length > 8)
+        {
+            var more = Parts.Item("More apps");
+            foreach (var app in apps.Skip(8).Take(40).OrderBy(app => EntryLook.AppName(app.Key), StringComparer.CurrentCultureIgnoreCase))
+                more.Items.Add(Parts.Item(EntryLook.AppName(app.Key), () =>
+                {
+                    _app = app.Key;
+                    ShowFiltered();
+                }, isTranslated: true));
+            menu.Items.Add(more);
+        }
+
+        var groups = _running.History.Groups;
+        if (groups.Count > 0)
+            Line();
+        foreach (var group in groups)
+        {
+            bool isOn = string.Equals(group, _group, StringComparison.CurrentCultureIgnoreCase);
+            Add(group, isOn, () => _group = isOn ? null : group, isTranslated: true);
+        }
+
+        Line();
+        foreach (var (days, name) in Days)
+            Add(name, _days == days, () => _days = _days == days ? 0 : days);
+        OpenMenu(menu, _more);
     }
+
+    private static readonly (int Days, string Name)[] Days = [(1, "Today"), (7, "The last 7 days"), (30, "The last 30 days")];
+    private bool IsFiltered => _group is not null || _app is not null || _days > 0;
+
+    private void ShowFiltered()
+    {
+        Refresh(selectFirst: true);
+        _search.Focus();
+    }
+
+    /// <summary>What was chosen besides the icons, in words.</summary>
+    private string FilterName() => string.Join(", ", new[] { _app is { } app ? EntryLook.AppName(app) : null, _group, _days > 0 ? Parts.T(Days.First(one => one.Days == _days).Name) : null }.OfType<string>());
 
     private bool Matches(ClipEntry entry)
     {
-        if (_group is not null)
-            return string.Equals(entry.Group, _group, StringComparison.CurrentCultureIgnoreCase);
+        if (_group is not null && !string.Equals(entry.Group, _group, StringComparison.CurrentCultureIgnoreCase))
+            return false;
+        if (_app is not null && !_app.Equals(entry.SourceApp, StringComparison.OrdinalIgnoreCase))
+            return false;
+        if (_days > 0 && (entry.IsSnippet || entry.Added.ToLocalTime().Date <= DateTime.Now.Date.AddDays(-_days)))
+            return false;
         return _filter switch
         {
-            PickerFilter.All => !entry.IsSnippet,
+            PickerFilter.All => !entry.IsSnippet || _group is not null,
             PickerFilter.Snippets => entry.IsSnippet,
             PickerFilter.Pinned => entry.IsPinned,
             _ => !entry.IsSnippet && entry.Kind == _filter switch
@@ -494,7 +692,7 @@ internal sealed partial class PickerWindow : BareWindow
         };
     }
 
-    private bool _searches;
+    private bool _searches, _fills;
     private Action? _afterSearch;
 
     /// <summary>Whoever types quickly presses Enter before a large history is searched. It means what is found, not what was there before.</summary>
@@ -513,11 +711,14 @@ internal sealed partial class PickerWindow : BareWindow
         string query = _search.Text;
         long? before = selectFirst ? null : Selected?.Id;
         // Typing searches the snippets too. Someone who looks for a word does not care which of the two it is.
-        bool everything = query.Trim().Length > 0 && _filter == PickerFilter.All && _group is null;
+        bool everything = query.Trim().Length > 0 && _filter == PickerFilter.All && !IsFiltered;
+        bool pinnedFirst = _running.Settings.Current.PinnedFirst;
 
         IReadOnlyList<ClipEntry> Find()
         {
             IReadOnlyList<ClipEntry> some = everything ? entries : [.. entries.Where(Matches)];
+            if (query.Trim().Length == 0 && (pinnedFirst && _filter == PickerFilter.All || _filter == PickerFilter.Pinned))
+                return [.. History.InOrder(some.Where(entry => entry.IsPinned)), .. some.Where(entry => !entry.IsPinned)];
             return query.Trim().Length == 0 ? some : [.. Searcher.Find(some, query).Select(hit => hit.Entry)];
         }
 
@@ -545,23 +746,30 @@ internal sealed partial class PickerWindow : BareWindow
     private void Fill(IReadOnlyList<ClipEntry> entries, long? selected)
     {
         _version++; // pictures of the last list are not wanted any more
-        int index = selected is { } id ? IndexOf(entries, id) : 0;
+        // The newest is what someone wants most of the time, also when pinned ones are above it.
+        _onTop = _running.Settings.Current.PinnedFirst && _filter == PickerFilter.All && _search.Text.Trim().Length == 0 ? entries.TakeWhile(entry => entry.IsPinned).Count() : 0;
+        int index = selected is { } id ? IndexOf(entries, id) : _onTop < entries.Count ? _onTop : 0;
         if (index < 0)
             index = Math.Min(Math.Max(0, At), entries.Count - 1);
         _shown = entries;
+        _fills = true; // the preview would go away and come back
         _marked.RemoveAll(mark => _running.History.Find(mark) is null);
         ShowFrom(index < FarAway ? 0 : index - NextPage, Math.Max(FirstPage, index < FarAway ? index + 1 : NextPage * 2));
         _list.SelectedIndex = entries.Count == 0 ? -1 : index - _from;
         (_list.SelectedItem as PickerRow)?.BringIntoView();
-        _groups.Visibility = _running.History.Groups.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
-        _groups.SetResourceReference(Control.ForegroundProperty, _group is null ? "TextFillColorPrimaryBrush" : "AccentTextFillColorPrimaryBrush");
+        _fills = false;
+        SelectionMoved();
+        _more.SetResourceReference(Control.ForegroundProperty, IsFiltered ? "AccentTextFillColorPrimaryBrush" : "TextFillColorPrimaryBrush");
+        ((TextBlock)_more.Content!).SetResourceReference(TextBlock.ForegroundProperty, IsFiltered ? "AccentTextFillColorPrimaryBrush" : "TextFillColorPrimaryBrush");
+        AutomationProperties.SetHelpText(_more, FilterName());
 
         var (title, more) = entries.Count > 0 ? ("", "")
             : _running.Keeper.Clipboard.Problem is { } problem && _running.History.Entries.Count == 0 ? ("Not every copy can be kept here", problem)
             : _search.Text.Trim().Length > 0 ? ("No copies match your search", "")
             : _filter switch
             {
-                PickerFilter.All when _group is null => ("No copies yet", "Copy something, and it shows up here."),
+                _ when IsFiltered => ("Nothing here yet", "The filter at the top right hides the rest."),
+                PickerFilter.All => ("No copies yet", "Copy something, and it shows up here."),
                 PickerFilter.Snippets => ("No snippets yet", "Select a copy and press Ctrl+S to make one, or add them in the settings."),
                 PickerFilter.Pinned => ("Nothing pinned yet", "Select a copy and press Ctrl+P. It stays until you unpin it."),
                 PickerFilter.Links => ("No links yet", "Links you copy show up here."),
@@ -649,7 +857,7 @@ internal sealed partial class PickerWindow : BareWindow
         var now = DateTime.Now;
         for (int i = from; i < to; i++)
         {
-            var row = new PickerRow(_shown[i], now, i, this);
+            var row = new PickerRow(_shown[i], now, i - _onTop, this, _search.Text);
             row.ShowMark(_marked.IndexOf(_shown[i].Id));
             _list.Items.Insert(place++, row);
         }
@@ -685,7 +893,7 @@ internal sealed partial class PickerWindow : BareWindow
             : _marked.Count > 0 ? Parts.Count(_marked.Count, "1 marked", "{0} marked") + "  ·  " + Parts.T("Enter pastes them in this order")
             : settings.IsPausedNow ? settings.PausedUntil is { } until ? Parts.T("Paused until {0}", until.ToLocalTime().ToString("t", LocalizationService.CurrentCulture)) : Parts.T("Paused. New copies are not kept.")
             : problem is not null ? Parts.T("Not every copy can be kept here")
-            : _group is not null ? _group + "  ·  " + _shown.Count.ToString("N0", LocalizationService.CurrentCulture)
+            : IsFiltered ? FilterName() + "  ·  " + _shown.Count.ToString("N0", LocalizationService.CurrentCulture)
             : _shown.Count == 0 ? "" : _filter == PickerFilter.Snippets ? Parts.Count(_shown.Count, "1 snippet", "{0} snippets") : Parts.Count(_shown.Count, "1 copy", "{0} copies");
     }
 
@@ -695,7 +903,11 @@ internal sealed partial class PickerWindow : BareWindow
 
     private void SelectionMoved()
     {
-        if (!IsVisible || Selected is not { } entry)
+        if (!IsVisible || _fills)
+            return;
+        if (_running.Settings.Current.ShowPreview)
+            _preview.Show(Selected, _search.Text);
+        if (Selected is not { } entry)
             return;
         // The keyboard stays in the search box, so screen readers are told what is selected.
         _spoken.Text = EntryLook.SpokenOf(entry, DateTime.Now);
@@ -764,7 +976,8 @@ internal sealed partial class PickerWindow : BareWindow
             return;
 
         int digit = key is >= Key.D1 and <= Key.D9 ? key - Key.D0 : key is >= Key.NumPad1 and <= Key.NumPad9 ? key - Key.NumPad0 : 0;
-        bool digitPastes = digit > 0 && (control || none && isEmpty && _running.Settings.Current.NumbersPaste);
+        bool digitPlain = digit > 0 && held == (ModifierKeys.Control | ModifierKeys.Shift);
+        bool digitPastes = digit > 0 && (control || digitPlain || none && isEmpty && _running.Settings.Current.NumbersPaste);
         e.Handled = true;
         switch (key)
         {
@@ -789,6 +1002,17 @@ internal sealed partial class PickerWindow : BareWindow
             case Key.Left or Key.Right when none && isEmpty && inSearch: NextFilter(key == Key.Right != LocalizationService.ReadsFromTheRight ? 1 : -1); break;
             case Key.Tab when control: NextFilter(1); break;
             case Key.Tab when held == (ModifierKeys.Control | ModifierKeys.Shift): NextFilter(-1); break;
+            // An empty box has no use for a space at its start.
+            case Key.Space when none && isEmpty && inSearch: TogglePreview(); break;
+            case Key.F when control: OpenFilters(); break;
+            case Key.F2 when none: WhenFound(NameSelected); break;
+            case Key.G when control: WhenFound(ShowAmongOthers); break;
+            case Key.O when control: WhenFound(OpenSelected); break;
+            case Key.N when control: OpenEditor(new EditWindow(_running, null, "", _target, isSnippet: true)); break;
+            case Key.Up or Key.Down when held == ModifierKeys.Alt && Selected is { IsPinned: true } pinned:
+                _running.History.MovePinned(pinned.Id, key == Key.Up ? -1 : 1);
+                Refresh();
+                break;
             case Key.Space when control: WhenFound(() => { if (Selected is { } marked) Mark(marked.Id); }); break;
             case Key.Delete when control || none && _search.CaretIndex >= _search.Text.Length && _search.SelectionLength == 0: WhenFound(DeleteSelected); break;
             // A Mac has only the one that OddSnap calls Backspace.
@@ -804,14 +1028,14 @@ internal sealed partial class PickerWindow : BareWindow
                     OpenMenu(MenuFor(row.Entry), row);
                 break;
             default:
-                if (digitPastes && (_searches || digit <= _shown.Count))
+                if (digitPastes && (_searches || digit <= _shown.Count - _onTop))
                     WhenFound(() =>
                     {
-                        if (digit > _shown.Count)
+                        if (digit > _shown.Count - _onTop)
                             return;
-                        Select(digit - 1);
+                        Select(digit - 1 + _onTop);
                         _marked.Clear();
-                        PasteSelected();
+                        PasteSelected(digitPlain ? OtherWay() : null);
                     });
                 else
                 {

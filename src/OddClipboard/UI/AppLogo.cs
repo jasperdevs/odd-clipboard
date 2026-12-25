@@ -16,5 +16,8 @@ internal static class AppLogo
     public static ImageSource Picture => Theme.IsDark ? _onDark ??= Load("oddclipboard_on_dark.png") : _onLight ??= Load("oddclipboard_on_light.png");
     private static ImageSource? _onDark, _onLight;
 
+    /// <summary>On its green tile, for the first start.</summary>
+    public static ImageSource OnTile => Load("menu-icon.png");
+
     private static BitmapFrame Load(string name) => BitmapFrame.Create(new Uri("pack://application:,,,/Assets/" + name), BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
 }

@@ -92,7 +92,60 @@ public static partial class TextRules
     }
 
     /// <summary>The start of a text on one line: line breaks and runs of spaces become one space.</summary>
-    public static string OneLine(string text, int limit)
+    public static string OneLine(string text, int limit) => OneLineOf(text, limit);
+
+    /// <summary>Where the words of a search are in a text, so that they can be marked. Accents and capitals don't count.</summary>
+    public static IReadOnlyList<(int Start, int Length)> Places(string text, string query)
+    {
+        var places = new List<(int Start, int Length)>();
+        var compare = System.Globalization.CultureInfo.InvariantCulture.CompareInfo;
+        foreach (var word in query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Distinct().Take(8))
+            for (int at = 0; at < text.Length && places.Count < 50;)
+            {
+                int found = compare.IndexOf(text.AsSpan(at), word, System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace, out int length);
+                if (found < 0 || length == 0)
+                    break;
+                places.Add((at + found, length));
+                at += found + length;
+            }
+
+        // Two words can be in the same place, and each letter is marked once.
+        var clean = new List<(int Start, int Length)>();
+        foreach (var (start, length) in places.OrderBy(place => place.Start))
+            if (clean.Count == 0 || start >= clean[^1].Start + clean[^1].Length)
+                clean.Add((start, length));
+            else if (start + length > clean[^1].Start + clean[^1].Length)
+                clean[^1] = (clean[^1].Start, start + length - clean[^1].Start);
+        return clean;
+    }
+
+    /// <summary>The line around the first word of a search, for a long text that starts with something else. Null when it is not in it.</summary>
+    public static string? Around(string text, string query, int limit)
+    {
+        if (Places(text, query) is not [var first, ..])
+            return null;
+        int start = Math.Max(0, first.Start - 24);
+        // From the start of a word, if there is one near.
+        while (start > 0 && start < first.Start && !char.IsWhiteSpace(text[start - 1]))
+            start++;
+        return (start > 0 ? "…" : "") + OneLineOf(text[start..Math.Min(text.Length, start + limit * 2)], limit);
+    }
+
+    /// <summary>Whether it is better read in letters of the same width: a program, a command, or something like JSON.</summary>
+    public static bool LooksLikeCode(string text)
+    {
+        var part = text.Length > 4000 ? text[..4000] : text;
+        var lines = part.Split('\n').Where(line => line.Trim().Length > 0).ToArray();
+        if (lines.Length == 0)
+            return false;
+        int signs = part.Count(letter => letter is '{' or '}' or ';' or '=' or '<' or '>' or '(' or ')' or '[' or ']' or '|' or '$' or '_' or '\\');
+        int ends = lines.Count(line => line.TrimEnd()[^1] is ';' or '{' or '}' or ')' or ']' or '>' or ':' or ',');
+        int indented = lines.Count(line => line[0] is ' ' or '\t');
+        double share = (double)signs / part.Length;
+        return lines.Length == 1 ? share > 0.09 && part.Length > 12 : share > 0.03 && (ends * 2 >= lines.Length || indented * 3 >= lines.Length) || share > 0.08;
+    }
+
+    private static string OneLineOf(string text, int limit)
     {
         var line = new StringBuilder(Math.Min(text.Length, limit));
         bool space = false;

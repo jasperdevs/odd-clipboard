@@ -3,7 +3,7 @@ namespace OddClipboard.Services;
 /// <summary>Shortcuts that work in every program. How they are taken is up to the system, see the other part.</summary>
 internal sealed partial class Shortcuts : IDisposable
 {
-    public const string Show = "show", Plain = "plain";
+    public const string Show = "show", Plain = "plain", Previous = "previous";
 
     // As Windows counts them: 1 Alt, 2 Ctrl, 4 Shift, 8 the Windows key. OddSnap reads Ctrl as Cmd on a Mac.
     internal const uint Alt = 1, Control = 2, Shift = 4, Windows = 8, V = 0x56;

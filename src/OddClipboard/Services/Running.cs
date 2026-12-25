@@ -27,12 +27,16 @@ internal sealed partial class Running : IDisposable
     public Pasting Pasting { get; }
     public Shortcuts Shortcuts { get; } = new();
     public PictureReader Pictures { get; }
+    public PasteQueue Queue { get; }
+    public FolderSync Sync { get; }
 
     private Running(SettingsFile settings, History history, IClipboard clipboard, IPaster paster)
     {
         (Settings, History, Paster) = (settings, history, paster);
         Pasting = new Pasting(clipboard, Paster, History, settings);
         Keeper = new Keeper(clipboard, History, settings);
+        Queue = new PasteQueue(this);
+        Sync = new FolderSync(History, settings);
         Pictures = new PictureReader(History, () => settings.Current.ReadPictures);
         _rest = new DispatcherTimer(DispatcherPriority.Background, _dispatcher) { Interval = TimeSpan.FromSeconds(8) };
         _rest.Tick += (_, _) => Rest();
@@ -77,6 +81,8 @@ internal sealed partial class Running : IDisposable
         };
         Settings.Changed += () => OnWindows(SettingsChanged);
         Keeper.Start();
+        PickerWindow.ForgetDragged();
+        History.Changed += SnippetsChanged;
 
         _tray = new Tray(this);
         SingleInstance.Listen(pipe => OpenPlace.Answer(this, pipe));
@@ -87,13 +93,11 @@ internal sealed partial class Running : IDisposable
             Task.Run(() => TerminalCommand.TrySet(Settings.Current.CommandInTerminal));
 
         if (!Settings.Current.IsSetUp)
-        {
-            StartEntry.TrySet(Settings.Current.StartWithSystem);
             ShowSetup();
-        }
         // Desktops on Wayland that have none for programs say so in the settings.
         else if (missing.Count > 0 && !(OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable("WAYLAND_DISPLAY") is { Length: > 0 }))
-            MessageWindow.Show("Another app has your shortcut", "It does not open OddClipboard now. Choose other keys in the settings.", "Settings", () => ShowSettings());
+            MessageWindow.Show(missing.Contains(Shortcuts.Show) ? "Another app has your shortcut" : LocalizationService.Format("Another app has {0}", KeysOf(missing[0])),
+                missing.Contains(Shortcuts.Show) ? "It does not open OddClipboard now. Choose other keys in the settings." : "It does nothing in OddClipboard now. Choose other keys in the settings.", "Settings", () => ShowSettings());
         else if (byHand)
             _tray.Say(LocalizationService.Translate("OddClipboard is running"), ShortcutHint());
 
@@ -142,8 +146,7 @@ internal sealed partial class Running : IDisposable
     internal IReadOnlyList<string> TakeSettings(string? changed = null)
     {
         var chosen = Settings.Current;
-        var problems = TakeShortcuts().Select(name => LocalizationService.Format("Another app has {0}. Choose another one.",
-            name == Shortcuts.Show ? OddSnap.Helpers.HotkeyFormatter.Format(chosen.OpenModifiers, chosen.OpenKey) : OddSnap.Helpers.HotkeyFormatter.Format(chosen.PlainModifiers, chosen.PlainKey))).ToList();
+        var problems = TakeShortcuts().Select(name => LocalizationService.Format("Another app has {0}. Choose another one.", KeysOf(name))).ToList();
         problems.AddRange(new[] { StartEntry.TrySet(chosen.StartWithSystem), TerminalCommand.TrySet(chosen.CommandInTerminal, changed == nameof(OddClipboard.Settings.CommandInTerminal)) }.OfType<string>());
         _settingsWindow?.ShowAgain();
         return problems;
@@ -156,19 +159,23 @@ internal sealed partial class Running : IDisposable
     // Windows
 
     /// <summary>Opens the window, or closes it when it is open: the same shortcut does both.</summary>
-    public void ShowPicker()
+    /// <param name="byKeys">With the shortcut, and not from the menu or a command.</param>
+    public void ShowPicker(bool byKeys = false)
     {
         var time = System.Diagnostics.Stopwatch.StartNew();
         var picker = _picker ??= new PickerWindow(this);
         if (picker.IsVisible)
         {
-            picker.Dismiss();
+            if (!byKeys || !picker.CycleNext())
+                picker.Dismiss();
             return;
         }
 
         var target = Paster.FindTarget();
         long found = time.ElapsedMilliseconds;
         picker.Open(target);
+        if (byKeys)
+            picker.WatchKeys();
         if (Measures) // after it was drawn
             _dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, () => Log.Info("window", $"Open after {time.ElapsedMilliseconds} ms, {found} of them for the text cursor"));
     }
@@ -220,6 +227,27 @@ internal sealed partial class Running : IDisposable
         Task.Run(() => Pasting.PastePlainNow(target));
     }
 
+    private void PastePrevious()
+    {
+        var target = Paster.FindTarget();
+        Task.Run(() => Pasting.PastePrevious(target));
+    }
+
+    /// <summary>The shortcut of a snippet. One with blanks asks for them first.</summary>
+    private void PasteSnippet(long id)
+    {
+        var target = Paster.FindTarget();
+        void Paste(IReadOnlyDictionary<string, string>? answers) => Task.Run(() =>
+        {
+            if (Pasting.Paste([id], EnterDoes.Paste, target, answers: answers) == PasteResult.OnlyCopied)
+                OnWindows(() => MessageWindow.Show("It is on the clipboard", LocalizationService.Format("Press {0} where you want it.", OddSnap.Helpers.HotkeyFormatter.Shown("Ctrl+V"))));
+        });
+        if (Pasting.Blanks([id]) is { Count: > 0 } blanks)
+            new BlanksWindow(History.Find(id)?.Title ?? LocalizationService.Translate("Fill in"), blanks, Paste).Show();
+        else
+            Paste(null);
+    }
+
     public void Pause(TimeSpan? time)
     {
         Settings.Change(all => (all.IsPaused, all.PausedUntil) = (true, time is { } length ? DateTime.UtcNow + length : null));
@@ -240,13 +268,57 @@ internal sealed partial class Running : IDisposable
     {
         var chosen = Settings.Current;
         var missing = new List<string>();
-        if (!Shortcuts.Set(Shortcuts.Show, chosen.OpenModifiers, chosen.OpenKey, ShowPicker))
+        if (!Shortcuts.Set(Shortcuts.Show, chosen.OpenModifiers, chosen.OpenKey, () => ShowPicker(byKeys: true)))
             missing.Add(Shortcuts.Show);
         if (!Shortcuts.Set(Shortcuts.Plain, chosen.PlainModifiers, chosen.PlainKey, PastePlain))
             missing.Add(Shortcuts.Plain);
+        if (!Shortcuts.Set(Shortcuts.Previous, chosen.PreviousModifiers, chosen.PreviousKey, PastePrevious))
+            missing.Add(Shortcuts.Previous);
+        missing.AddRange(TakeSnippetKeys(again: true));
         foreach (var name in missing)
             Log.Warning("shortcuts", $"Another app has the shortcut for {name}.");
         return missing;
+    }
+
+    private const string OfSnippet = "snippet ";
+    private Dictionary<long, (uint, uint)>? _snippetKeys;
+
+    /// <summary>Only when one is another than before, because each copy says that the history changed.</summary>
+    private List<string> TakeSnippetKeys(bool again = false)
+    {
+        var wanted = History.Entries.Where(entry => entry is { IsSnippet: true, Key: not 0 }).ToDictionary(entry => entry.Id, entry => (entry.KeyModifiers, entry.Key));
+        var missing = new List<string>();
+        if (!again && _snippetKeys is { } before && before.Count == wanted.Count && wanted.All(one => before.TryGetValue(one.Key, out var keys) && keys == one.Value))
+            return missing;
+        foreach (long id in (_snippetKeys ?? []).Keys)
+            Shortcuts.Remove(OfSnippet + id);
+        foreach (var (id, (modifiers, key)) in wanted)
+            if (!Shortcuts.Set(OfSnippet + id, modifiers, key, () => PasteSnippet(id)))
+                missing.Add(OfSnippet + id);
+        _snippetKeys = wanted;
+        return missing;
+    }
+
+    private int _snippetsChanged;
+
+    private void SnippetsChanged()
+    {
+        if (Interlocked.Exchange(ref _snippetsChanged, 1) == 0)
+            OnWindows(() =>
+            {
+                Volatile.Write(ref _snippetsChanged, 0);
+                TakeSnippetKeys();
+            });
+    }
+
+    /// <summary>The keys of what TakeShortcuts said is missing.</summary>
+    private string KeysOf(string name)
+    {
+        var chosen = Settings.Current;
+        var (modifiers, key) = name == Shortcuts.Show ? (chosen.OpenModifiers, chosen.OpenKey) : name == Shortcuts.Plain ? (chosen.PlainModifiers, chosen.PlainKey)
+            : name == Shortcuts.Previous ? (chosen.PreviousModifiers, chosen.PreviousKey)
+            : long.TryParse(name.AsSpan(OfSnippet.Length), out long id) && History.Find(id) is { } snippet ? (snippet.KeyModifiers, snippet.Key) : (0, 0);
+        return OddSnap.Helpers.HotkeyFormatter.Format(modifiers, key);
     }
 
     private void SettingsChanged()
@@ -357,6 +429,9 @@ internal sealed partial class Running : IDisposable
             return;
         _isDisposed = true;
         _rest.Stop();
+        Queue.Stop();
+        Sync.Dispose();
+        PickerWindow.ForgetDragged();
         Shortcuts.Dispose();
         Pictures.Dispose();
         _tray?.Dispose();

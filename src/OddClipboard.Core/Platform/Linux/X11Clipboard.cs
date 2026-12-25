@@ -483,6 +483,17 @@ internal sealed unsafe partial class X11Clipboard : IClipboard
         });
     }
 
+    /// <summary>Whether Ctrl, Alt, Shift, or the Super key is down.</summary>
+    internal bool IsAnyModifierDown => Run(() =>
+    {
+        var held = stackalloc byte[32];
+        XQueryKeymap(_display, held);
+        foreach (nint symbol in (ReadOnlySpan<nint>)[0xFFE1, 0xFFE2, 0xFFE3, 0xFFE4, 0xFFE9, 0xFFEA, 0xFFEB, 0xFFEC])
+            if (XKeysymToKeycode(_display, symbol) is not 0 and var code && (held[code / 8] & 1 << code % 8) != 0)
+                return true;
+        return false;
+    });
+
     private T? Run<T>(Func<T> work)
     {
         if (_stops)

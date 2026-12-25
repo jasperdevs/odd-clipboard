@@ -114,19 +114,27 @@ public partial class SettingsWindow : IWindowMenuOwner
         SidebarPane.Padding = new Thickness(10 / scale, 60 / scale, 10 / scale, 0);
         Grid.SetRow(SidebarPane, 0);
         Grid.SetRowSpan(SidebarPane, 2);
-        var search = (Grid)SettingsSearchBox.Parent!;
-        foreach (UIElement part in ((Grid)search.Parent!).Children)
-            if (Grid.GetRow(part) < 2)
-                Grid.SetRow(part, ReferenceEquals(part, search) ? 0 : 1);
+        PutSearchFirst();
         // The toolbar has the same height at every scale. The page begins 8 below it, and 48 of that is its own.
         ((Grid)TitleStrip.Parent!).RowDefinitions[0].Height = new GridLength(Math.Max(0, 60 / scale - 48));
         TitleText.Visibility = PageTitleText.Visibility = Visibility.Collapsed;
     }
 
+    /// <summary>A Mac has the search under the three buttons of the window, and the name of the app below it.</summary>
+    private void PutSearchFirst()
+    {
+        var search = (Grid)SettingsSearchBox.Parent!;
+        foreach (UIElement part in ((Grid)search.Parent!).Children)
+            if (Grid.GetRow(part) < 2)
+                Grid.SetRow(part, ReferenceEquals(part, search) ? 0 : 1);
+    }
+
     partial void HideWhatIsNotHere()
     {
-        if (SystemLook.IsMac)
-            GeneralTab.Tag = "\uE713"; // the gear that General has on a Mac
+        if (!SystemLook.IsMac)
+            return;
+        GeneralTab.Tag = "\uE713"; // the gear that General has on a Mac
+        PutSearchFirst();
     }
 
     /// <summary>
