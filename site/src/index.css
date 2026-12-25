@@ -131,7 +131,7 @@ select:hover { border-color: var(--quiet); }
 }
 .desktop-text { position: relative; isolation: isolate; max-width: 1100px; margin-inline: auto; text-align: center; color: #fff; }
 .hero-name { display: flex; justify-content: center; margin-bottom: 20px; font-size: clamp(2rem, 3.6vw, 2.75rem); line-height: 1; }
-.hero-name .name { height: 1.8em; max-width: 100%; transform: translateY(0.1em); }
+.hero-name .name { height: 1.8em; max-width: 90%; transform: translateY(0.1em); }
 .desktop-text h1 { font-size: clamp(2.25rem, 5.2vw, 3.875rem); line-height: 1.08; }
 .desktop-text p { max-width: 34em; margin: 20px auto 28px; font-size: 1.1875rem; text-wrap: balance; }
 .desktop-text .get { justify-content: center; }
@@ -602,7 +602,7 @@ details[open] > summary::after { transform: translateY(2px) rotate(225deg); }
 .by .logo { width: 26px; }
 .by span { color: var(--quiet); font-weight: 400; }
 .by span::before { content: "·"; margin-inline-end: 10px; }
-@media (max-width: 480px) { .by { gap: 4px 7px; font-size: 0.875rem; } .by span::before { margin-inline-end: 7px; } }
+@media (max-width: 480px) { .by { gap: 4px 6px; font-size: 0.8125rem; } .by span::before { margin-inline-end: 6px; } }
 .post-text { font-size: 1.1875rem; line-height: 1.75; }
 .post-text > * + * { margin-top: 1.25em; }
 .post-text h2 { margin-top: 2em; font-size: clamp(1.625rem, 3vw, 2rem); line-height: 1.2; }
