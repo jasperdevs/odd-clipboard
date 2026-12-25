@@ -404,6 +404,23 @@ internal sealed partial class PickerWindow : BareWindow
             }
     }
 
+    internal void FilterForPicture(PickerFilter filter)
+    {
+        SetFilter(filter);
+        Refresh(selectFirst: true, atOnce: true);
+    }
+
+    /// <summary>The menu of the chosen copy, with one of its own menus open.</summary>
+    internal void MenuForPicture(string inside)
+    {
+        if (_list.SelectedItem is not PickerRow row)
+            return;
+        var menu = MenuFor(row.Entry);
+        OpenMenu(menu, row);
+        if (menu.Items.OfType<MenuItem>().FirstOrDefault(item => item.Header as string == Parts.T(inside)) is { } more)
+            more.IsSubmenuOpen = true;
+    }
+
     internal void MarkForPicture(int count)
     {
         _marked.AddRange(_shown.Where(entry => !entry.IsSnippet).Take(count).Select(entry => entry.Id));

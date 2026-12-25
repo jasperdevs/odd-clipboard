@@ -5,5 +5,6 @@ internal abstract class BareWindow : OddSnap.UI.WhatsNewWindow;
 
 internal static class PartsForThisSystem
 {
+    public const bool MenusHaveKeys = false;
     public static string ToLabelPosition(this string side) => side;
 }

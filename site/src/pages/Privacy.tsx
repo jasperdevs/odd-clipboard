@@ -2,7 +2,7 @@ import { PageHeader } from "../components/Page";
 import { language, linked, t, type Key } from "../i18n";
 import { repo } from "../repo";
 
-const updatedAt = new Date(2026, 11, 24);
+const updatedAt = new Date(2026, 11, 25);
 
 // Each section's paragraphs. The contact one has a link.
 const sections: [Key, Key[]][] = [
@@ -10,6 +10,7 @@ const sections: [Key, Key[]][] = [
   ["pv.history.t", ["pv.history.1", "pv.history.2"]],
   ["pv.encrypted.t", ["pv.encrypted.1", "pv.encrypted.2"]],
   ["pv.secrets.t", ["pv.secrets.1", "pv.secrets.2"]],
+  ["pv.share.t", ["pv.share.1"]],
   ["pv.ocr.t", ["pv.ocr.1"]],
   ["pv.updates.t", ["pv.updates.1"]],
   ["pv.children.t", ["pv.children.1"]],

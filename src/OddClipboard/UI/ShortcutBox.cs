@@ -72,7 +72,7 @@ internal static partial class ShortcutBox
             // Shift with a letter is a capital letter, not a shortcut.
             if (HotkeyFormatter.IsUnsafeModifierlessGlobalHotkey(modifiers, key) || modifiers == Shortcuts.Shift && !HotkeyFormatter.IsModifierlessFunctionKey(0, key))
             {
-                said(Parts.T(OperatingSystem.IsMacOS() ? "Use ⌘, ⌥, or ⌃ with this key." : "Use Ctrl, Alt, or the Windows key with this key."));
+                said(Parts.T(Parts.IsMac ? "Use ⌘, ⌥, or ⌃ with this key." : "Use Ctrl, Alt, or the Windows key with this key."));
                 Stop();
                 return;
             }

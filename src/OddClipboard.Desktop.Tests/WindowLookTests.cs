@@ -23,7 +23,15 @@ public class WindowLookTests
         AppThread.UseLook(mac, dark);
         var running = Demo.Start(empty: name == "ClipboardEmpty");
         var window = Demo.Open(name, running);
-        AppThread.Settle();
+        AppThread.PutGreyBehindTheGlass(window);
+        AppThread.PutSidebarToTheEdges(window);
+        // The small pictures in the list come a moment later.
+        for (int i = 0; i < 15; i++)
+        {
+            Thread.Sleep(10);
+            AppThread.Settle();
+        }
+
         AppThread.Save(window, $"{(mac ? "mac" : "linux")}-{(dark ? "dark" : "light")}-{name}");
         Assert.True(window.IsVisible);
         Assert.InRange(window.ActualWidth, 100, 1920);

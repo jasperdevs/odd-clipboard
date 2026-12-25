@@ -104,7 +104,7 @@ internal static class EntryLook
         ["oddclipboard"] = "OddClipboard", ["oddsnap"] = "OddSnap", ["msedge"] = "Edge", ["winword"] = "Word", ["powerpnt"] = "PowerPoint", ["olk"] = "Outlook", ["onenote"] = "OneNote",
         ["ms-teams"] = "Teams", ["code"] = "VS Code", ["devenv"] = "Visual Studio", ["windowsterminal"] = "Terminal", ["cmd"] = "Command Prompt", ["pwsh"] = "PowerShell", ["powershell"] = "PowerShell",
         ["explorer"] = "File Explorer", ["snippingtool"] = "Snipping Tool", ["mspaint"] = "Paint", ["acrord32"] = "Acrobat Reader", ["soffice.bin"] = "LibreOffice", ["sublime_text"] = "Sublime Text",
-        ["idea64"] = "IntelliJ IDEA", ["pycharm64"] = "PyCharm", ["webstorm64"] = "WebStorm", ["rider64"] = "Rider", ["whatsapp.root"] = "WhatsApp", ["libreoffice-writer"] = "LibreOffice Writer",
+        ["datagrip64"] = "DataGrip", ["idea64"] = "IntelliJ IDEA", ["pycharm64"] = "PyCharm", ["webstorm64"] = "WebStorm", ["rider64"] = "Rider", ["whatsapp.root"] = "WhatsApp", ["libreoffice-writer"] = "LibreOffice Writer",
         ["gnome-terminal-server"] = "Terminal", ["org.gnome.nautilus"] = "Files", ["vlc"] = "VLC", ["gimp"] = "GIMP"
     };
 

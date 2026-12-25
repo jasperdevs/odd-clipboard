@@ -15,5 +15,7 @@ internal sealed partial class PickerWindow
             return;
         Background = System.Windows.Media.Brushes.Transparent;
         _content.SetResourceReference(Border.BackgroundProperty, "PanelBackgroundBrush");
+        // What you read in peace is not on glass.
+        _preview.SetResourceReference(Border.BackgroundProperty, "SolidBackgroundFillColorBaseBrush");
     }
 }

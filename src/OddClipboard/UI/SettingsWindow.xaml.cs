@@ -218,6 +218,15 @@ public partial class SettingsWindow : Window
             tab.IsChecked = true;
     }
 
+    /// <summary>Puts this section of the open page at the top.</summary>
+    internal void ScrollForPicture(string section)
+    {
+        var page = _pages.Values.First(one => one.Visibility == Visibility.Visible);
+        page.UpdateLayout();
+        var label = ((StackPanel)page.Content).Children.OfType<TextBlock>().First(one => one.Text == Parts.T(section));
+        page.ScrollToVerticalOffset(label.TranslatePoint(default, (UIElement)page.Content).Y - 8);
+    }
+
     private ScrollViewer PageOf(RadioButton tab)
     {
         if (_pages.TryGetValue(tab, out var page))

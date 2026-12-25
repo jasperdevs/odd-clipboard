@@ -7,5 +7,7 @@ internal abstract class BareWindow : System.Windows.Window;
 
 internal static class PartsForThisSystem
 {
+    public const bool MenusHaveKeys = true;
+
     public static ElementPlacement ToLabelPosition(this string side) => Enum.Parse<ElementPlacement>(side);
 }

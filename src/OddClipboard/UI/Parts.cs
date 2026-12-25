@@ -86,6 +86,9 @@ internal static class Parts
         return item;
     }
 
+    /// <summary>Texts name the keys and places of the look that is shown. That is this system, and in the tests also the others.</summary>
+    public static bool IsMac => OddSnap.Helpers.HotkeyFormatter.IsMacStyle;
+
     /// <summary>In a menu, an underscore marks the letter that opens the item. In the name of a group it is an underscore.</summary>
-    private static string Literal(string text) => OperatingSystem.IsWindows() ? text.Replace("_", "__") : text;
+    private static string Literal(string text) => PartsForThisSystem.MenusHaveKeys ? text.Replace("_", "__") : text;
 }

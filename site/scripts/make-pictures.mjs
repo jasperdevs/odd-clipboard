@@ -4,7 +4,7 @@
 // same names replace the old ones: run it again. Without names it makes all of them, and the social picture and those of the
 // README too. The icons are not from here: the family's logo tool makes them. It needs Edge or Chrome, which it runs without a window. BROWSER says where that is.
 import { spawn } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -23,53 +23,75 @@ const [shades] = /\[data-app="OddClipboard"\] \{[^}]*\}/.exec(tokens);
 const color = (name) => new RegExp(`--${name}: (#\\w+)`).exec(shades)[1];
 const font = pathToFileURL(path.join(root, "site/node_modules/@fontsource-variable/onest/files/onest-latin-wght-normal.woff2")).href;
 
-/** A window of the app: its picture, how wide it is shown, and where. The pictures have 1.5 pixels for each one of the app. */
-const win = (name, width, x, y, more = "") => {
+/** How many pixels the pictures of the windows have for each one of the app. */
+const sizeOf = (file) => { const head = readFileSync(file).subarray(16, 24); return [head.readUInt32BE(0), head.readUInt32BE(4)]; };
+const scaleOf = (system) => sizeOf(path.join(folder, `${system}-dark-Clipboard.png`))[0] / 440;
+
+/** Windows that macOS gives a title bar. The settings have their buttons over the sidebar. */
+const titles = { Edit: "Edit copy", Snippet: "Edit snippet" };
+const hasSidebar = /^(General|History|Privacy|Snippets)/;
+const lights = (x, y) => ["#ff5f57", "#febc2e", "#28c840"].map((fill, i) => `<circle cx="${x + 23 * i}" cy="${y}" r="7" fill="${fill}"/>`).join("");
+
+/** A window of the app, so many times as large as it is, and where. */
+const win = (name, zoom, x, y, more = "") => {
   const file = path.join(folder, `${name}.png`);
   if (!existsSync(file)) throw new Error(`${file} is not there`);
-  return `<img class="win ${name.split("-")[0]}" src="${pathToFileURL(file).href}" style="width:${width}px;left:${x}px;top:${y}px;${more}">`;
+  const [system, , window] = name.split("-"), mac = system === "mac";
+  const [w, h] = sizeOf(file).map((one) => one / scaleOf(system)), title = mac && titles[window], bar = title ? 32 : 0;
+  const framed = mac && (title || hasSidebar.test(window));
+  const top = framed ? `<svg viewBox="0 0 ${w} 60" style="width:${w * zoom}px">${lights(title ? 20 : 26, title ? 16 : 27)}${title ? `<text x="${w / 2}" y="21" text-anchor="middle">${title}</text>` : ""}</svg>` : "";
+  return `<div class="win" style="width:${w * zoom}px;height:${(h + bar) * zoom}px;left:${x}px;top:${y}px;${framed ? `border-radius:${16 * zoom}px;` : system === "windows" ? `border-radius:${8 * zoom}px;` : ""}${more}">${top}<img src="${pathToFileURL(file).href}" style="top:${bar * zoom}px;width:${w * zoom}px"></div>`;
 };
+const mac = (name, ...place) => win(`mac-dark-${name}`, ...place);
+/** The big black pointer. Its tip is at this place. */
+const pointer = (x, y) => `<svg class="pointer" viewBox="-1.5 -1.5 16 24" style="left:${x - 4}px;top:${y - 4}px"><path d="M0 0V17L3.9 13.4 6.4 19.3 9 18.2 6.6 12.5H12Z"/></svg>`;
 const keys = (list, x, y, more = "") => `<div class="keys" style="left:${x}px;top:${y}px;${more}">${list.map((key) => `<kbd>${key}</kbd>`).join("")}</div>`;
 /** What someone is writing in, behind the app's window. */
 const paper = (title, body, x, y, w, h) => `<div class="paper" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px"><header>${title}</header><div>${body}</div></div>`;
 const caret = '<i class="caret"></i>';
-const change = (name, from, to) => `<li><b>${name}</b><span>${from}</span><span class="to">${to}</span></li>`;
+const field = (name, text) => `<label>${name}<span>${text}</span></label>`;
 
-// The features, in the order of src/data/features.ts.
+// The features, in the order of src/data/features.ts. The app is always on a Mac and dark, and what it works on is light.
 const features = {
-  "open": paper("Message to Sam", `<p>Hi Sam,</p><p>thanks for the photos!</p><p>About tonight: ${caret}</p>`, 70, 90, 760, 560) + win("windows-dark-Clipboard", 470, 610, 200) + keys(["Win", "V"], 118, 520),
-  "search": win("mac-light-ClipboardSearch", 1080, 60, 90),
-  "words": win("windows-dark-ClipboardSearch", 1300, 50, 60),
-  "kinds": win("linux-light-Clipboard", 1240, -20, 60),
-  "newest": win("windows-light-Clipboard", 840, 50, -60) + keys(["Ctrl", "3"], 940, 330),
-  "paste": paper("Message to Sam", `<p>Hi Sam,</p><p>thanks for the photos! About tonight:</p><p>See you at half past seven!${caret}</p>`, 150, 110, 900, 580) + keys(["Enter"], 200, 560),
-  "plain": paper("Notes", `<p class="was">Meeting on <em>Thursday at 10:00</em></p>${keys(["Shift", "Enter"], 0, 0, "position:static;margin:34px 0")}<p>Meeting on Thursday at 10:00${caret}</p>`, 150, 110, 900, 580),
-  "several": paper("Summary", `<p>See you at half past seven!</p><p>def greet(name):<br>&nbsp;&nbsp;print(f"Hello, {name}!")</p><p>https://en.wikipedia.org/wiki/<br>Clipboard_(computing)${caret}</p>`, 60, 110, 760, 540) + win("mac-dark-ClipboardMarked", 520, 620, 90),
-  "edit": win("linux-dark-Edit", 940, 130, 60),
-  "change": paper("Paste changed", `<ul class="changes">${change("Upper case", "half past seven", "HALF PAST SEVEN")}${change("Title case", "meeting notes", "Meeting Notes")}${change("One line", "Lindenstraße 12<br>Berlin", "Lindenstraße 12 Berlin")}${change("Without tracking", "shop.com/?utm_source=mail", "shop.com")}${change("Tidy JSON", '{"a":1,"b":2}', '{<br>&nbsp;&nbsp;"a": 1,<br>&nbsp;&nbsp;"b": 2<br>}')}</ul>`, 130, 80, 940, 640),
-  "everything": win("mac-light-Clipboard", 560, 70, 60) + win("mac-dark-Clipboard", 560, 570, 130),
-  "pin": win("linux-dark-Clipboard", 1130, 35, -640),
-  "groups": win("mac-dark-Clipboard", 620, 80, 60) + win("mac-dark-Ask", 640, 470, 400),
-  "snippets": win("mac-dark-Snippet", 900, 150, 40),
-  "limits": win("windows-dark-History", 1080, 60, 60),
-  "encrypted": win("windows-dark-Privacy", 1500, -340, 60),
-  "secrets": win("windows-dark-Privacy", 1500, -340, -380),
-  "leave-out": win("linux-dark-Privacy", 1500, -380, -430),
-  "pause": win("windows-dark-Privacy", 1800, -470, -190),
-  "delete": win("windows-light-Question", 900, 150, 220),
-  "looks": win("mac-light-Clipboard", 470, 30, 70) + win("linux-dark-Clipboard", 470, 700, 70) + win("windows-dark-Clipboard", 500, 350, 150),
-  "shortcuts": win("windows-dark-General", 1080, 60, 60),
-  "keyboard": win("linux-dark-Clipboard", 540, 110, 70) + keys(["↑", "↓"], 740, 150) + keys(["Enter"], 740, 280) + keys(["Ctrl", "P"], 740, 410) + keys(["Delete"], 740, 540),
-  "links": win("windows-dark-General", 1500, -340, -430),
+  "open": paper("Message to Sam", `<p>Hi Sam,</p><p>thanks for the photos!</p><p>About tonight: ${caret}</p>`, 60, 90, 760, 620) + mac("Clipboard", 1.12, 640, 100) + keys(["⇧", "⌘", "V"], 118, 520),
+  "search": mac("ClipboardLargeTypo", 1.36, 61, 33),
+  "words": mac("ClipboardLargeWords", 1.36, 61, 33) + pointer(480, 226),
+  "kinds": mac("ClipboardLargeKind", 1.36, 61, 33) + pointer(268, 134),
+  "preview": mac("ClipboardLargeWide", 1.3, 80, 32) + pointer(549, 740),
+  "paste": paper("Message to Sam", `<p>Hi Sam,</p><p>thanks for the photos!</p><p>About tonight:</p><p>See you at half past seven!${caret}</p>`, 60, 90, 760, 620) + mac("Clipboard", 1.12, 640, 100) + keys(["return"], 118, 590),
+  "newest": mac("Clipboard", 1.36, 90, 33) + keys(["⌘", "3"], 800, 340),
+  "plain": paper("Notes", `<p class="was">Meeting on <em>Thursday</em></p><p class="was">at <em>10:00</em></p>${keys(["⇧", "return"], 0, 0, "position:static;margin:40px 0")}<p>Meeting on Thursday at 10:00${caret}</p>`, 60, 90, 700, 620) + mac("ClipboardLargeMenu-menu1", 2, 730, 126) + pointer(985, 212),
+  "several": paper("Summary", `<p>See you at half past seven!</p><p>def greet(name):<br>&nbsp;&nbsp;print(f"Hello, {name}!")</p><p>https://en.wikipedia.org/wiki/<br>Clipboard_(computing)${caret}</p>`, 60, 90, 760, 620) + mac("ClipboardMarked", 1.12, 640, 100),
+  "queue": paper("New address", field("Street", "Lindenstraße 12") + field("City", caret) + field("Country", ""), 60, 90, 700, 620) + mac("Queue", 2.3, 640, 380) + keys(["⌘", "V"], 780, 210),
+  "edit": mac("Edit", 1.6, 152, 39) + pointer(860, 716),
+  "change": mac("ClipboardLargeMenu", 1.36, 61, 33) + mac("ClipboardLargeMenu-menu1", 1.36, 250, 180) + mac("ClipboardLargeMenu-menu2", 1.36, 512, 244) + pointer(690, 368),
+  "snippets": mac("Snippets", 1.4, 40, 40) + pointer(1072, 232),
+  "blanks": paper("Message to Sam", `<p>Dear Sam,</p><p>thank you for your message. I will be back on Monday.${caret}</p>`, 60, 60, 860, 470) + mac("Blanks", 1.6, 440, 330) + pointer(1040, 696),
+  "links": mac("GeneralPasting", 1.4, 40, 40) + pointer(1078, 626),
+  "rules": mac("Rule", 1.38, 269, 36) + pointer(860, 710),
+  "everything": mac("ClipboardLargeLink", 1.36, 61, 33),
+  "pin": mac("ClipboardPinned", 1.36, 301, 33) + pointer(828, 208),
+  "groups": mac("Clipboard", 1.3, 70, 49) + mac("Ask", 1.5, 480, 380) + pointer(1030, 590),
+  "share": mac("HistoryEnd", 1.4, 40, -100) + pointer(1010, 330),
+  "import": mac("HistoryEnd", 1.4, 40, -110) + pointer(1030, 640),
+  "delete": mac("Question", 2, 152, 235) + pointer(908, 500),
+  "encrypted": mac("Privacy", 1.4, 40, 40) + pointer(1000, 212),
+  "secrets": mac("Privacy", 1.4, 40, 20) + pointer(1040, 485),
+  "leave-out": mac("Privacy", 1.4, 40, -130) + pointer(1010, 710),
+  "pause": mac("Privacy", 1.4, 40, 40) + pointer(900, 300),
+  "looks": win("mac-light-Clipboard", 1.12, 80, 60) + mac("Clipboard", 1.12, 620, 135),
+  "shortcuts": mac("GeneralShortcuts", 1.4, 40, 40) + pointer(1056, 528),
+  "limits": mac("History", 1.4, 40, 40) + pointer(1092, 222),
+  "keyboard": mac("Clipboard", 1.36, 90, 33) + keys(["↑", "↓"], 780, 110) + keys(["return"], 780, 250) + keys(["⌘", "P"], 780, 390) + keys(["⌘", "⌫"], 780, 530),
 };
 
 /** What is behind the windows: the color, and one very large logo in a lighter shade. */
 const wall = (w, h) => `<div class="wall"><svg viewBox="46 46 420 420" style="width:${w * 0.86}px;left:${w * 0.42}px;top:${h * -0.42}px"><path fill-rule="evenodd" d="${logo}"/></svg></div>`;
-const names = '<div class="systems"><span>Windows</span><span>Mac</span><span>Linux</span></div>';
 const text = "A free clipboard history app for Windows, Mac, and Linux";
 const feature = (body) => ({ w: 1200, h: 800, body: wall(1200, 800) + body });
-const card = (w, h) => ({ w, h, body: `<div class="card" style="width:${w}px;height:${h}px"><div class="logo-big"><svg viewBox="46 46 420 420"><path fill-rule="evenodd" d="${logo}"/></svg></div><div class="card-text">${word}<p>${text}</p></div>${win("windows-dark-Clipboard", h * 0.62, w * 0.655, h * 0.12)}</div>` });
-const allThree = { w: 2400, h: 1240, body: wall(2400, 1240) + win("windows-dark-Clipboard", 700, 90, 150) + win("mac-light-Clipboard", 700, 850, 150) + win("linux-dark-Clipboard", 700, 1610, 150) + names };
+const card = (w, h) => ({ w, h, body: `<div class="card" style="width:${w}px;height:${h}px"><div class="logo-big"><svg viewBox="46 46 420 420"><path fill-rule="evenodd" d="${logo}"/></svg></div><div class="card-text">${word}<p>${text}</p></div>${mac("Clipboard", h * 0.00142, w * 0.655, h * 0.115)}</div>` });
+// As in OddSnap's: the same page on Windows, Linux, and in front a Mac. Same places, and the same size.
+const allThree = { w: 2400, h: 1240, shown: 2 / 3, body: wall(2400, 1240) + win("windows-dark-ClipboardLargeWide", 1.325, 70, 70) + win("linux-dark-ClipboardLargeWide", 1.325, 1270, 70) + mac("ClipboardLargeWide", 1.55, 580, 291) };
 /** A button of the README: an icon and a word. */
 const badge = (w, icon, name) => ({ w, h: 144, clear: true, type: "png", to: readme, body: `<div class="badge"><svg viewBox="0 0 24 24">${icon}</svg>${name}</div>` });
 
@@ -88,8 +110,10 @@ const page = ({ w, h, body }) => `<!doctype html><meta charset="utf-8"><style>
 * { box-sizing: border-box; margin: 0; }
 body { position: relative; width: ${w}px; height: ${h}px; overflow: hidden; font: 400 30px/1.45 Onest; color: #14171a; }
 .wall { position: absolute; inset: 0; overflow: hidden; background: ${color("brand-solid")}; } .wall svg { position: absolute; rotate: 14deg; fill: ${color("brand-light")}; }
-.win { position: absolute; filter: drop-shadow(0 0 1px rgb(0 0 0 / .5)) drop-shadow(0 24px 44px rgb(0 0 0 / .34)); }
-.win.windows { border-radius: 14px; }
+.win { position: absolute; overflow: hidden; background: #202021; filter: drop-shadow(0 0 1px rgb(255 255 255 / .35)) drop-shadow(0 24px 44px rgb(0 0 0 / .4)); }
+.win:not([style*=border-radius]) { background: none; }
+.win img { position: absolute; left: 0; } .win svg { position: absolute; z-index: 1; top: 0; left: 0; } .win text { fill: #dcdcdd; font: 600 13px Onest; }
+.pointer { position: absolute; width: 46px; overflow: visible; fill: #000; stroke: #fff; stroke-width: 1.7; stroke-linejoin: round; paint-order: stroke; filter: drop-shadow(0 4px 8px rgb(0 0 0 / .4)); }
 .paper { position: absolute; overflow: hidden; border-radius: 16px; background: #fff; box-shadow: 0 24px 60px rgb(0 0 0 / .3); }
 .paper header { padding: 20px 30px; border-bottom: 2px solid #dfe3e8; font-weight: 600; font-size: 26px; }
 .paper > div { padding: 34px 48px; }
@@ -98,10 +122,8 @@ body { position: relative; width: ${w}px; height: ${h}px; overflow: hidden; font
 .was { font: 600 46px/1.3 Georgia, serif; color: ${color("brand-light")}; } .was em { color: ${color("brand-solid")}; text-decoration: underline; }
 .keys { position: absolute; display: flex; gap: 12px; }
 kbd { display: grid; place-items: center; min-width: 78px; height: 72px; padding-inline: 22px; border-radius: 14px; background: ${color("brand-solid")}; color: #fff; font: 600 32px Onest; box-shadow: 0 0 0 5px #fff, 0 16px 34px rgb(0 0 0 / .28); }
-.changes { padding: 0; list-style: none; font-size: 25px; line-height: 1.3; }
-.changes li { display: grid; grid-template-columns: 215px 1fr 300px; gap: 20px; align-items: center; padding-block: 14px; border-top: 2px solid ${color("band")}; color: #59616b; }
-.changes li:first-child { border: 0; padding-top: 0; } .changes b { color: #14171a; font-weight: 600; } .changes .to { color: ${color("brand-solid")}; font-weight: 550; }
-.systems span { position: absolute; bottom: 70px; width: 700px; text-align: center; color: #fff; font-size: 52px; font-weight: 600; } .systems span:nth-child(1) { left: 90px; } .systems span:nth-child(2) { left: 850px; } .systems span:nth-child(3) { left: 1610px; }
+label { display: block; font-size: 25px; color: #59616b; } label + label { margin-top: 24px; }
+label span { display: flex; align-items: center; height: 68px; margin-top: 8px; padding-inline: 20px; border: 2px solid #ccd2d9; border-radius: 12px; font-size: 30px; color: #14171a; }
 .card { position: relative; overflow: hidden; background: ${color("brand-solid")}; color: #fff; }
 .logo-big { position: absolute; left: -210px; bottom: -330px; width: 720px; rotate: 14deg; fill: ${color("brand-light")}; }
 .card-text { position: absolute; left: 6%; top: 50%; width: 55%; translate: 0 -50%; } .card-text svg { display: block; width: 100%; }
@@ -130,9 +152,9 @@ try {
 
   for (const [name, picture] of Object.entries(pictures)) {
     if (only.length && !only.includes(name.replace(/\.\w+$/, ""))) continue;
-    const { w, h, type = "webp", clear, to } = picture, file = path.join(temp, "page.html");
+    const { w, h, shown = 1, type = "webp", clear, to } = picture, file = path.join(temp, "page.html");
     await writeFile(file, page(picture));
-    await ask("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+    await ask("Emulation.setDeviceMetricsOverride", { width: w, height: h, deviceScaleFactor: shown, mobile: false });
     await ask("Emulation.setDefaultBackgroundColorOverride", clear ? { color: { r: 0, g: 0, b: 0, a: 0 } } : {});
     await ask("Page.navigate", { url: pathToFileURL(file).href });
     await sleep(400);

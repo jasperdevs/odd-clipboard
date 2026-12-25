@@ -6,10 +6,10 @@ export type Feature = { id: string };
 const group = (name: Key, ...ids: string[]) => ({ name, features: ids.map((id): Feature => ({ id })) });
 
 export const featureGroups = [
-  group("g.find", "open", "search", "words", "kinds"),
-  group("g.paste", "paste", "newest", "plain", "several"),
-  group("g.change", "edit", "change", "snippets", "links"),
-  group("g.keep", "everything", "pin", "groups", "delete"),
+  group("g.find", "open", "search", "words", "kinds", "preview"),
+  group("g.paste", "paste", "newest", "plain", "several", "queue"),
+  group("g.change", "edit", "change", "snippets", "blanks", "rules", "links"),
+  group("g.keep", "everything", "pin", "groups", "share", "import", "delete"),
   group("g.private", "encrypted", "secrets", "leave-out", "pause"),
   group("g.yours", "looks", "shortcuts", "limits", "keyboard"),
 ];

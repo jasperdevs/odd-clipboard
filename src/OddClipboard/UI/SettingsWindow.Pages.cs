@@ -63,12 +63,12 @@ public partial class SettingsWindow
 
         page.Children.Add(Section("Pasting"));
         if (!_running.Paster.CanPaste)
-            page.Children.Add(Card("\uE7BA", "OddClipboard may not paste yet", OperatingSystem.IsMacOS()
+            page.Children.Add(Card("\uE7BA", "OddClipboard may not paste yet", Parts.IsMac
                 ? "macOS asks you to allow it under Privacy & Security, Accessibility. Until then OddClipboard only copies, and you press ⌘V."
                 : "Until your desktop allows it, OddClipboard only copies, and you press Ctrl+V.", Push("Allow", _running.Paster.AskForPermission, does: true)));
         page.Children.Add(Card("\uE77F", "Enter", "What it does with the copy you choose. Shift+Enter switches between formatted and plain text.",
             Choice(all => all.Enter, (all, value) => all.Enter = value, (EnterDoes.Paste, "Paste"), (EnterDoes.PastePlain, "Paste as plain text"), (EnterDoes.Copy, "Only copy"))));
-        page.Children.Add(Card("\uE8FD", "Paste with 1 to 9", OperatingSystem.IsMacOS() ? "The number keys paste the newest copies while the search box is empty. With ⌘ they always do." : "The number keys paste the newest copies while the search box is empty. With Ctrl they always do.", Switch(all => all.NumbersPaste, (all, on) => all.NumbersPaste = on)));
+        page.Children.Add(Card("\uE8FD", "Paste with 1 to 9", Parts.IsMac ? "The number keys paste the newest copies while the search box is empty. With ⌘ they always do." : "The number keys paste the newest copies while the search box is empty. With Ctrl they always do.", Switch(all => all.NumbersPaste, (all, on) => all.NumbersPaste = on)));
         page.Children.Add(Card("\uE8AB", "Several copies together", "What is between them when you paste several at once.",
             Choice(all => all.JoinWith, (all, value) => all.JoinWith = value, PickerWindow.Joins)));
         page.Children.Add(Card("\uE81C", "Move what you paste to the top", "So that you find it there next time.", Switch(all => all.MovePastedUp, (all, on) => all.MovePastedUp = on)));
@@ -460,8 +460,8 @@ public partial class SettingsWindow
         {
             { HasNoKey: true } => "The system didn't give OddClipboard the key, so nothing is on the disk. It is gone when OddClipboard closes.",
             { Start: HistoryStart.OnlyInMemory } => "OddClipboard couldn't write to its folder, so nothing is on the disk. It is gone when OddClipboard closes.",
-            { KeyPlace: KeyPlace.System } => OperatingSystem.IsWindows() ? Parts.T("Windows keeps the key for your account.") + " " + where
-                : OperatingSystem.IsMacOS() ? Parts.T("macOS keeps the key in your keychain.") + " " + where : Parts.T("Your desktop keeps the key in its keyring.") + " " + where,
+            { KeyPlace: KeyPlace.System } => Parts.IsMac ? Parts.T("macOS keeps the key in your keychain.") + " " + where
+                : OperatingSystem.IsWindows() ? Parts.T("Windows keeps the key for your account.") + " " + where : Parts.T("Your desktop keeps the key in its keyring.") + " " + where,
             _ => Parts.T("This system has no place for keys, so the key is in a file that only your account can read.") + " " + where
         }));
         page.Children.Add(Card("\uE769", settings.IsPausedNow ? "Paused" : "Pause", settings.IsPausedNow ? "New copies are not kept." : "Copy things without OddClipboard keeping them.", settings.IsPausedNow

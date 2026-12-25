@@ -360,7 +360,7 @@ internal sealed partial class PickerWindow
         menu.Items.Add(MoreFor(entry, hasText));
 
         menu.Items.Add(new Separator());
-        menu.Items.Add(Parts.Item("Delete", DeleteSelected, OperatingSystem.IsMacOS() ? "⌘⌫" : "Del"));
+        menu.Items.Add(Parts.Item("Delete", DeleteSelected, Parts.IsMac ? "⌘⌫" : "Del"));
         return menu;
     }
 
@@ -420,7 +420,7 @@ internal sealed partial class PickerWindow
         if (Selected is { } selected)
             menu.Items.Add(GroupMenu(selected));
         menu.Items.Add(new Separator());
-        menu.Items.Add(Parts.Item("Delete", DeleteSelected, OperatingSystem.IsMacOS() ? "⌘⌫" : "Del"));
+        menu.Items.Add(Parts.Item("Delete", DeleteSelected, Parts.IsMac ? "⌘⌫" : "Del"));
     }
 
     internal static readonly (JoinWith Join, string Name)[] Joins =

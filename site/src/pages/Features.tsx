@@ -6,8 +6,8 @@ import { here } from "../data/systems";
 import { t, type Key } from "../i18n";
 
 const shortcuts: [string, Key][] = [
-  ["Enter", "k.enter"], ["Shift+Enter", "k.plain"], ["Ctrl+Enter", "k.copy"], ["Ctrl+1–9", "k.newest"], ["Ctrl+Space", "k.mark"], ["Ctrl+P", "k.pin"], ["Ctrl+E", "k.edit"],
-  ["Ctrl+S", "k.snippet"], ["Delete", "k.delete"], ["Ctrl+Z", "k.undo"], ["Ctrl+Tab", "k.filter"], ["Ctrl+,", "k.settings"], ["Esc", "k.close"],
+  ["Enter", "k.enter"], ["Shift+Enter", "k.plain"], ["Alt+Enter", "k.stay"], ["Ctrl+Enter", "k.copy"], ["Ctrl+1–9", "k.newest"], ["Ctrl+Space", "k.mark"], ["Space", "k.preview"], ["Ctrl+P", "k.pin"], ["Ctrl+E", "k.edit"],
+  ["Ctrl+S", "k.snippet"], ["Ctrl+N", "k.new"], ["Ctrl+O", "k.open"], ["Delete", "k.delete"], ["Ctrl+Z", "k.undo"], ["Ctrl+Tab", "k.filter"], ["Ctrl+F", "k.only"], ["Ctrl+,", "k.settings"], ["Esc", "k.close"],
 ];
 const written = (keys: string) => (here === "Mac" ? keys.replace("Ctrl", "⌘") : keys).split("+");
 
