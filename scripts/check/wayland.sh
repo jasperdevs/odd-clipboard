@@ -56,7 +56,7 @@ echo "Desktop: $desktop, Wayland $WAYLAND_DISPLAY, X $DISPLAY"
 kill -0 $session || echo "It is not running anymore."
 "$@" &
 check=$!
-for _ in $(seq 240); do
+for _ in $(seq 150); do
     kill -0 $check 2> /dev/null || break
     sleep 1
 done
@@ -71,5 +71,5 @@ else
 fi
 echo "--- the last words of $desktop"
 tail -25 "$XDG_RUNTIME_DIR/desktop.log"
-kill $session ${keyboard:-}
+kill -9 $session ${keyboard:-}
 exit $result

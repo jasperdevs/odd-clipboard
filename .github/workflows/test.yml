@@ -104,9 +104,13 @@ jobs:
           case ${{ matrix.desktop }} in
             sway) sudo apt-get install -yq sway xwayland ;;
             kwin) sudo apt-get install -yq kwin-wayland xwayland ;;
-            gnome) sudo apt-get install -yq gnome-shell xwayland ;;
+            gnome)
+              sudo apt-get install -yq gnome-shell xwayland xdg-desktop-portal
+              printf '[portal]\nDBusName=org.freedesktop.impl.portal.desktop.check\nInterfaces=org.freedesktop.impl.portal.RemoteDesktop;\nUseIn=gnome\n' | sudo tee /usr/share/xdg-desktop-portal/portals/check.portal
+              ;;
           esac
           sudo apt-get install -yq wl-clipboard xclip python3-tk python3-gi gir1.2-gtk-3.0 dbus-x11 gnome-keyring libxtst6
           dotnet tool install -g dotnet-stack
           dotnet build src/OddClipboard.SystemCheck -v q
-      - run: scripts/check/wayland.sh ${{ matrix.desktop }} dotnet src/OddClipboard.SystemCheck/bin/Debug/net9.0/OddClipboard.SystemCheck.dll
+      - timeout-minutes: 6
+        run: scripts/check/wayland.sh ${{ matrix.desktop }} dotnet src/OddClipboard.SystemCheck/bin/Debug/net9.0/OddClipboard.SystemCheck.dll

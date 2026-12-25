@@ -110,7 +110,14 @@ Check("what we put there is read by another program, and not kept twice", () =>
 {
     int before = history.Entries.Count;
     Must(clipboard.Write(ClipContent.FromText(words)), "not written");
-    string read = Outside.ReadText().Replace("\r\n", "\n");
+    // GNOME passes on what programs of X copy, which takes a moment.
+    string read = "";
+    for (int attempt = 0; attempt < 5 && read != words; attempt++)
+    {
+        Thread.Sleep(attempt * 100);
+        read = Outside.ReadText().Replace("\r\n", "\n");
+    }
+
     Must(read == words, "other text: " + read);
     Thread.Sleep(800);
     Must(history.Entries.Count == before, "a loop");
@@ -163,9 +170,18 @@ if (OperatingSystem.IsWindows())
     });
 
 var paster = Systems.OpenPaster(clipboard, settings);
+if (!paster.CanPaste)
+{
+    // On GNOME, scripts/check/keyboard.py answers in place of the user.
+    Console.WriteLine("Asking the desktop for permission to press keys");
+    paster.AskForPermission();
+    for (int i = 0; i < 50 && !paster.CanPaste; i++)
+        Thread.Sleep(200);
+}
+
 Console.WriteLine($"Can paste: {paster.CanPaste}");
 // On Wayland, windows of X are another world than its own.
-foreach (var kind in Outside.IsWayland ? (string[])["gtk", "tk"] : ["tk"])
+foreach (var kind in Outside.IsWayland ? (string[])["tk", "gtk"] : ["tk"])
 {
     string pasted = Path.Combine(folder, $"pasted-{kind}.txt");
     Check($"pasting into another program ({kind})", () =>
