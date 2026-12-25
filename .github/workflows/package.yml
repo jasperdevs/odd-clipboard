@@ -7,6 +7,11 @@ on:
     paths: ['scripts/**', '.github/workflows/package.yml', 'Directory.Build.props', 'src/**/*.csproj']
   workflow_call:
   workflow_dispatch:
+    inputs:
+      only:
+        description: Only Windows, or only Linux and macOS
+        type: choice
+        options: ['', windows, desktop]
 
 permissions:
   contents: read
@@ -20,6 +25,7 @@ env:
 
 jobs:
   windows:
+    if: ${{ !inputs.only || inputs.only == 'windows' }}
     strategy:
       fail-fast: false
       matrix:
@@ -66,6 +72,7 @@ jobs:
           if-no-files-found: ignore
 
   desktop:
+    if: ${{ !inputs.only || inputs.only == 'desktop' }}
     strategy:
       fail-fast: false
       matrix:
