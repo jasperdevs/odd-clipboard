@@ -71,6 +71,22 @@ def tk():
         keep(text.get("1.0", "end-1c"))
         window.after(100, write)
 
+    def is_front():
+        if sys.platform != "win32":
+            return True
+        import ctypes
+        user = ctypes.windll.user32
+        user.GetForegroundWindow.restype = ctypes.c_void_p
+        return user.GetForegroundWindow() == int(window.frame(), 16)
+
+    def start(attempt=0):
+        # Windows does not always let a new window to the front. Without it the keys would go to another program.
+        if is_front() or attempt == 40:
+            write()
+            return
+        front()
+        window.after(300, start, attempt + 1)
+
     def front():
         window.lift()
         window.attributes("-topmost", True)
@@ -79,7 +95,7 @@ def tk():
         text.focus_set()
 
     window.after(300, front)
-    window.after(600, write)
+    window.after(600, start)
     window.after(60000, window.destroy)
     window.mainloop()
 

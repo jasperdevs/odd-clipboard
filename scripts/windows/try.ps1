@@ -9,6 +9,14 @@ if ($env:GITHUB_ACTIONS -ne 'true') { throw 'This uses the clipboard and the key
 Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type -Namespace Try -Name Keys -MemberDefinition '[DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, System.UIntPtr extra);'
 New-Item -ItemType Directory -Force $Pictures | Out-Null
+
+# Like a keyboard. SendKeys of Windows Forms blocks the keys of all other programs while it sends its own, and so now and
+# then what OddClipboard presses to paste.
+function Send-Keys([byte[]] $Keys) {
+    foreach ($up in 0, 2) {
+        foreach ($key in $up ? $Keys[($Keys.Count - 1)..0] : $Keys) { [Try.Keys]::keybd_event($key, 0, $up, [UIntPtr]::Zero); Start-Sleep -Milliseconds 30 }
+    }
+}
 ($New, $Old, $Pictures) = ($New, $Old, $Pictures | ForEach-Object { (Resolve-Path $_).Path })
 
 $place = "$env:LOCALAPPDATA\JasperDevs.OddClipboard"
@@ -55,7 +63,7 @@ function Test-Paste([string] $Name, [scriptblock] $Open) {
     $file = Join-Path $env:RUNNER_TEMP "$Name.txt"
     Remove-Item $file -ErrorAction SilentlyContinue
     # The Start menu of a new Windows machine is open by itself, and would get the keys.
-    [Windows.Forms.SendKeys]::SendWait('{ESC}')
+    Send-Keys 0x1B
     Start-Sleep 1
     $window = Start-Process python -ArgumentList 'scripts/check/target.py', $file -NoNewWindow -PassThru
     try {
@@ -63,10 +71,10 @@ function Test-Paste([string] $Name, [scriptblock] $Open) {
         Start-Sleep 1
         & $Open
         Start-Sleep 2
-        [Windows.Forms.SendKeys]::SendWait('zoe')
+        foreach ($letter in [char[]]'ZOE') { Send-Keys ([byte]$letter) }
         Start-Sleep 1
         Save-Screen $Name
-        [Windows.Forms.SendKeys]::SendWait('{ENTER}')
+        Send-Keys 0x0D
         Wait-For "$Name`: pasted" { (Get-Content $file -Raw -Encoding utf8) -match 'Zoë' } 10
     } finally { Stop-Process $window -Force -ErrorAction SilentlyContinue }
 }
@@ -89,7 +97,7 @@ if (-not (Get-App)) { Start-Process $app }
 Wait-For 'started' { Get-App }
 Start-Sleep 6
 Save-Screen '1-first-start'
-Wait-For 'starts with Windows' { (Get-ItemProperty $run).OddClipboard }
+Wait-For 'starts with Windows' { (Get-ItemProperty $run -ErrorAction SilentlyContinue).OddClipboard }
 Send-Command quit
 Wait-For 'closed' { -not (Get-App) }
 
@@ -112,7 +120,7 @@ Wait-For 'the copies are in the history' { (Read-History) -match 'plants' }
 Wait-For 'words in a picture are found' { (oddclipboard search watering 2>&1 | Out-String) -match 'Watering' }
 Test-Paste '2-command' { Send-Command open }
 Test-Paste '3-shortcut' {
-    foreach ($key in @(0x5B, 0), @(0x56, 0), @(0x56, 2), @(0x5B, 2)) { [Try.Keys]::keybd_event($key[0], 0, $key[1], [UIntPtr]::Zero); Start-Sleep -Milliseconds 30 }
+    Send-Keys 0x5B, 0x56
 }
 # The console of a program that runs now and then comes to the front for a moment. The window has to stay. Once before,
 # out of sight: the first one on a new machine takes seconds.
