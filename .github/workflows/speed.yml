@@ -32,6 +32,11 @@ jobs:
           rustup toolchain install 1.95.0 --profile minimal
           rustup default 1.95.0
           dotnet run -c Release --project src/OddClipboard.Speed -- 10000 --before
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: Get-CimInstance Win32_Processor | ForEach-Object { "COMPUTER $($_.Name.Trim()), $($_.NumberOfLogicalProcessors) threads, $((Get-CimInstance Win32_OperatingSystem).Caption)" }
+      - if: runner.os == 'Linux'
+        run: echo "COMPUTER $(grep -m1 'model name' /proc/cpuinfo | cut -d: -f2), $(nproc) threads"
 
   compare:
     runs-on: windows-latest
@@ -50,4 +55,5 @@ jobs:
           rustup toolchain install 1.95.0 --profile minimal
           rustup default 1.95.0
           dotnet publish src/OddClipboard/OddClipboard.csproj -c Release -r win-x64 -p:PublishSingleFile=true -o published
+      - run: Get-CimInstance Win32_Processor | ForEach-Object { "COMPUTER $($_.Name.Trim()), $($_.NumberOfLogicalProcessors) threads, $((Get-CimInstance Win32_OperatingSystem).Caption)" }
       - run: scripts/check/compare.ps1 published
