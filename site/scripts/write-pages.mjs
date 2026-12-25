@@ -61,8 +61,8 @@ function asHtml(s) {
   return `<h1>OddClipboard: ${escape(s["home.tagline"])}</h1><p>${escape(`${s["home.desc"]} ${words(s)}`)}</p>`
     + `<p>${released ? `<a href="${base}downloads/">${escape(s["home.download"])}</a> ` : `${escape(s["home.soon"])} `}<a href="${repo}">GitHub</a></p>`
     + `<h2>${escape(s["home.everything"])}</h2>${list(features)}`
-    + (commands.length ? `<h2>${escape(s["cmd.t"])}</h2>${commands.map(({ what, says, command }) => `<h3>${escape(what)}</h3><p>${escape(says)}</p><pre>${escape(command)}</pre>`).join("")}` : "")
     + `<h2>${escape(s["home.good"])}</h2>${list(facts)}`
+    + (commands.length ? `<h2>${escape(s["cmd.t"])}</h2><p>${escape(s["cmd.p"])}</p>${commands.map(({ what, line }) => `<h3>${escape(what)}</h3><pre>${escape(line)}</pre>`).join("")}<p><a href="${repo}/blob/main/docs/COMMANDS.md">${escape(s["cmd.all"])}</a></p>` : "")
     + (speeds.length ? `<h2>${escape(s["speed.t"])}</h2>${speeds.map(({ what, how, source, runs }) => `<h3>${escape(what)}</h3><ul>${runs.map(({ name, ms }) => `<li>${escape(name)}: ${seconds(ms)}</li>`).join("")}</ul><p>${escape(how)} <a href="${source}">${escape(s["speed.repeat"])}</a></p>`).join("")}` : "")
     + `<h2>${escape(s["home.compare"])}</h2>${table(s)}`
     + `<h2>${escape(s["home.questions"])}</h2>${list(questions)}`;

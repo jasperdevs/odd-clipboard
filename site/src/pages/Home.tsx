@@ -117,8 +117,6 @@ export default function Home() {
 
       <Yours />
 
-      <Commands />
-
       <section className="wrap section">
         <BigLogo at="into-comparison" />
         <div className="title-row"><h2>{t("home.good")}</h2><PatternsButton /></div>
@@ -132,6 +130,8 @@ export default function Home() {
           ))}
         </dl>
       </section>
+
+      <Commands />
 
       <Speeds />
 

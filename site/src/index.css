@@ -298,14 +298,14 @@ main:has(.page-header) { isolation: isolate; }
 @keyframes show { from { opacity: 0; transform: translateY(8px); } }
 
 /* Commands to copy */
-.commands { display: grid; gap: 12px; }
-.commands li { display: grid; grid-template-columns: 1fr; gap: 14px 28px; align-items: center; padding: 20px 24px; border-radius: var(--radius-card); background: var(--band); }
-.commands h3 { font-size: 1.1875rem; }
-.commands p { margin-top: 4px; color: var(--quiet); line-height: 1.5; }
-.commands code { min-width: 0; overflow-x: auto; padding: 12px 16px; border-radius: var(--radius-button); background: var(--paper); font-size: 0.9375rem; white-space: pre; scrollbar-width: thin; }
-.commands .button { justify-self: start; min-width: 116px; }
-.commands .copied { overflow: visible; color: var(--main); }
-.commands .copied .top { fill: currentColor; }
+.commands-lead { margin: -12px 0 28px; color: var(--quiet); font-size: var(--size-lead); }
+.commands { padding: clamp(20px, 3vw, 40px); border-radius: var(--radius-card); background: var(--brand-dark); color: #fff; }
+.commands ul { display: grid; gap: 22px; margin: 0 0 26px; padding: 0; list-style: none; }
+.commands li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 16px; align-items: center; }
+.commands li > span { grid-column: 1 / -1; font-size: var(--size-quiet); }
+.commands code { overflow-x: auto; padding: 12px 16px; border-radius: var(--radius-button); background: rgb(255 255 255 / 0.1); font: 1rem/1.5 ui-monospace, "Cascadia Mono", Consolas, monospace; white-space: pre; scrollbar-width: thin; }
+.commands .button { min-width: 104px; justify-content: center; }
+.commands a { color: inherit; }
 
 /* Measured times: a race, or one that counts up */
 .races, .counters { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 520px), 1fr)); gap: 24px; }
@@ -431,7 +431,6 @@ details[open] > summary::after { transform: translateY(2px) rotate(225deg); }
   .resting *, .desktop.paused :is(.hero-name, .bursts) * { animation-play-state: paused !important; }
   :is(.backdrop, .big-logo) i { will-change: transform; animation: put-back 14s infinite; }
   .big-logo:is(.into-features, .into-about) i { animation-delay: -7s; }
-  .commands .copied .top { transform-box: fill-box; transform-origin: center; animation: land-sheet 0.5s var(--spring); }
   .strip .line { animation: move-on 2.4s infinite; will-change: transform; }
   .strip .copy.next { animation: land-copy 2.4s infinite; will-change: transform, opacity; }
   .strip .copy.top.next { animation-name: land-copy-top; }
@@ -617,7 +616,6 @@ details[open] > summary::after { transform: translateY(2px) rotate(225deg); }
   .highlights article:first-child { grid-column: 1 / -1; }
 }
 @media (min-width: 900px) {
-  .commands li { grid-template-columns: 5fr 7fr auto; }
   /* The title on one side and its text on the other, like the questions on the home page. */
   .post-card.first { grid-column: 1 / -1; display: grid; grid-template-columns: 7fr 5fr; gap: 48px; align-items: center; }
   .post-card.first > div { padding: 0; }
