@@ -143,7 +143,7 @@ internal sealed class PreviewPane : Border
         if (isCode)
             block.FontFamily = Code;
         block.LineHeight = isCode ? 18 : 20;
-        int found = _query.Trim().Length > 0 && TextRules.Places(text, _query) is [var first, ..] ? first.Start : 0;
+        int found = _query.Trim().Length > 0 && TextRules.PlaceOf(text, _query, out _) is { } place ? place : 0;
         // A part of a long one, with what was searched for in it.
         int from = text.Length <= MostLetters || found < MostLetters - 1000 ? 0 : text.LastIndexOf('\n', found - 500, 400) is >= 0 and var line ? line + 1 : found - 500;
         int to = Math.Min(text.Length, from + MostLetters);

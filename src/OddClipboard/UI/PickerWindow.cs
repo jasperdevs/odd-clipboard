@@ -81,6 +81,9 @@ internal sealed partial class PickerWindow : BareWindow
     private readonly DispatcherTimer _forget = new() { Interval = TimeSpan.FromMinutes(1) };
     private bool _typedSince;
 
+    /// <summary>What the line at the bottom says until the next key.</summary>
+    private string? _note;
+
     public PickerWindow(Running running)
     {
         _running = running;
@@ -412,7 +415,8 @@ internal sealed partial class PickerWindow : BareWindow
         Refresh(selectFirst: true, atOnce: true);
         if (IndexOf(_shown, id) is >= 0 and var at)
             Select(at);
-        _status.Text = Parts.T("Saved");
+        _note = Parts.T("Saved");
+        ShowStatus();
     }
 
     // For pictures of it and tests
@@ -459,7 +463,7 @@ internal sealed partial class PickerWindow : BareWindow
         if (_menu is { } menu)
             menu.IsOpen = false;
         Hide();
-        _sayDeleted = false;
+        (_sayDeleted, _note) = (false, null);
         if (_deleted.Count > 0)
             _forget.Start();
         _preview.Clear();
@@ -948,7 +952,7 @@ internal sealed partial class PickerWindow : BareWindow
             Task.Run(() =>
             {
                 foreach (var entry in entries)
-                    if (version == _version && TextRules.Places(entry.Text, query).Count == 0 && TextRules.Around(_running.History.WholeText(entry), query, 120) is { } around)
+                    if (version == _version && !(TextRules.PlaceOf(entry.Text, query, out bool hasAll) is not null && hasAll) && TextRules.Around(_running.History.WholeText(entry), query, 120) is { } around)
                         OnRow(entry.Id, version, row => row.ShowWords(around, query));
             });
     }
@@ -996,7 +1000,8 @@ internal sealed partial class PickerWindow : BareWindow
         var settings = _running.Settings.Current;
         string? problem = _running.Keeper.Clipboard.Problem;
         _status.ToolTip = problem is null ? null : Parts.T(problem);
-        _status.Text = _deleted is [.., var deleted] && !_typedSince && _sayDeleted ? Parts.Count(deleted.Items.Count, "Deleted", "{0} deleted") + "  ·  " + Parts.T("{0} brings it back", HotkeyFormatter.Shown("Ctrl+Z"))
+        _status.Text = _note is { } note ? note
+            : _deleted is [.., var deleted] && !_typedSince && _sayDeleted ? Parts.Count(deleted.Items.Count, "Deleted", "{0} deleted") + "  ·  " + Parts.T("{0} brings it back", HotkeyFormatter.Shown("Ctrl+Z"))
             : _marked.Count > 0 ? Parts.Count(_marked.Count, "1 marked", "{0} marked") + "  ·  " + Parts.T("Enter pastes them in this order")
             : settings.IsPausedNow ? settings.PausedUntil is { } until ? Parts.T("Paused until {0}", until.ToLocalTime().ToString("t", LocalizationService.CurrentCulture)) : Parts.T("Paused. New copies are not kept.")
             : problem is not null ? Parts.T("Not every copy can be kept here")
@@ -1074,6 +1079,12 @@ internal sealed partial class PickerWindow : BareWindow
 
     private void KeyPressed(object sender, KeyEventArgs e)
     {
+        if (_note is not null)
+        {
+            _note = null;
+            ShowStatus();
+        }
+
         var key = e.Key == Key.System ? e.SystemKey : e.Key;
         var held = Keyboard.Modifiers;
         bool control = held == ModifierKeys.Control, none = held == ModifierKeys.None, isEmpty = _search.Text.Length == 0;

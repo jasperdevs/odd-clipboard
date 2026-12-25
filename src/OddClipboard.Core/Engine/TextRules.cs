@@ -118,7 +118,7 @@ public static partial class TextRules
         foreach (var word in query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Distinct().Take(8))
         {
             int before = places.Count;
-            for (int at = 0; at < text.Length && places.Count < 50;)
+            for (int at = 0; at < text.Length && places.Count - before < 50;)
             {
                 int found = compare.IndexOf(text.AsSpan(at), word, System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace, out int length);
                 if (found < 0 || length == 0)
@@ -195,14 +195,42 @@ public static partial class TextRules
         return last.Min();
     }
 
+    /// <summary>
+    /// Where a text shows best why it was found: where the words are next to each other, or else the one that is there the
+    /// fewest times. Null when none is in it.
+    /// </summary>
+    /// <param name="hasAll">Whether all words are in it.</param>
+    public static int? PlaceOf(string text, string query, out bool hasAll)
+    {
+        hasAll = true;
+        var words = query.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Distinct().Take(8).ToArray();
+        if (words.Length < 2 || Searcher.PatternOf(query) is not null)
+        {
+            var places = Places(text, query);
+            hasAll = places.Count > 0;
+            return hasAll ? places[0].Start : null;
+        }
+
+        int together = System.Globalization.CultureInfo.InvariantCulture.CompareInfo.IndexOf(text, string.Join(' ', words), System.Globalization.CompareOptions.IgnoreCase | System.Globalization.CompareOptions.IgnoreNonSpace);
+        if (together >= 0)
+            return together;
+        (int Count, int Start)? rarest = null;
+        foreach (var word in words)
+            if (Places(text, word) is not [var first, ..] places)
+                hasAll = false;
+            else if (rarest is null || places.Count < rarest.Value.Count)
+                rarest = (places.Count, first.Start);
+        return rarest?.Start;
+    }
+
     /// <summary>The line around the first word of a search, for a long text that starts with something else. Null when it is not in it.</summary>
     public static string? Around(string text, string query, int limit)
     {
-        if (Places(text, query) is not [var first, ..])
+        if (PlaceOf(text, query, out _) is not { } place)
             return null;
-        int start = Math.Max(0, first.Start - 24);
+        int start = Math.Max(0, place - 24);
         // From the start of a word, if there is one near.
-        while (start > 0 && start < first.Start && !char.IsWhiteSpace(text[start - 1]))
+        while (start > 0 && start < place && !char.IsWhiteSpace(text[start - 1]))
             start++;
         return (start > 0 ? "…" : "") + OneLineOf(text[start..Math.Min(text.Length, start + limit * 2)], limit);
     }

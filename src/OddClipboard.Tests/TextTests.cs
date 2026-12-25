@@ -111,6 +111,8 @@ public class TextTests
         }
 
         Assert.Empty(Searcher.Find(history.Entries, "9001", history));
+        Assert.Contains("Line 4155: a cup", TextRules.Around(lines, "line 4155:", 60));
+        Assert.Contains("4155", TextRules.Around(lines, "4155 coffee", 60));
     }
 
     [Fact]

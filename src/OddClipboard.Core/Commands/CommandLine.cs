@@ -337,7 +337,7 @@ public static partial class CommandLine
     private static string Shown(Call call, ClipEntry entry)
     {
         string what = entry.IsSensitive && !call.Has("secrets") ? "[hidden]"
-            : entry.Kind == ClipKind.Image ? $"[{entry.Width} × {entry.Height}] {entry.PictureText}"
+            : entry.Kind == ClipKind.Image ? $"[{entry.Width} × {entry.Height}] {TextRules.OneLine(entry.PictureText ?? "", 80)}"
             : entry.IsSnippet && entry.Title is not null ? $"{entry.Title}: {TextRules.OneLine(entry.Text, 80)}" : entry.Kind == ClipKind.Files && !entry.Text.Contains('\n') ? entry.Text : TextRules.OneLine(entry.Line, 100);
         return Call.ForTerminal($"{entry.Id,6}  {entry.Copied.ToLocalTime():yyyy-MM-dd HH:mm}  {(entry.IsPinned ? "*" : " ")} {what}".TrimEnd());
     }
