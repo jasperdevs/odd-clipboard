@@ -147,7 +147,7 @@ Test-Paste '3-flash' {
     Start-Process cmd -ArgumentList '/c', 'ping -n 1 127.0.0.1 >nul' -Wait
 }
 Write-Host "TRY $(Get-Content "$data\logs\*.log" | Select-String 'Something flashed up')"
-$copies = oddclipboard list 50 --json | ConvertFrom-Json
+$copies = oddclipboard list 50 --json | ForEach-Object { $_ | ConvertFrom-Json }
 $plants = ($copies | Where-Object text -like '*plants*').id
 $link = ($copies | Where-Object text -like '*example.com*').id
 Test-Arrives '3-in-turn' 'Zoë ordered three plants[\s\S]*https://example\.com' {

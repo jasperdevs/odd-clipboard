@@ -91,7 +91,7 @@ arrives() {
     wait_for "$name: arrived" 10 eval "tr '\n' ' ' < '$file' | grep -q '$words'"
     kill $window
 }
-id_of() { "$program" list 50 --json 2> /dev/null | python3 -c 'import json, sys; print(next(one["id"] for one in json.load(sys.stdin) if sys.argv[1] in (one.get("text") or "")))' "$1"; }
+id_of() { "$program" list 50 --json 2> /dev/null | python3 -c 'import json, sys; print(next(one["id"] for one in map(json.loads, sys.stdin) if sys.argv[1] in (one.get("text") or "")))' "$1"; }
 in_turn() { tell paste "$plants" "$link" --in-turn; sleep 2; pastes; sleep 2; look 3-in-turn; pastes; }
 
 start
