@@ -1,0 +1,48 @@
+name: Speed
+
+# Measures the main jobs, and OddClipboard next to other apps. Started by hand. docs-internal/SPEED.md has the numbers.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  jobs:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-22.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    name: Main jobs (${{ matrix.os }})
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - run: |
+          rustup toolchain install 1.95.0 --profile minimal
+          rustup default 1.95.0
+          dotnet run -c Release --project src/OddClipboard.Speed -- 10000 --before
+
+  compare:
+    runs-on: windows-latest
+    name: Next to other apps
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+      - run: |
+          rustup toolchain install 1.95.0 --profile minimal
+          rustup default 1.95.0
+          dotnet publish src/OddClipboard/OddClipboard.csproj -c Release -r win-x64 -p:PublishSingleFile=true -o published
+      - run: scripts/check/compare.ps1 published

@@ -76,7 +76,6 @@ internal sealed partial class Running : IDisposable
         Settings.Changed += () => OnWindows(SettingsChanged);
         Keeper.Start();
 
-        _picker = new PickerWindow(this);
         _tray = new Tray(this);
         SingleInstance.Listen(pipe => OpenPlace.Answer(this, pipe));
         var missing = TakeShortcuts();
@@ -111,6 +110,7 @@ internal sealed partial class Running : IDisposable
             Pictures.Add(entry);
         ShowNews();
         Log.Info("start", $"Ready after {(DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalMilliseconds:0} ms");
+        _dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => (_picker ??= new PickerWindow(this)).Prepare()); // the app is there before its window
         _ = LookForUpdatesNowAndThen();
         RestSoon();
     }
@@ -155,15 +155,14 @@ internal sealed partial class Running : IDisposable
     /// <summary>Opens the window, or closes it when it is open: the same shortcut does both.</summary>
     public void ShowPicker()
     {
-        if (_picker is not { } picker)
-            return;
+        var time = System.Diagnostics.Stopwatch.StartNew();
+        var picker = _picker ??= new PickerWindow(this);
         if (picker.IsVisible)
         {
             picker.Dismiss();
             return;
         }
 
-        var time = System.Diagnostics.Stopwatch.StartNew();
         picker.Open(Paster.FindTarget());
         if (Measures) // after it was drawn
             _dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, () => Log.Info("window", $"Open after {time.ElapsedMilliseconds} ms"));
@@ -333,7 +332,7 @@ internal sealed partial class Running : IDisposable
 
     private void Rest()
     {
-        if (Application.Current.Windows.Cast<Window>().Any(window => window.IsActive))
+        if (Application.Current.Windows.Cast<Window>().Any(window => window.IsVisible && window.IsActive))
             return; // tried again in a moment
         _rest.Stop();
         Task.Run(() =>

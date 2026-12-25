@@ -240,6 +240,25 @@ internal sealed partial class PickerWindow : BareWindow
 
     partial void TakeKeyboard();
 
+    /// <summary>
+    /// Does everything that takes long the first time, while nobody waits, and without a window on the screen. The first
+    /// press of the shortcut is then as quick as the others.
+    /// </summary>
+    public void Prepare()
+    {
+        if (IsVisible)
+            return;
+        ApplyScale();
+        WindowPlacement.MoveTo(this, System.Windows.Forms.Screen.FromPoint(System.Windows.Forms.Cursor.Position).WorkingArea);
+        Refresh(selectFirst: true, atOnce: true);
+        var size = new System.Windows.Size(Width, Height);
+        _content.Measure(size);
+        _content.Arrange(new Rect(0, 0, size.Width, size.Height));
+        _content.UpdateLayout();
+        _shown = [];
+        _list.Items.Clear();
+    }
+
     // For pictures of it and tests
     internal void TypeForPicture(string text) => _search.Text = text;
     internal void MarkForPicture(int count)

@@ -40,8 +40,9 @@ function Wait-For([string] $What, [scriptblock] $Test, [int] $Seconds = 30) {
     Write-Host "TRY ok: $What ($([int]$time.ElapsedMilliseconds) ms)"
 }
 
-# New Windows machines ask about privacy first, above every other window.
-Stop-Process -Name WWAHost -Force -ErrorAction SilentlyContinue
+# New Windows machines ask about privacy and about Linux, above every other window.
+function Close-Others { Stop-Process -Name WWAHost, wsl, WindowsTerminal -Force -ErrorAction SilentlyContinue }
+Close-Others
 
 function Get-App { Get-Process OddClipboard -ErrorAction SilentlyContinue }
 # Set after installing, to what a new terminal finds.
@@ -53,6 +54,7 @@ function Test-Paste([string] $Name, [scriptblock] $Open) {
     $file = Join-Path $env:RUNNER_TEMP "$Name.txt"
     Remove-Item $file -ErrorAction SilentlyContinue
     # The Start menu of a new Windows machine is open by itself, and would get the keys.
+    Close-Others
     [Windows.Forms.SendKeys]::SendWait('{ESC}')
     Start-Sleep 1
     $window = Start-Process python -ArgumentList 'scripts/check/target.py', $file -NoNewWindow -PassThru

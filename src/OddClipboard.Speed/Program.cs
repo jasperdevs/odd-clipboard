@@ -1,5 +1,6 @@
 // Measures the main jobs with made-up copies in a folder of its own, and never touches a clipboard:
 //   dotnet run -c Release --project src/OddClipboard.Speed -- [copies] [--before] [--json]
+// With --fill <folder> it only makes a history there, for ODDCLIPBOARD_DATA.
 // With --before it also measures what was done in C# before it moved to Rust.
 using System.Diagnostics;
 using System.Globalization;
@@ -9,6 +10,14 @@ using OddClipboard;
 using OddClipboard.Tests;
 
 int copies = args.Select(word => int.TryParse(word, out int number) ? number : 0).FirstOrDefault(number => number > 0) is var asked and > 0 ? asked : 10_000;
+if (Array.IndexOf(args, "--fill") is var fill and >= 0)
+{
+    using var filled = History.Open(args[fill + 1], OddClipboard.Platform.Systems.OpenKeyStore(args[fill + 1]));
+    foreach (var text in MadeUp.Texts(copies))
+        filled.Add(ClipContent.FromText(text), "Notes");
+    return;
+}
+
 string folder = Path.Combine(Path.GetTempPath(), "oddclipboard-speed-" + Environment.ProcessId);
 Directory.CreateDirectory(folder);
 var results = new List<(string What, double[] Times, string Note)>();

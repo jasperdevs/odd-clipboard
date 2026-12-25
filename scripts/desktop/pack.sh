@@ -22,7 +22,11 @@ processor=${rid#*-}
 
 rm -rf "$work"
 mkdir -p "$out"
-dotnet publish src/OddClipboard.Desktop -c Release -r "$rid" --self-contained -p:Version="$version" -o "$work/publish"
+# On a Mac all of .NET goes into the one program. Its loose files would have their signatures in attributes, which an
+# update loses, and then macOS says that OddClipboard is not signed.
+single=false
+[[ $rid = osx-* ]] && single=true
+dotnet publish src/OddClipboard.Desktop -c Release -r "$rid" --self-contained -p:PublishSingleFile=$single -p:DebugType=none -p:Version="$version" -o "$work/publish"
 
 options=(--packId JasperDevs.OddClipboard --packVersion "$version" --packTitle OddClipboard --packAuthors jasperdevs --mainExe OddClipboard
     --channel "$rid" --runtime "$rid" --releaseNotes docs/CHANGELOG.md --outputDir "$out")
@@ -36,6 +40,9 @@ osx-*)
     app=$work/OddClipboard.app
     mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
     cp -R "$work/publish/." "$app/Contents/MacOS/"
+    mv "$app/Contents/MacOS/Localization" "$app/Contents/Resources/"
+    ln -s ../Resources/Localization "$app/Contents/MacOS/Localization"
+    ls -l "$app/Contents/MacOS"
     # macOS gives its newest look, Liquid Glass, only to programs that say they were made for it. This number is where
     # it looks, and the one of .NET is older. The first number is the oldest macOS that OddClipboard starts on.
     vtool -set-build-version macos 12.0 26.0 -replace -output "$app/Contents/MacOS/OddClipboard" "$app/Contents/MacOS/OddClipboard"
