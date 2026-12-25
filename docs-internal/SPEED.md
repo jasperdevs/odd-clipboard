@@ -102,7 +102,8 @@ A command takes 23 ms on Windows while the app is open and 197 to 244 ms while i
 - **The first start on the Intel Mac** is slow in the same way, 6.1 s.
 - **On Linux and the Intel Mac it needs 39 to 45 MB,** and the goal is 35. It draws with Avalonia there and brings its own
   .NET.
-- **On Apple silicon it needs 119 MB,** more than three times the goal. The trial of the package prints what it is made of.
+- **On Apple silicon it needs 119 MB,** more than three times the goal. 103 MB of it is memory taken straight from
+  the system, as .NET does, and about 9 MB is what the app keeps itself. Why it is so much more than on Intel is not known yet.
 - **It wakes once a minute** for the copies that may only stay for minutes and for the days that are over. In eight
   measured minutes it took 0 ms six times, and 16 and 47 ms once each.
 - **The computer of the owner** was in use by other programs all the time, so its numbers are not in the tables. On an Intel
