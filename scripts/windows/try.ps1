@@ -82,6 +82,19 @@ function Test-Paste([string] $Name, [scriptblock] $Open) {
     } finally { Stop-Process $window -Force -ErrorAction SilentlyContinue }
 }
 
+# Does something while another program is in front, and these words have to be in it afterwards.
+function Test-Arrives([string] $Name, [string] $Words, [scriptblock] $Do) {
+    $file = Join-Path $env:RUNNER_TEMP "$Name.txt"
+    Remove-Item $file -ErrorAction SilentlyContinue
+    $window = Start-Process python -ArgumentList 'scripts/check/target.py', $file -NoNewWindow -PassThru
+    try {
+        Wait-For "$Name`: the other window is there" { Test-Path $file }
+        Start-Sleep 1
+        & $Do
+        Wait-For "$Name`: arrived" { (Get-Content $file -Raw -Encoding utf8) -match $Words } 10
+    } finally { Stop-Process $window -Force -ErrorAction SilentlyContinue }
+}
+
 # Install
 $setup = Get-ChildItem $Old -Filter '*Setup*.exe' | Select-Object -First 1
 $time = [Diagnostics.Stopwatch]::StartNew()
@@ -134,6 +147,25 @@ Test-Paste '3-flash' {
     Start-Process cmd -ArgumentList '/c', 'ping -n 1 127.0.0.1 >nul' -Wait
 }
 Write-Host "TRY $(Get-Content "$data\logs\*.log" | Select-String 'Something flashed up')"
+$copies = oddclipboard list 50 --json | ConvertFrom-Json
+$plants = ($copies | Where-Object text -like '*plants*').id
+$link = ($copies | Where-Object text -like '*example.com*').id
+Test-Arrives '3-in-turn' 'Zoë ordered three plants[\s\S]*https://example\.com' {
+    Send-Command paste $plants $link --in-turn
+    Start-Sleep 2
+    Send-Keys 0x11, 0x56
+    Start-Sleep 2
+    Save-Screen '3-in-turn'
+    Send-Keys 0x11, 0x56
+}
+Test-Arrives '3-type' 'Zoë ordered three plants' { Send-Command paste $plants --type }
+# The keys of the shortcut stay down, V goes to the second one, and letting go pastes it.
+Test-Arrives '3-hold' 'https://example\.com' {
+    [Try.Keys]::keybd_event(0x5B, 0, 0, [UIntPtr]::Zero)
+    foreach ($i in 1, 2) { Send-Keys 0x56; Start-Sleep 1 }
+    Save-Screen '3-hold'
+    [Try.Keys]::keybd_event(0x5B, 0, 2, [UIntPtr]::Zero)
+}
 Send-Command open settings
 Start-Sleep 3
 Save-Screen '4-settings'

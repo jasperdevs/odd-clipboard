@@ -20,6 +20,8 @@ if [ "$(uname)" = Darwin ]; then
     copy() { printf %s "$1" | LC_CTYPE=UTF-8 pbcopy; }
     write() { timeout 20 osascript -e "tell application \"System Events\" to keystroke \"$1\""; }
     enter() { timeout 20 osascript -e 'tell application "System Events" to key code 36'; }
+    pastes() { timeout 20 osascript -e 'tell application "System Events" to keystroke "v" using command down'; }
+    hold() { timeout 20 osascript -e 'tell application "System Events"' -e 'key down {command, shift}' -e 'key code 9' -e 'delay 1' -e 'key code 9' -e 'delay 1' -e 'key up {command, shift}' -e 'end tell'; }
     shortcut() { timeout 20 osascript -e 'tell application "System Events" to keystroke "v" using {command down, shift down}'; }
 else
     data=${XDG_DATA_HOME:-$HOME/.local/share}/OddClipboard
@@ -27,6 +29,8 @@ else
     copy() { printf %s "$1" | xclip -selection clipboard; }
     write() { xdotool type --delay 60 "$1"; }
     enter() { xdotool key Return; }
+    pastes() { xdotool key ctrl+v; }
+    hold() { xdotool keydown ctrl keydown alt key v; sleep 1; xdotool key v; sleep 1; look 3-hold; xdotool keyup alt keyup ctrl; }
     shortcut() { xdotool key ctrl+alt+v; }
 fi
 
@@ -75,6 +79,21 @@ paste() {
     kill $window
 }
 
+# arrives <name> <words> <what is done...>: while another program is in front, and the words have to be in it afterwards
+arrives() {
+    local name=$1 words=$2 file=$work/$1.txt
+    shift 2
+    if [ "$(uname)" = Darwin ]; then swift scripts/check/target.swift "$file" & else python3 scripts/check/target.py "$file" & fi
+    local window=$!
+    wait_for "$name: the other window is there" 60 test -e "$file"
+    sleep 2
+    "$@"
+    wait_for "$name: arrived" 10 eval "tr '\n' ' ' < '$file' | grep -q '$words'"
+    kill $window
+}
+id_of() { "$program" list 50 --json 2> /dev/null | python3 -c 'import json, sys; print(next(one["id"] for one in json.load(sys.stdin) if sys.argv[1] in (one.get("text") or "")))' "$1"; }
+in_turn() { tell paste "$plants" "$link" --in-turn; sleep 2; pastes; sleep 2; look 3-in-turn; pastes; }
+
 start
 wait_for "started" 30 running
 sleep 8
@@ -99,6 +118,10 @@ sleep 1
 wait_for "the copies are in the history" 20 remembers plants
 paste 2-command tell open
 paste 3-shortcut shortcut
+plants=$(id_of plants) link=$(id_of example.com)
+arrives 3-in-turn 'Zoë ordered three plants.*https://example.com' in_turn
+arrives 3-type 'Zoë ordered three plants' tell paste "$plants" --type
+arrives 3-hold 'https://example.com' hold
 tell open settings
 sleep 4
 look 4-settings
