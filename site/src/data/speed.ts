@@ -5,13 +5,12 @@
  */
 export type Speed = { what: string; how: string; source: string; runs: { name: string; ms: number }[] };
 
-/**
- * The part "Fast" of the home page. It is not there while this is empty, and then the site does not say "fast" anywhere.
- * Only measured numbers. An example:
- *   {
- *     what: "Searching 10,000 copies", source: "https://github.com/jasperdevs/odd-clipboard/blob/main/docs/speed.md",
- *     how: "Measured on December 24, 2026, on (the computer) with Windows 11. The middle of 5 runs.",
- *     runs: [{ name: "OddClipboard 1.0.0", ms: 8 }, { name: "Other App 3.2", ms: 1400 }],
- *   },
- */
-export const speeds: Speed[] = [];
+const source = "https://github.com/jasperdevs/odd-clipboard/blob/main/docs-internal/SPEED.md";
+const on = (processor: string) => `Measured on December 25, 2026, on a computer of GitHub with 4 threads of an AMD EPYC ${processor}, with Windows Server 2025.`;
+
+/** The part "Fast" of the home page. Only measured numbers, the same as between the marks in docs-internal/SPEED.md. */
+export const speeds: Speed[] = [
+  { what: "Finding “cofee” among 10,000 copies", source, how: `${on("7763")} The middle of 15 searches.`, runs: [{ name: "OddClipboard 0.1.0", ms: 4.6 }] },
+  { what: "From the shortcut to the open window", source, how: `${on("9V45")} The middle of 20 times. CopyQ 17 took 31 ms, and Ditto 3.25 took 3 ms.`, runs: [{ name: "OddClipboard 0.1.0", ms: 45 }] },
+  { what: "Keeping a screenshot in 4K", source, how: `${on("7763")} The middle of 5 times.`, runs: [{ name: "OddClipboard 0.1.0", ms: 56 }] },
+];

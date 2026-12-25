@@ -31,7 +31,7 @@ export default function Comparison() {
               <th scope="row">{t(feature)}</th>
               {cells.map(([mark, note], i) => (
                 <td key={apps[i]}>
-                  <span className={mark ?? (note === "c.unknown" ? "unknown" : "fact")}>
+                  <span className={mark ?? (note === "c.unknown" || note === "c.unmeasured" ? "unknown" : "fact")}>
                     {mark && marks[mark]}
                     <span className="note" dir={note && !isKey(note) ? "ltr" : undefined}>
                       {note ? (isKey(note) ? t(note) : note) : mark && t(`c.${mark}`)}

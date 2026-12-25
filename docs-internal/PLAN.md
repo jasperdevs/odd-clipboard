@@ -14,9 +14,9 @@ What is done, what is next, and what was decided on the way. Kept current.
 | Pasting on KDE Plasma with Wayland | Copies are checked. Pasting is not: the runner's KDE has no portal for it |
 | Packages, installed, updated and used on Actions, and removed on Windows | Done for all six |
 | Website | Done: [jasperdevs.github.io/odd-clipboard](https://jasperdevs.github.io/odd-clipboard/) |
-| Review by someone who did not build it | Done, all 24 findings fixed |
-| Speed measured, slowest parts in Rust | Next, see SPEED.md |
-| Release 0.1.0 | After that |
+| Two reviews by someone who did not build it | Done, all 24 and 11 findings fixed |
+| Speed measured, slowest parts in Rust | Done: [SPEED.md](SPEED.md) |
+| Release 0.1.0 | Next, see [releases](https://github.com/jasperdevs/odd-clipboard/releases) |
 
 ## Decisions
 

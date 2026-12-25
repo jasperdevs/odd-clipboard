@@ -204,6 +204,8 @@
   "c.plain": "Pastes as plain text",
   "c.apps": "Ctrl+Shift+V in some apps",
   "c.command": "With a command you add",
+  "c.opens": "Its window opens in",
+  "c.unmeasured": "Not measured",
   "c.sync": "Syncs between devices",
   "c.microsoft": "With a Microsoft account",
   "c.network": "On your own network",

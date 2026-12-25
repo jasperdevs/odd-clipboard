@@ -11,6 +11,7 @@
     ["c.encrypted", ["yes"], [null, "c.unknown"], ["no", "c.asked"], ["partly", "c.password"], [null, "c.unknown"], [null, "c.unknown"]],
     ["c.secrets", ["yes"], ["yes"], ["yes"], ["yes"], ["yes"], ["yes"]],
     ["c.plain", ["yes"], ["partly", "c.apps"], ["yes"], ["partly", "c.command"], ["yes"], ["yes"]],
+    ["c.opens", [null, "45 ms"], [null, "c.unmeasured"], [null, "3 ms"], [null, "31 ms"], [null, "c.unmeasured"], [null, "c.unmeasured"]],
     ["c.sync", ["no"], ["yes", "c.microsoft"], ["yes", "c.network"], ["partly", "c.folder"], [null, "c.unknown"], ["yes", "c.icloud"]]
   ],
   "sources": [
