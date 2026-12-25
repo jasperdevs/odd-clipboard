@@ -83,6 +83,7 @@ internal sealed class PasteQueue(Running running)
         string text = Parts.T("{0} pastes this next:", HotkeyFormatter.Shown("Ctrl+V")) + "\n" + TextRules.OneLine(next, 60);
         if (_window is null)
         {
+            MessageWindow.MakeRoom();
             _window = new MessageWindow(title, text, "Stop", Stop, stays: true);
             _window.Closed += (_, _) =>
             {

@@ -193,7 +193,7 @@
   "sys.linux": "Most distributions. With X11, everything works. With Wayland it depends on your desktop.",
   "sys.linux.2": "With Wayland on GNOME, KDE Plasma, Sway, and other wlroots desktops, it sees everything you copy. It needs no extension.",
   "sys.linux.3": "Sway and other wlroots desktops let it paste right away. GNOME and KDE Plasma ask once if it may press keys. Until you allow that it only copies, and you press Ctrl+V. We have not tested pasting on KDE Plasma yet.",
-  "sys.linux.4": "Wayland doesn't tell apps where you are typing or which app you copied from. So the window opens next to the mouse or where your desktop puts it. Leaving out apps doesn't work there.",
+  "sys.linux.4": "Wayland doesn't tell apps where you are typing or which app you copied from. So the window opens next to the mouse or where your desktop puts it. Leaving out apps and typing a copy out don't work there.",
   "sys.linux.5": "To find words in pictures, install Tesseract with your software manager.",
   "sys.unsigned": "We don't pay for certificates from Microsoft and Apple. So both show a warning when you open OddClipboard for the first time.",
   "sys.unsigned.windows": "When Windows says it protected your PC, choose More info, then Run anyway.",

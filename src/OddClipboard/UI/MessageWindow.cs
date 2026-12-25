@@ -16,10 +16,12 @@ internal sealed partial class MessageWindow : BareWindow
 {
     private static MessageWindow? _open;
     private readonly DispatcherTimer _time;
+    private readonly bool _stays;
     private readonly TextBlock _heading, _message;
 
     internal MessageWindow(string title, string text, string? action, Action? clicked, bool stays = false)
     {
+        _stays = stays;
         Title = Parts.T(title);
         SizeToContent = SizeToContent.WidthAndHeight;
         ResizeMode = ResizeMode.NoResize;
@@ -100,11 +102,16 @@ internal sealed partial class MessageWindow : BareWindow
         _open.Show();
     }
 
+    /// <summary>The last message goes, for one that stays.</summary>
+    public static void MakeRoom() => _open?.Close();
+
     partial void NeverInFront();
 
     private void PutInCorner()
     {
         var area = WindowPlacement.WorkAreaOf(this);
-        WindowPlacement.Put(this, area.Right - ActualWidth - 8, area.Bottom - ActualHeight - 8);
+        // Above the one that stays, and not on top of it.
+        double below = System.Windows.Application.Current?.Windows.OfType<MessageWindow>().Where(other => other != this && !_stays && other is { _stays: true, IsVisible: true }).Sum(other => other.ActualHeight + 8) ?? 0;
+        WindowPlacement.Put(this, area.Right - ActualWidth - 8, area.Bottom - ActualHeight - 8 - below);
     }
 }
