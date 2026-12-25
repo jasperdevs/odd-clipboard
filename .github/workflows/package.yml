@@ -4,7 +4,7 @@ name: Packages
 on:
   push:
     branches: [main]
-    paths: ['scripts/**', '.github/workflows/package.yml', 'Directory.Build.props', 'src/**/*.csproj', 'command/**', 'core/**']
+    paths: ['global.json', 'scripts/**', '.github/workflows/package.yml', 'Directory.Build.props', 'src/**/*.csproj', 'command/**', 'core/**']
   workflow_call:
   workflow_dispatch:
     inputs:
