@@ -11,6 +11,9 @@
 
   <ItemGroup>
     <ProjectReference Include="..\OddClipboard.Core\OddClipboard.Core.csproj" />
+    <Compile Include="..\OddClipboard.Tests\Before\Pictures.cs" Link="Pictures.cs" />
   </ItemGroup>
+
+  <Import Project="..\..\core\csharp\Native.targets" />
 
 </Project>

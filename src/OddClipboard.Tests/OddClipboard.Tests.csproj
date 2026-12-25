@@ -14,4 +14,7 @@
     <Using Include="Xunit" />
     <ProjectReference Include="..\OddClipboard.Core\OddClipboard.Core.csproj" />
   </ItemGroup>
+
+  <Import Project="..\..\core\csharp\Native.targets" />
+
 </Project>

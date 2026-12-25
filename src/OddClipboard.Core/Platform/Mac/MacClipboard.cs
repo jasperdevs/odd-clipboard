@@ -144,7 +144,7 @@ internal sealed class MacClipboard : IClipboard
 
     private byte[]? ReadPicture(HashSet<string> types)
     {
-        if (types.Contains(PngType) && Get(PngType) is { } png && Png.TryReadSize(png, out _, out _))
+        if (types.Contains(PngType) && Get(PngType) is { } png && PictureFiles.TryReadSize(png, out _, out _))
             return png;
         foreach (var type in (string[])[Tiff, "public.heic", "public.jpeg"])
             if (types.Contains(type) && Apple.Send(_board, "dataForType:", Apple.Text(type)) is var data && data != 0)
@@ -207,7 +207,7 @@ internal sealed class MacClipboard : IClipboard
                 case ClipFormats.Png:
                     yield return (PngType, format.Data);
                     // Older programs only know this one.
-                    if (Png.TryReadSize(format.Data, out int width, out int height) && (long)width * height < 20_000_000 && Convert(Apple.Data(format.Data), 0) is { } tiff)
+                    if (PictureFiles.TryReadSize(format.Data, out int width, out int height) && (long)width * height < 20_000_000 && Convert(Apple.Data(format.Data), 0) is { } tiff)
                         yield return (Tiff, tiff);
                     break;
                 default:

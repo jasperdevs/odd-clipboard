@@ -38,6 +38,7 @@ unsafe extern "system" {
     fn OpenProcessToken(process: Handle, access: u32, token: *mut Handle) -> i32;
     fn GetTokenInformation(token: Handle, what: u32, to: *mut c_void, size: u32, needed: *mut u32) -> i32;
     fn EqualSid(a: *const c_void, b: *const c_void) -> i32;
+    fn IsWellKnownSid(sid: *const c_void, kind: i32) -> i32;
 }
 
 #[link(name = "user32")]
@@ -132,6 +133,7 @@ fn is_ours(file: &File) -> bool {
     const TOKEN_QUERY: u32 = 8;
     const TOKEN_USER: u32 = 1;
     const TOKEN_OWNER: u32 = 4;
+    const BUILTIN_ADMINISTRATORS: i32 = 26;
     let (mut owner, mut all, mut token) = (null_mut(), null_mut(), null_mut());
     // SAFETY: all pointers are to variables here. Both structures begin with a pointer to a SID that lies in the same
     // block, which is aligned for pointers. What Windows allocated is given back once, after its last use.
@@ -139,7 +141,8 @@ fn is_ours(file: &File) -> bool {
         if GetSecurityInfo(file.as_raw_handle(), KERNEL_OBJECT, OWNER, &raw mut owner, null_mut(), null_mut(), null_mut(), &raw mut all) != 0 {
             return false;
         }
-        let mut ours = false;
+        // An administrator who started the app as one. Whoever is that can read everything here anyway.
+        let mut ours = IsWellKnownSid(owner, BUILTIN_ADMINISTRATORS) != 0;
         if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &raw mut token) != 0 {
             // For an administrator both are different, and what they make belongs to one or the other.
             for what in [TOKEN_USER, TOKEN_OWNER] {

@@ -9,9 +9,9 @@ namespace OddClipboard.Services;
 /// Only one OddClipboard runs for each user. Another one passes on what it was told and leaves. That is how the command
 /// line reaches the open app, and how a desktop without shortcuts for apps opens the window.
 /// </summary>
-internal static class SingleInstance
+internal static partial class SingleInstance
 {
-    private const int AtOnce = 8;
+    private const int AtOnce = 64;
     private static string LockFile => Path.Combine(AppPaths.Data, "running.lock");
     private static FileStream? _lock;
     private static CancellationTokenSource? _stop;
@@ -74,28 +74,30 @@ internal static class SingleInstance
 
     private static async Task ListenAsync(Action<Stream> answer, CancellationToken stop)
     {
+        NamedPipeServerStream? pipe = null;
         while (!stop.IsCancellationRequested)
         {
-            NamedPipeServerStream? pipe = null;
             try
             {
-                pipe = Open(PipeName(AppPaths.Data));
+                pipe ??= Open(PipeName(AppPaths.Data));
                 await pipe.WaitForConnectionAsync(stop).ConfigureAwait(false);
+                // The next one is there before this one can end. In between, those who wait would be turned away.
                 var one = pipe;
                 pipe = null;
+                pipe = Open(PipeName(AppPaths.Data));
                 _ = Task.Factory.StartNew(() => Serve(one, answer), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
             }
             catch (OperationCanceledException) { }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
                 Log.Warning("commands", ex.Message);
+                pipe?.Dispose();
+                pipe = null;
                 await Task.Delay(500, CancellationToken.None).ConfigureAwait(false);
             }
-            finally
-            {
-                pipe?.Dispose();
-            }
         }
+
+        pipe?.Dispose();
     }
 
     private static void Serve(NamedPipeServerStream pipe, Action<Stream> answer)
@@ -164,10 +166,13 @@ internal static class SingleInstance
     /// <summary>The open app, or null when none answers.</summary>
     public static NamedPipeClientStream? Reach(TimeSpan wait)
     {
-        var pipe = new NamedPipeClientStream(".", PipeName(AppPaths.Data), PipeDirection.InOut, PipeOptions.CurrentUserOnly);
+        // On Windows .NET would only take an owner that is written the same way, and administrators have two.
+        var pipe = new NamedPipeClientStream(".", PipeName(AppPaths.Data), PipeDirection.InOut, OperatingSystem.IsWindows() ? PipeOptions.None : PipeOptions.CurrentUserOnly);
         try
         {
             pipe.Connect(wait);
+            if (!IsOurs(pipe))
+                throw new UnauthorizedAccessException("Another user answers in the place of OddClipboard.");
             // Whoever started this one is in front. Without passing that on, Windows would not give the window the keyboard.
             if (OperatingSystem.IsWindows())
                 AllowSetForegroundWindow(-1);
@@ -178,6 +183,16 @@ internal static class SingleInstance
             pipe.Dispose();
             return null;
         }
+    }
+
+    static partial void CheckOwner(NamedPipeClientStream pipe, ref bool isOurs);
+
+    /// <summary>Somebody else could have made a pipe with this name to read along.</summary>
+    private static bool IsOurs(NamedPipeClientStream pipe)
+    {
+        bool isOurs = !OperatingSystem.IsWindows();
+        CheckOwner(pipe, ref isOurs);
+        return isOurs;
     }
 
     /// <summary>For the app itself, which has no terminal.</summary>

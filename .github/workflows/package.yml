@@ -4,7 +4,7 @@ name: Packages
 on:
   push:
     branches: [main]
-    paths: ['scripts/**', '.github/workflows/package.yml', 'Directory.Build.props', 'src/**/*.csproj', 'command/**']
+    paths: ['scripts/**', '.github/workflows/package.yml', 'Directory.Build.props', 'src/**/*.csproj', 'command/**', 'core/**']
   workflow_call:
   workflow_dispatch:
     inputs:
@@ -94,6 +94,10 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '9.0.x'
+      - name: Get Rust
+        run: |
+          rustup toolchain install $RUST --profile minimal
+          rustup default $RUST
 
       - name: Get the last release
         env:

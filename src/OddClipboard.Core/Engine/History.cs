@@ -401,8 +401,8 @@ public sealed partial class History : IDisposable
         int width = 0, height = 0;
         var kind = TextRules.KindOf(content);
         // Done before the lock: a large picture takes a moment, and the list must not wait for it.
-        if (content.Get(ClipFormats.Png) is { } png && Png.TryReadSize(png, out width, out height) && kind == ClipKind.Image)
-            thumbnail = MakeThumbnail(png, width, height);
+        if (content.Get(ClipFormats.Png) is { } png && PictureFiles.TryReadSize(png, out width, out height) && kind == ClipKind.Image)
+            thumbnail = content.Small ?? MakeThumbnail(png, width, height);
         string hash = _vault.HashOf(Identity(content, kind));
         lock (_gate)
         {
@@ -761,7 +761,11 @@ public sealed partial class History : IDisposable
         foreach (long id in ids)
         {
             if (_rows.Remove(id, out var row))
+            {
                 Forget(row);
+                Searcher.Forget(row.Entry);
+            }
+
             _memory.Remove(id);
             _thumbnails.Remove(id);
         }
@@ -850,6 +854,7 @@ public sealed partial class History : IDisposable
     /// <summary>Lets go of what search worked out, while nobody is searching.</summary>
     public void Rest()
     {
+        Searcher.Rest();
         lock (_gate)
             foreach (var row in _rows.Values)
                 row.Entry.Changed();
@@ -909,6 +914,6 @@ public sealed partial class History : IDisposable
             return png;
         if ((long)width * height > 100_000_000)
             return null;
-        return Png.Read(png)?.Shrink(640, 360) is { } small ? Png.Write(small) : null;
+        return PictureFiles.Shrink(png);
     }
 }

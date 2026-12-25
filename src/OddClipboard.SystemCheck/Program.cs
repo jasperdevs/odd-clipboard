@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using OddClipboard.Tests;
 using OddClipboard;
 using OddClipboard.Platform;
 using OddClipboard.SystemCheck;

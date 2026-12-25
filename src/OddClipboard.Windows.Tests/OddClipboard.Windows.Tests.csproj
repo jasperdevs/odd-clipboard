@@ -22,4 +22,6 @@
     <Compile Include="..\OddClipboard.Desktop.Tests\Shared\*.cs" Link="Shared\%(Filename)%(Extension)" />
   </ItemGroup>
 
+  <Import Project="..\..\core\csharp\Native.targets" />
+
 </Project>

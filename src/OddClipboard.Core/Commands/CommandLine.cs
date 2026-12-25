@@ -518,7 +518,7 @@ public static partial class CommandLine
             }
         }
 
-        static ClipContent PictureOf(byte[] bytes) => Png.TryReadSize(bytes, out _, out _) ? new ClipContent([new ClipFormat(ClipFormats.Png, bytes)]) : throw new CommandProblem("Only PNG pictures can be kept as a picture. Others can be kept as files, with --files.");
+        static ClipContent PictureOf(byte[] bytes) => PictureFiles.TryReadSize(bytes, out _, out _) ? new ClipContent([new ClipFormat(ClipFormats.Png, bytes)]) : throw new CommandProblem("Only PNG pictures can be kept as a picture. Others can be kept as files, with --files.");
     }
 
     private static long Kept(History history, ClipEntry entry, string? group)

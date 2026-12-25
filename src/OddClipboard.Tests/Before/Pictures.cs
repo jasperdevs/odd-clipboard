@@ -2,7 +2,9 @@ using System.Buffers.Binary;
 using System.IO.Compression;
 using System.IO.Hashing;
 
-namespace OddClipboard;
+// How pictures were read, written and made small before that moved to Rust. The tests compare both, and the speed program
+// measures both. The app does not have this.
+namespace OddClipboard.Tests;
 
 /// <summary>Pixels in memory: blue, green, red, alpha, from the top left, without gaps between the rows.</summary>
 public sealed record Picture(int Width, int Height, byte[] Pixels)

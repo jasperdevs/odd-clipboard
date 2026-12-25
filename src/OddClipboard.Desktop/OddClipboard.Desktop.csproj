@@ -81,4 +81,6 @@
     </ItemGroup>
   </Target>
 
+  <Import Project="..\..\core\csharp\Native.targets" />
+
 </Project>

@@ -117,9 +117,11 @@ internal static class WindowsFormats
 
         return () =>
         {
-            if (bitmap is not null && Dib.Read(bitmap) is { } picture)
+            byte[]? small = null;
+            if (bitmap is not null && PictureFiles.FromBitmap(bitmap) is { } picture)
             {
-                Keep(ClipFormats.Png, Png.Write(picture));
+                Keep(ClipFormats.Png, picture.Png);
+                small = picture.Small;
                 if (formats[^1].Name == ClipFormats.Png)
                 {
                     formats.Insert(place, formats[^1]);
@@ -128,12 +130,12 @@ internal static class WindowsFormats
             }
 
             // Something of a program alone can't be shown or found.
-            return (new ClipContent(formats.Any(format => !format.Name.StartsWith(ClipFormats.NativePrefix, StringComparison.Ordinal) && format.Name != ClipFormats.HtmlSource) ? formats : []), tooLarge);
+            return (new ClipContent(formats.Any(format => !format.Name.StartsWith(ClipFormats.NativePrefix, StringComparison.Ordinal) && format.Name != ClipFormats.HtmlSource) ? formats : []) { Small = small }, tooLarge);
         };
 
         byte[]? ReadPicture()
         {
-            if ((Named(PngName) ?? Named("image/png")) is { } png && Get(png, largest) is { } file && Png.TryReadSize(file, out _, out _))
+            if ((Named(PngName) ?? Named("image/png")) is { } png && Get(png, largest) is { } file && PictureFiles.TryReadSize(file, out _, out _))
                 return file;
             foreach (uint id in (ReadOnlySpan<uint>)[DeviceIndependentBitmap5, DeviceIndependentBitmap])
                 if (Has(id) && Get(id, 1L << 30) is { } data)
@@ -165,8 +167,8 @@ internal static class WindowsFormats
                     break;
                 case ClipFormats.Png:
                     formats.Add((0, PngName, format.Data));
-                    if (Png.Read(format.Data) is { } picture)
-                        formats.Add((DeviceIndependentBitmap5, null, Dib.Write(picture)));
+                    if (PictureFiles.ToBitmap(format.Data) is { } picture)
+                        formats.Add((DeviceIndependentBitmap5, null, picture));
                     break;
                 case ClipFormats.Files:
                     formats.Add((FileDrop, null, WriteFiles(content.Files)));

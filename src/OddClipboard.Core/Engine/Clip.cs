@@ -42,6 +42,9 @@ public sealed class ClipContent
 
     public IReadOnlyList<ClipFormat> Formats { get; }
 
+    /// <summary>A small PNG of its picture, when one was made on the way already.</summary>
+    internal byte[]? Small { get; init; }
+
     public static ClipContent FromText(string text) => new([new ClipFormat(ClipFormats.Text, Encoding.UTF8.GetBytes(text))]);
 
     public static ClipContent FromFiles(IEnumerable<string> paths) =>
@@ -139,13 +142,14 @@ public sealed class ClipEntry
     public string Line => _line ??= TextRules.OneLine(Title ?? (Kind == ClipKind.Image && Text.Length == 0 ? "" : Text), 240);
     private string? _line;
 
-    internal SearchKey Key => _key ??= new SearchKey(this);
-    private SearchKey? _key;
+    /// <summary>Where search has it. Null when it was not searched since it changed.</summary>
+    internal SearchPlace? Place { get; set; }
+    internal sealed record SearchPlace(object Index, long Number);
 
     internal void Changed()
     {
         _line = null;
-        _key = null;
+        Searcher.Forget(this);
     }
 }
 

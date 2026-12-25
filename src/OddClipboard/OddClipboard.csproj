@@ -124,7 +124,7 @@
   <Target Name="PrecompileOnlyWhatStartsOften" BeforeTargets="PrepareReadyToRunFiles;_PrepareForReadyToRunCompilation">
     <ItemGroup>
       <PublishReadyToRunExclude Include="@(ResolvedFileToPublish->'%(Filename)%(Extension)')"
-                                Condition="'%(Extension)' == '.dll' And !$([System.Text.RegularExpressions.Regex]::IsMatch('%(Filename)', '^(OddClipboard.*|Wpf\.Ui.*|WinRT\.Runtime|Microsoft\.Data\.Sqlite|SQLitePCLRaw\..+)$'))" />
+                                Condition="'%(Extension)' == '.dll' And !$([System.Text.RegularExpressions.Regex]::IsMatch('%(Filename)', '^(OddClipboard.*|Odd\.Core|Wpf\.Ui.*|WinRT\.Runtime|Microsoft\.Data\.Sqlite|SQLitePCLRaw\..+)$'))" />
     </ItemGroup>
   </Target>
 
@@ -148,5 +148,7 @@
       <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)" Condition="$([System.String]::Copy('%(Filename)%(Extension)').EndsWith('.resources.dll'))" />
     </ItemGroup>
   </Target>
+
+  <Import Project="..\..\core\csharp\Native.targets" />
 
 </Project>

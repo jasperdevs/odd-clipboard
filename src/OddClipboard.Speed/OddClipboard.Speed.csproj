@@ -9,7 +9,9 @@
 
   <ItemGroup>
     <ProjectReference Include="..\OddClipboard.Core\OddClipboard.Core.csproj" />
-    <Compile Include="..\OddClipboard.Tests\MadeUp.cs" />
+    <Compile Include="..\OddClipboard.Tests\MadeUp.cs;..\OddClipboard.Tests\Before\*.cs" />
   </ItemGroup>
+
+  <Import Project="..\..\core\csharp\Native.targets" />
 
 </Project>

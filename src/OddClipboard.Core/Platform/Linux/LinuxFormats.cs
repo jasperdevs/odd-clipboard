@@ -55,7 +55,7 @@ internal static class LinuxFormats
             Keep(ClipFormats.Html, ReadHtml(html));
         if (RtfNames.FirstOrDefault(names.Contains) is { } rtf)
             Keep(ClipFormats.Rtf, get(rtf));
-        if (!hasText && !hasFiles && names.Contains(ClipFormats.Png) && get(ClipFormats.Png) is { } png && Png.TryReadSize(png, out _, out _))
+        if (!hasText && !hasFiles && names.Contains(ClipFormats.Png) && get(ClipFormats.Png) is { } png && PictureFiles.TryReadSize(png, out _, out _))
             Keep(ClipFormats.Png, png);
         foreach (var name in names.Distinct())
             if (Kept.Contains(name) && formats.Count > 0)

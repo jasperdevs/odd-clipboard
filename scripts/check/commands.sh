@@ -17,6 +17,7 @@ is() {
         echo "TRY failed: command: $1: expected \"$2\", got \"$3\""
         echo "::error::command: $1"
         failed=1
+        return 1
     fi
 }
 
@@ -25,7 +26,7 @@ ends() {
     local code=$1
     shift
     c "$@" > out.txt 2> err.txt < /dev/null
-    is "$* ends with $code" "$code" "$?"
+    is "$* ends with $code" "$code" "$?" || cat err.txt
 }
 
 everything() {
