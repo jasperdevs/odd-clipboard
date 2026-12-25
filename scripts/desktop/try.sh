@@ -14,6 +14,7 @@ version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props | 
 work=$(mktemp -d)
 if [ "$(uname)" = Darwin ]; then
     data="$HOME/Library/Application Support/OddClipboard"
+    timeout() { shift; "$@"; } # macOS has none
     look() { screencapture -x "$out/$1.png"; }
     copy() { printf %s "$1" | LC_CTYPE=UTF-8 pbcopy; }
     write() { osascript -e "tell application \"System Events\" to keystroke \"$1\""; }
@@ -44,7 +45,7 @@ wait_for() {
     until "$@"; do
         left=$((left - 1))
         if [ $left -le 0 ]; then
-            look "failed-${what// /-}"
+            look "failed-$(tr -cs "a-zA-Z0-9\n" - <<< "$what")"
             echo "TRY failed: $what"
             echo "::error::$what"
             failed=1
