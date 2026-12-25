@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import saved from "../data/releases.json";
 import numbers from "../data/numbers.json";
+import { isProgram } from "../data/systems";
 import { api } from "../repo";
 
 export interface ReleaseAsset {
@@ -23,20 +24,24 @@ export interface Release {
   prerelease?: boolean;
 }
 
-/** The releases on GitHub. It answers each visitor only so often per hour: then these are the ones saved with the website. */
+/** Those with something to download. Until there is one, the whole site says that OddClipboard is in the works. */
+const ready = (releases: Release[]) => releases.filter((release) => !release.draft && !release.prerelease && release.assets.some(isProgram));
+
+let known = ready(saved);
+let asked: Promise<Release[]> | undefined;
+/** Asks GitHub once for all parts of the site. It answers each visitor only so often per hour: then these are the ones saved with the website. */
+const ask = () => asked ??= fetch(`${api}/releases?per_page=20`, { signal: AbortSignal.timeout(4000) })
+  .then((res) => res.json())
+  .then((data) => {
+    const found = Array.isArray(data) ? ready(data as Release[]) : [];
+    return known = found.length ? found : known;
+  })
+  .catch(() => known);
+
+/** The releases on GitHub, the newest first. */
 export function useReleases() {
-  const [releases, setReleases] = useState<Release[]>(saved);
-
-  useEffect(() => {
-    fetch(`${api}/releases?per_page=20`, { signal: AbortSignal.timeout(4000) })
-      .then((res) => res.json())
-      .then((data) => {
-        const ready = Array.isArray(data) ? (data as Release[]).filter((release) => !release.draft && !release.prerelease) : [];
-        if (ready.length) setReleases(ready);
-      })
-      .catch(() => {});
-  }, []);
-
+  const [releases, setReleases] = useState(known);
+  useEffect(() => { void ask().then(setReleases); }, []);
   return releases;
 }
 

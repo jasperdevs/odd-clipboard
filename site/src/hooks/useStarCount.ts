@@ -2,18 +2,17 @@ import { useState, useEffect } from "react";
 import numbers from "../data/numbers.json";
 import { api } from "../repo";
 
-/** The saved number is shown until GitHub answers, which it does only so often per hour. */
+let stars = numbers.stars;
+let asked: Promise<number> | undefined;
+/** Asks GitHub once, which answers only so often per hour. */
+const ask = () => asked ??= fetch(api)
+  .then((res) => res.json())
+  .then((data) => (stars = typeof data.stargazers_count === "number" ? data.stargazers_count : stars))
+  .catch(() => stars);
+
+/** The saved number is shown until GitHub answers. */
 export function useStarCount() {
-  const [stars, setStars] = useState(numbers.stars);
-
-  useEffect(() => {
-    fetch(api)
-      .then((res) => res.json())
-      .then((data) => {
-        if (typeof data.stargazers_count === "number") setStars(data.stargazers_count);
-      })
-      .catch(() => {});
-  }, []);
-
-  return stars;
+  const [shown, setShown] = useState(stars);
+  useEffect(() => { void ask().then(setShown); }, []);
+  return shown;
 }

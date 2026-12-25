@@ -4,7 +4,9 @@
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { checkPosts, dateText, questionsIn, readPosts } from "./blog.mjs";
+import { commands } from "../src/data/commands.ts";
+import { speeds } from "../src/data/speed.ts";
+import { checkPosts, dateText, questionsIn, readPosts, released } from "./blog.mjs";
 
 const scriptDir = path.dirname(fileURLToPath(import.meta.url));
 const docsDir = path.resolve(scriptDir, "../dist");
@@ -23,7 +25,7 @@ for (const { code } of languages) {
 
 const { apps, rows, sources } = JSON.parse(await readFile(path.resolve(scriptDir, "../src/data/comparison.json"), "utf8"));
 const repo = `https://github.com/${repository}`;
-const [released] = JSON.parse(await readFile(path.resolve(scriptDir, "../src/data/releases.json"), "utf8")); // nothing before the first one
+const discord = "https://discord.gg/SbqR2C2wBC", suite = "https://jasperdevs.github.io/odd-suite/";
 const { downloads } = JSON.parse(await readFile(path.resolve(scriptDir, "../src/data/numbers.json"), "utf8"));
 const posts = await readPosts();
 await checkPosts(posts);
@@ -35,13 +37,20 @@ function contents(s) {
   const keysOf = (start, end) => Object.keys(en).filter((key) => key.startsWith(start) && key.endsWith(end)).map((key) => key.slice(0, -end.length));
   return {
     features: pairs(keysOf("f.", ".t"), ".t", ".d"),
-    facts: pairs(keysOf("fact.", ".t"), ".t", ".d"),
+    facts: pairs(keysOf("fact.", ".t").filter((key) => key !== "fact.fast" || speeds.length), ".t", ".d"),
     questions: pairs(keysOf("q.", ".q"), ".q", ".a"),
     comparison: rows.map(([feature, ...cells]) => [s[feature], ...cells.map(([mark, note]) => [mark && s[`c.${mark}`], note && (s[note] ?? note)].filter(Boolean).join(": "))]),
   };
 }
 
-const list = (items) => `<dl>${items.map(([a, b]) => `<dt>${escape(a)}</dt><dd>${escape(b)}</dd>`).join("")}</dl>`;
+/** Where the links in the texts go, which are written as "[Name]". */
+const links = { Discord: discord, GitHub: `${repo}/issues`, "GPL-3.0": `${repo}/blob/main/LICENSE`, OddSuite: suite };
+const linked = (text) => escape(text).replace(/\[([^\]]+)\]/g, (all, name) => (links[name] ? `<a href="${links[name]}">${name}</a>` : name));
+const plain = (text) => text.replace(/\[([^\]]+)\]/g, "$1");
+const asMarkdown = (text) => text.replace(/\[([^\]]+)\]/g, (all, name) => (links[name] ? `[${name}](${links[name]})` : name));
+const list = (items) => `<dl>${items.map(([a, b]) => `<dt>${escape(a)}</dt><dd>${linked(b)}</dd>`).join("")}</dl>`;
+const seconds = (ms) => (ms < 1000 ? `${ms} ms` : ms < 60_000 ? `${+(ms / 1000).toFixed(1)} s` : `${+(ms / 60_000).toFixed(1)} min`);
+const words = (s) => s[speeds.length ? "home.fast" : "home.words"];
 function table(s) {
   const row = (cells, tag) => `<tr>${cells.map((cell) => `<${tag}>${escape(cell)}</${tag}>`).join("")}</tr>`;
   return `<table>${row(["", ...apps], "th")}${contents(s).comparison.map((cells) => row(cells, "td")).join("")}</table><p>${escape(s["home.compareNote"])}</p>`;
@@ -49,9 +58,12 @@ function table(s) {
 
 function asHtml(s) {
   const { features, facts, questions } = contents(s);
-  return `<h1>OddClipboard: ${escape(s["home.tagline"])}</h1><p>${escape(s["home.desc"])}</p>`
-    + `<p><a href="${base}downloads/">${escape(s[released ? "home.download" : "home.soon"])}</a> <a href="${repo}">GitHub</a></p>`
-    + `<h2>${escape(s["home.everything"])}</h2>${list(features)}<h2>${escape(s["home.good"])}</h2>${list(facts)}`
+  return `<h1>OddClipboard: ${escape(s["home.tagline"])}</h1><p>${escape(`${s["home.desc"]} ${words(s)}`)}</p>`
+    + `<p>${released ? `<a href="${base}downloads/">${escape(s["home.download"])}</a> ` : `${escape(s["home.soon"])} `}<a href="${repo}">GitHub</a></p>`
+    + `<h2>${escape(s["home.everything"])}</h2>${list(features)}`
+    + (commands.length ? `<h2>${escape(s["cmd.t"])}</h2>${commands.map(({ what, says, command }) => `<h3>${escape(what)}</h3><p>${escape(says)}</p><pre>${escape(command)}</pre>`).join("")}` : "")
+    + `<h2>${escape(s["home.good"])}</h2>${list(facts)}`
+    + (speeds.length ? `<h2>${escape(s["speed.t"])}</h2>${speeds.map(({ what, how, source, runs }) => `<h3>${escape(what)}</h3><ul>${runs.map(({ name, ms }) => `<li>${escape(name)}: ${seconds(ms)}</li>`).join("")}</ul><p>${escape(how)} <a href="${source}">${escape(s["speed.repeat"])}</a></p>`).join("")}` : "")
     + `<h2>${escape(s["home.compare"])}</h2>${table(s)}`
     + `<h2>${escape(s["home.questions"])}</h2>${list(questions)}`;
 }
@@ -111,7 +123,7 @@ function structured(code) {
         featureList: features.map(([name]) => name), sameAs: [repo], author: { "@type": "Person", name: "jasperdevs", url: "https://github.com/jasperdevs" },
         ...(downloads ? { interactionStatistic: { "@type": "InteractionCounter", interactionType: "https://schema.org/DownloadAction", userInteractionCount: downloads } } : {}),
       },
-      { "@type": "FAQPage", "@id": `${address(code, "")}#questions`, inLanguage: code, mainEntity: questions.map(([name, text]) => ({ "@type": "Question", name, acceptedAnswer: { "@type": "Answer", text } })) },
+      { "@type": "FAQPage", "@id": `${address(code, "")}#questions`, inLanguage: code, mainEntity: questions.map(([name, text]) => ({ "@type": "Question", name, acceptedAnswer: { "@type": "Answer", text: plain(text) } })) },
     ],
   };
 }
@@ -146,13 +158,13 @@ function write(code, { path: page, title, about, text }) {
     `<link rel="alternate" hreflang="x-default" href="${address("en", page)}" />`,
     ...languages.map((language) => `<link rel="alternate" hreflang="${language.code}" href="${address(language.code, page)}" />`),
   ];
-  let out = swap(html, '<html lang="en">', `<html lang="${code}"${rightToLeft.includes(code) ? ' dir="rtl"' : ""}>`);
+  let out = swap(html, '<html lang="en"', `<html lang="${code}"${rightToLeft.includes(code) ? ' dir="rtl"' : ""}`);
   out = swap(out, canonical, [`<link rel="canonical" href="${address(code, page)}" />`, ...alternates, ...early(code)].join("\n    "));
   out = swap(out, openGraphUrl, `<meta property="og:url" content="${address(code, page)}" />`);
   out = swap(out, en["meta.title"], attribute(title(s)));
   out = swap(out, en["meta.desc"], attribute(about(s)));
   out = swap(out, "</head>", `${page ? "" : `  <script type="application/ld+json">${JSON.stringify(structured(code)).replace(/</g, "\\u003c")}</script>\n  `}</head>`);
-  return swap(out, root, `${root}\n    <noscript>${text(s)}</noscript>`);
+  return swap(out, root, `${root}\n    <noscript><main class="wrap no-script">${text(s)}<p><a href="${base}">OddClipboard</a> · ${pages.filter((other) => other.path && (released || other.path !== "downloads/")).map((other) => `<a href="${base}${other.path}">${escape(other.title(s).split(" - ")[0])}</a>`).join(" · ")} · <a href="${base}blog/">Blog</a> · <a href="${repo}">GitHub</a> · <a href="${discord}">Discord</a> · ${linked(s["foot.suite"])}</p></main></noscript>`);
 }
 
 const save = async (folder, text) => {
@@ -204,15 +216,16 @@ const { features, facts, questions, comparison } = contents(en);
 const items = (list) => list.map(([a, b]) => `- **${a}**: ${b}`).join("\n");
 await writeFile(path.join(docsDir, "llms.txt"), `# OddClipboard
 
-> OddClipboard is a free, open-source clipboard history app for Windows, macOS, and Linux. ${en["home.desc"]} ${released ? "" : en["dl.introSoon"]}
+> OddClipboard is a free, open-source clipboard history app for Windows, macOS, and Linux. ${en["home.desc"]} ${released ? "" : en["home.soon"]}
 
 - [Website](${site})
 - [Features and what works on which system](${site}features/)
 - [Comparison with other clipboard apps](${site}compare/)
-- [Downloads](${site}downloads/)${released ? ` Newest version: ${released.tag_name}` : ""}
-- [Privacy](${site}privacy/)
+${released ? `- [Downloads](${site}downloads/) Newest version: ${released.tag_name}\n` : ""}- [Privacy](${site}privacy/)
 - [Blog](${site}blog/)
 - [Source code, GPL-3.0](${repo})
+- [Discord, for help with all apps of the family](${discord})
+- [OddSuite, the family of apps it is part of](${suite})
 - [OddSnap, its sibling, a free screenshot app](https://getoddsnap.com/)
 
 ## Features
@@ -221,7 +234,7 @@ ${items(features)}
 
 ## Good to know
 
-${items(facts)}
+${items(facts.map(([a, b]) => [a, asMarkdown(b)]))}
 
 ## What works where
 
@@ -239,12 +252,12 @@ ${posts.map(({ about }) => `- [${about.title}](${site}blog/${about.slug}/): ${ab
 
 ## Questions
 
-${questions.map(([q, a]) => `### ${q}\n\n${a}`).join("\n\n")}
+${questions.map(([q, a]) => `### ${q}\n\n${asMarkdown(a)}`).join("\n\n")}
 `);
 await writeFile(path.join(docsDir, "robots.txt"), `User-agent: *\nAllow: /\n\nSitemap: ${site}sitemap.xml\n`);
 await writeFile(path.join(docsDir, "sitemap.xml"), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${pages.flatMap((page) => languages.map(({ code }) => address(code, page.path))).map((url) => `  <url><loc>${url}</loc></url>`).join("\n")}
+${pages.filter((page) => released || page.path !== "downloads/").flatMap((page) => languages.map(({ code }) => address(code, page.path))).map((url) => `  <url><loc>${url}</loc></url>`).join("\n")}
   <url><loc>${site}blog/</loc></url>
 ${posts.map(({ about }) => `  <url><loc>${site}blog/${about.slug}/</loc><lastmod>${about.updated}</lastmod></url>`).join("\n")}
 </urlset>

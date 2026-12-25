@@ -1,10 +1,11 @@
 import { useEffect, useState, type MouseEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router";
-import { DownloadIcon } from "../components/Icons";
+import { DownloadIcon, GitHubIcon } from "../components/Icons";
 import Logo from "../components/Logo";
 import { dateText, nextTo, posts, textOf, type Text } from "../data/blog";
 import { useReleases } from "../hooks/useReleases";
 import { t } from "../i18n";
+import { repo } from "../repo";
 import { PostCard } from "./Blog";
 import NotFound from "./NotFound";
 
@@ -49,12 +50,14 @@ export default function Post() {
         <p className="by"><Logo />OddClipboard<span>{dateText(post.updated)}</span><span>{post.minutes} min read</span></p>
       </header>
       {text?.slug === post.slug && <div className="post-text" onClick={follow} dangerouslySetInnerHTML={{ __html: text.html }} />}
-      <aside className="post-get on-blue">
+      <aside className="post-get on-color">
         <div>
           <h2>OddClipboard is free and open source</h2>
-          <p>A shortcut opens everything you copied, on Windows, Mac, and Linux.{!ready && " It's coming, but not here yet."}</p>
+          <p>A shortcut opens everything you copied, on Windows, Mac, and Linux.{!ready && " It is in the works."}</p>
         </div>
-        <Link to="/downloads/" className="button primary">{ready && <DownloadIcon />}{t(ready ? "home.download" : "home.soon")}</Link>
+        {ready
+          ? <Link to="/downloads/" className="button primary"><DownloadIcon />{t("home.download")}</Link>
+          : <a href={repo} target="_blank" rel="noopener noreferrer" className="button primary"><GitHubIcon />GitHub</a>}
       </aside>
       <section className="post-next">
         <h2>Read next</h2>

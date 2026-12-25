@@ -1,16 +1,18 @@
 import logo from "../../../assets/logo/logo.path?raw";
-import name from "../../../assets/logo/wordmark.path?raw";
+import wordmark from "../../../assets/logo/wordmark.svg?raw";
 
 /** The logo's shape, around 256, 256. */
 export const LOGO = logo.trim();
-const NAME = name.trim();
+const VIEW = /viewBox="([^"]+)"/.exec(wordmark)![1];
+const [BURST] = /<path class="burst"[^>]*\/>/.exec(wordmark)!;
+const LETTERS = wordmark.slice(wordmark.indexOf(BURST) + BURST.length, wordmark.lastIndexOf("</svg>"));
 
-/** The name in the letters drawn for it. The logo is its O. */
-export const Name = () => (
-  <svg className="name" viewBox="-124 -338 2636 436" fill="currentColor" role="img" aria-label="OddClipboard">
-    <g transform="translate(-167.4 -390.1) scale(0.932)"><path className="burst" fillRule="evenodd" d={LOGO} /></g>
-    <path d={NAME} />
-  </svg>
+/** The name, as the family's tool writes it. The logo is its O. Where it "stacks", a copy of the O lands on it now and then. */
+export const Name = ({ stacks }: { stacks?: boolean }) => (
+  <svg
+    className="name" viewBox={VIEW} fill="currentColor" role="img" aria-label="OddClipboard"
+    dangerouslySetInnerHTML={{ __html: BURST + LETTERS + (stacks ? BURST.replace('"burst"', '"burst again"') : "") }}
+  />
 );
 
 /** The logo alone, in the color of the text around it. */

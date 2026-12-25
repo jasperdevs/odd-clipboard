@@ -1,5 +1,5 @@
 /** Round things that fall, roll and lie on each other. Lengths are in CSS pixels, times in seconds. */
-export type Body = { x: number; y: number; angle: number; vx: number; vy: number; spin: number; r: number; art: number; fromX: number; fromY: number; fromAngle: number };
+export type Body = { x: number; y: number; angle: number; vx: number; vy: number; spin: number; r: number; art: number; fromX: number; fromY: number; fromAngle: number; /** On its way out of the pile, past the others. */ out?: boolean };
 
 const GRAVITY = 2400, STEPS = 4, ROUNDS = 3, GRIP = 0.9, FASTEST = 2600;
 
@@ -19,16 +19,15 @@ export class Pile {
     return this.bodies.filter((body) => Math.hypot(body.x - x, body.y - y) < body.r * 1.25).pop() ?? null;
   }
 
-  /** Throws everything near a point up and away from it. */
-  burst(x: number, y: number, reach: number) {
-    for (const body of this.bodies) {
-      const dx = body.x - x, dy = body.y - y, far = Math.hypot(dx, dy) || 1;
-      if (far > reach) continue;
-      const push = 1300 * (1 - far / reach);
-      body.vx += (dx / far) * push;
-      body.vy += (dy / far) * push * 0.5 - push;
-      body.spin += (dx / far) * 9;
-    }
+  /** Takes one out of the pile. It goes up past the others, and lands on top of them. */
+  take(body: Body) {
+    const near = this.bodies.filter((other) => other !== body && Math.abs(other.x - body.x) < body.r * 3);
+    const top = Math.min(body.y, ...near.map((other) => other.y)) - body.r * 3;
+    body.out = true;
+    body.vx = (Math.random() - 0.5) * 60;
+    body.vy = -Math.sqrt(2 * GRAVITY * (body.y - top)) * 1.05;
+    body.spin = 0;
+    this.bodies = [...this.bodies.filter((other) => other !== body), body];
   }
 
   /** Moves everything on. Returns how fast the fastest one still is. */
@@ -46,6 +45,7 @@ export class Pile {
           continue;
         }
         body.vy += GRAVITY * h;
+        if (body.vy > 0) body.out = false;
         body.x += body.vx * h;
         body.y += body.vy * h;
         body.angle += body.spin * h;
@@ -70,7 +70,7 @@ export class Pile {
       const a = bodies[i];
       for (let j = i + 1; j < bodies.length; j++) {
         const b = bodies[j], reach = a.r + b.r, dx = b.x - a.x, dy = b.y - a.y;
-        if (dx > reach || dx < -reach || dy > reach || dy < -reach) continue;
+        if (a.out || b.out || dx > reach || dx < -reach || dy > reach || dy < -reach) continue;
         const far = Math.hypot(dx, dy) || 0.01;
         if (far < reach) touch(a, b, dx / far, dy / far, reach - far, a === held ? 0 : 1, b === held ? 0 : 1);
       }
