@@ -25,13 +25,16 @@ internal sealed class PickerRow : ListBoxItem
     private readonly TextBlock _glyph, _number;
     private readonly Border _mark;
     private readonly TextBlock _markNumber = new() { FontSize = Sizes.SmallText, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-    private readonly Button _more;
+    private readonly Grid _end;
+    private readonly PickerWindow _window;
+    private Button? _more; // made when the pointer comes, because it takes longer than the rest of the row
 
     public ClipEntry Entry { get; }
 
     public PickerRow(ClipEntry entry, DateTime now, int index, PickerWindow window)
     {
         Entry = entry;
+        _window = window;
         Focusable = false;
         bool isPicture = entry is { Kind: ClipKind.Image, IsSensitive: false };
 
@@ -76,10 +79,8 @@ internal sealed class PickerRow : ListBoxItem
         _number.Width = 32;
         _number.TextAlignment = TextAlignment.Center;
         _number.VerticalAlignment = VerticalAlignment.Center;
-        _more = Parts.IconButton("\uE712", "More", () => window.RowMenu(this));
-        _more.Focusable = false;
-        _more.Visibility = Visibility.Hidden;
-        right.Children.Add(new Grid { Children = { _number, _more } });
+        _end = new Grid { MinHeight = Sizes.ControlHeight, Children = { _number } };
+        right.Children.Add(_end);
         Grid.SetColumn(right, 2);
         row.Children.Add(right);
 
@@ -117,7 +118,7 @@ internal sealed class PickerRow : ListBoxItem
 
     private bool IsInMore(System.Windows.Input.MouseEventArgs e)
     {
-        if (_more.Visibility != Visibility.Visible)
+        if (_more is not { Visibility: Visibility.Visible })
             return false;
         var at = e.GetPosition(_more);
         return at.X >= 0 && at.Y >= 0 && at.X <= _more.ActualWidth && at.Y <= _more.ActualHeight;
@@ -125,6 +126,13 @@ internal sealed class PickerRow : ListBoxItem
 
     private void ShowMore(bool on)
     {
+        if (_more is null)
+        {
+            _more = Parts.IconButton("\uE712", "More", () => _window.RowMenu(this));
+            _more.Focusable = false;
+            _end.Children.Add(_more);
+        }
+
         _more.Visibility = on ? Visibility.Visible : Visibility.Hidden;
         _number.Visibility = on ? Visibility.Hidden : Visibility.Visible;
     }

@@ -185,7 +185,8 @@ internal sealed partial class PickerWindow : BareWindow
         AutomationProperties.SetName(_list, Parts.T("Copies"));
         _list.AddHandler(ScrollViewer.ScrollChangedEvent, new ScrollChangedEventHandler((_, e) =>
         {
-            if (e.VerticalOffset + e.ViewportHeight * 2 >= e.ExtentHeight)
+            // Not while it is laid out for the first time: those further down would hold up the first ones.
+            if (e.VerticalChange != 0 && e.VerticalOffset + e.ViewportHeight * 2 >= e.ExtentHeight)
                 ShowMore(NextPage);
         }));
         _list.SelectionChanged += (_, _) => SelectionMoved();
