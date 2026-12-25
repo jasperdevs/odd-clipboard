@@ -26,7 +26,7 @@ internal sealed class PickerRow : ListBoxItem
     private readonly Border _mark;
     private readonly TextBlock _markNumber = new() { FontSize = Sizes.SmallText, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     private readonly Grid _end;
-    private readonly TextBlock _details;
+    private readonly TextBlock _details, _title;
     private readonly PickerWindow _window;
     private Button? _more; // made when the pointer comes, because it takes longer than the rest of the row
 
@@ -59,7 +59,7 @@ internal sealed class PickerRow : ListBoxItem
         row.Children.Add(new Grid { Children = { _tile, _mark } });
 
         string name = EntryLook.TitleOf(entry), asked = query.Trim();
-        var title = Parts.Line("");
+        var title = _title = Parts.Line("");
         // Someone who searched wants to see why this one was found.
         if (asked.Length > 0 && !entry.IsSensitive && (TextRules.Places(name, asked) is not [var first, ..] || first.Start > 40) && TextRules.Around(entry.Kind == ClipKind.Image ? entry.PictureText ?? "" : entry.Text, asked, 120) is { } around)
             name = around;
@@ -147,24 +147,18 @@ internal sealed class PickerRow : ListBoxItem
     internal static void Mark(TextBlock block, string text, string query)
     {
         var places = query.Trim().Length == 0 ? [] : TextRules.Places(text, query);
-        if (places.Count == 0)
-        {
-            block.Text = text;
-            return;
-        }
-
         block.Inlines.Clear();
         int at = 0;
         foreach (var (start, length) in places)
         {
             if (start > at)
-                block.Inlines.Add(new System.Windows.Documents.Run(text[at..start]));
-            block.Inlines.Add(new System.Windows.Documents.Run(text.Substring(start, length)) { FontWeight = FontWeights.Bold });
+                EmojiPicture.Add(block, text[at..start]);
+            EmojiPicture.Add(block, text.Substring(start, length), FontWeights.Bold);
             at = start + length;
         }
 
         if (at < text.Length)
-            block.Inlines.Add(new System.Windows.Documents.Run(text[at..]));
+            EmojiPicture.Add(block, text[at..]);
     }
 
     private bool IsInMore(System.Windows.Input.MouseEventArgs e)
@@ -193,6 +187,13 @@ internal sealed class PickerRow : ListBoxItem
     {
         _details.Text = EntryLook.DetailsOf(Entry, now);
         AutomationProperties.SetName(this, EntryLook.SpokenOf(Entry, now));
+    }
+
+    /// <summary>Why it was found, when that was not in the start of the text.</summary>
+    public void ShowWords(string words, string query)
+    {
+        _title.Inlines.Clear();
+        Mark(_title, words, query);
     }
 
     /// <summary>The place it has when several are pasted, or -1.</summary>

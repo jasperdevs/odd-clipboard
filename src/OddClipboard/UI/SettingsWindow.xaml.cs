@@ -77,6 +77,16 @@ public partial class SettingsWindow : Window
         // Not the Preview event: a shortcut box that is recording comes first.
         KeyDown += (_, e) =>
         {
+            if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control)
+            {
+                if (_narrow == true)
+                    SetMenuOpen(true);
+                SettingsSearchBox.Focus();
+                SettingsSearchBox.SelectAll();
+                e.Handled = true;
+                return;
+            }
+
             if (e.Key != Key.Escape || !_menuOpen)
                 return;
             SetMenuOpen(false);
@@ -281,7 +291,7 @@ public partial class SettingsWindow : Window
 
     // Search
 
-    private sealed record Found(RadioButton Tab, string Title, string About, FrameworkElement Card);
+    private sealed record Found(RadioButton Tab, string Title, string About, FrameworkElement Card, string Also);
     private readonly List<Found> _found = [];
     private RadioButton? _building;
 
@@ -295,7 +305,10 @@ public partial class SettingsWindow : Window
         {
             foreach (var tab in NavItems.Children.OfType<RadioButton>())
                 PageOf(tab);
-            foreach (var one in _found.Where(one => TextRules.Fold(one.Title).Contains(words, StringComparison.Ordinal)).Concat(_found.Where(one => TextRules.Fold(one.About).Contains(words, StringComparison.Ordinal))).Distinct().Take(8))
+            // Every word has to be somewhere: in its name first, then in the rest of what is said about it.
+            var each = words.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            bool Has(string text) => TextRules.Fold(text) is var folded && each.All(word => folded.Contains(word, StringComparison.Ordinal));
+            foreach (var one in _found.Where(one => Has(one.Title)).Concat(_found.Where(one => Has($"{one.Title} {one.Also} {one.Tab.Content}"))).Concat(_found.Where(one => Has($"{one.Title} {one.About} {one.Also}"))).Distinct().Take(8))
             {
                 var title = Parts.Line(one.Title);
                 var where = Parts.Line(one.Tab.Content as string ?? "", Sizes.SmallText, "TextFillColorSecondaryBrush");
@@ -356,14 +369,45 @@ public partial class SettingsWindow : Window
         return element;
     }
 
-    private static TextBlock Section(string text, bool first = false)
+    private string _section = "";
+
+    private TextBlock Section(string text, bool first = false)
     {
+        _section = Parts.T(text);
         var label = Styled(new TextBlock { Text = Parts.T(text) }, "SectionLabel");
         if (!first)
             label.Margin = new Thickness(0, 20, 0, 8);
         AutomationProperties.SetHeadingLevel(label, AutomationHeadingLevel.Level2);
         return label;
     }
+
+    /// <summary>What people call a setting when they look for it, by its title.</summary>
+    private static readonly Dictionary<string, string> OtherWords = new()
+    {
+        ["Start when you sign in"] = "startup boot autostart login",
+        ["Use in the terminal"] = "command line console",
+        ["Size"] = "font text scale zoom larger bigger",
+        ["Disable animations"] = "motion",
+        ["Show the chosen copy large"] = "preview",
+        ["Pinned copies on top"] = "favorites",
+        ["Where it opens"] = "position window place cursor",
+        ["Open clipboard"] = "shortcut hotkey keyboard keys",
+        ["Paste as plain text"] = "shortcut hotkey keyboard keys formatting",
+        ["Paste the copy before the last"] = "shortcut hotkey keyboard keys previous",
+        ["Paste with 1 to 9"] = "numbers digits keyboard keys",
+        ["Clean links when you copy them"] = "tracking privacy url",
+        ["Back up settings"] = "backup export import",
+        ["Save the history in a file"] = "backup export",
+        ["Add copies from a file"] = "import restore ditto maccy",
+        ["Delete the history"] = "clear erase remove",
+        ["Share your copies"] = "sync synchronize cloud other computers",
+        ["Shared through a folder"] = "sync synchronize cloud other computers",
+        ["Find words in pictures"] = "ocr screenshot image text",
+        ["New rule"] = "filter ignore replace",
+        ["Look for keys and card numbers"] = "password sensitive credit",
+        ["Leave out an app"] = "exclude ignore block blacklist",
+        ["Pause"] = "stop private incognito"
+    };
 
     /// <summary>One setting: an icon, its name, what it means, and what changes it.</summary>
     private Border Card(string glyph, string title, string about, params UIElement[] controls)
@@ -391,7 +435,7 @@ public partial class SettingsWindow : Window
             if (AutomationProperties.GetName(control).Length == 0 && control is not Wpf.Ui.Controls.Button)
                 AutomationProperties.SetName(control, name.Text);
         var card = Styled(new Border { Child = row }, "SettingCard");
-        _found.Add(new Found(_building!, name.Text, about.Length > 0 ? Parts.T(about) : "", card));
+        _found.Add(new Found(_building!, name.Text, about.Length > 0 ? Parts.T(about) : "", card, _section + " " + (OtherWords.TryGetValue(title, out var others) ? Parts.T(others) : "")));
         return card;
     }
 

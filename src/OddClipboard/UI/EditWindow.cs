@@ -81,7 +81,7 @@ internal sealed class EditWindow : Window
             names.Children.Add(_title);
             Grid.SetColumn(_group, 2);
             names.Children.Add(_group);
-            var keys = ShortcutBox.Create("Shortcut", () => _keys, (modifiers, key) => _keys = IsFree(modifiers, key) ? (modifiers, key) : _keys, text =>
+            var keys = ShortcutBox.Create("Shortcut", () => _keys, (modifiers, key) => _keys = IsFree(modifiers, key) ? (modifiers, key) : _keys, (modifiers, key) => ShortcutBox.ProblemOf(_running.Settings.Current, "", modifiers, key), text =>
             {
                 if (text.Length > 0 || _isTold)
                     Tell(text);
@@ -106,19 +106,18 @@ internal sealed class EditWindow : Window
         below.Children.Add(_count);
         Put(below, 2);
 
-        _change = WindowParts.Answer("Change", OpenChanges);
+        _change = WindowParts.Answer("Change text", OpenChanges);
         _change.HorizontalAlignment = System.Windows.HorizontalAlignment.Left;
         _save = WindowParts.Answer("Save", () =>
         {
-            if (Save())
-                Close();
-        }, does: _target is null || _isSnippet, tip: HotkeyFormatter.Shown("Ctrl+S"));
-        _paste = WindowParts.Answer("Paste", Paste, does: !_isSnippet, tip: HotkeyFormatter.Shown("Ctrl+Enter"));
+            SaveAndClose();
+        }, does: true, tip: HotkeyFormatter.Shown("Ctrl+S"));
+        _paste = WindowParts.Answer("Paste", Paste, tip: HotkeyFormatter.Shown("Ctrl+Enter"));
         _insert = WindowParts.Answer("Insert", OpenBlanks);
         _insert.Visibility = _isSnippet ? Visibility.Visible : Visibility.Collapsed;
         _insert.Margin = new Thickness(8, 0, 0, 0);
         var left = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal, Children = { _change, _insert } };
-        Put(_target is null ? WindowParts.Footer(left, WindowParts.Answer("Cancel", Close), _save) : _isSnippet ? WindowParts.Footer(left, _paste, _save) : WindowParts.Footer(left, _save, _paste), 3);
+        Put(_target is null ? WindowParts.Footer(left, WindowParts.Answer("Cancel", Close), _save) : WindowParts.Footer(left, _paste, _save), 3);
         Content = layout;
         Parts.Read(this);
         UiScale.ApplyToWindow(this, layout, scaleWindowBounds: true);
@@ -143,10 +142,7 @@ internal sealed class EditWindow : Window
             else if (e.Key == Key.Escape)
                 Close();
             else if (e.Key == Key.S && control)
-            {
-                if (Save())
-                    Close();
-            }
+                SaveAndClose();
             else if (e.Key == Key.Enter && control && _target is not null)
                 Paste();
             else
@@ -155,7 +151,7 @@ internal sealed class EditWindow : Window
         };
         Closing += (_, e) =>
         {
-            if (State() != _saved && !ThemedConfirmDialog.Confirm(this, "Close without saving?", "What you changed is lost.", "Close", "Keep editing"))
+            if (State() != _saved && !Confirm.Ask(this, "Close without saving?", "What you changed is lost.", "Close", "Keep editing"))
                 e.Cancel = true;
         };
         Closed += (_, _) => _running.RestSoon();
@@ -219,11 +215,14 @@ internal sealed class EditWindow : Window
     {
         var menu = _menu = Parts.Menu();
         string text = _text.SelectionLength > 0 ? _text.SelectedText : _text.Text;
-        foreach (var change in Transforms.All)
+        foreach (var change in Transforms.All.Where(change => change.Changes(text)))
+            menu.Items.Add(Parts.Item(change.Name, () => Apply(change)));
+        if (menu.Items.Count == 0)
         {
-            var item = Parts.Item(change.Name, () => Apply(change));
-            item.IsEnabled = change.Changes(text);
-            menu.Items.Add(item);
+            const string sentence = "Nothing to change here";
+            var nothing = Parts.Item(sentence);
+            nothing.IsEnabled = false;
+            menu.Items.Add(nothing);
         }
 
         menu.PlacementTarget = _change;
@@ -242,21 +241,34 @@ internal sealed class EditWindow : Window
         _text.Focus();
     }
 
+    /// <summary>Someone who came from the list goes back to it.</summary>
+    private void SaveAndClose()
+    {
+        if (!Save())
+            return;
+        Close();
+        if (_target is not null)
+            _running.ShowPickerAt(_target, _savedAs);
+    }
+
+    private long _savedAs;
+
     internal bool Save()
     {
         if (_text.Text.Length == 0)
             return false;
+        _savedAs = _entry?.Id ?? 0;
         if (_entry is null)
-            _running.History.AddSnippet(_title.Text, _text.Text, _group.Text, _keys);
+            _savedAs = _running.History.AddSnippet(_title.Text, _text.Text, _group.Text, _keys).Id;
         else
         {
             if (_text.Text != _saved.Split('\0')[2] && !_running.History.Edit(_entry.Id, _text.Text))
             {
                 // It got too old, or was deleted, while this window was open. What was written is kept as a new one.
                 if (_isSnippet)
-                    _running.History.AddSnippet(_title.Text, _text.Text, _group.Text, _keys);
+                    _savedAs = _running.History.AddSnippet(_title.Text, _text.Text, _group.Text, _keys).Id;
                 else
-                    _running.History.Add(ClipContent.FromText(_text.Text), _entry.SourceApp, onlyInMemory: _entry.IsSensitive);
+                    _savedAs = _running.History.Add(ClipContent.FromText(_text.Text), _entry.SourceApp, onlyInMemory: _entry.IsSensitive)?.Id ?? 0;
             }
             else if (_isSnippet)
             {

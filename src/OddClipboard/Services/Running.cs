@@ -70,10 +70,8 @@ internal sealed partial class Running : IDisposable
         Keeper.Troubled += problem => OnWindows(() => CantSee(problem));
         History.SaveFailed += problem => OnWindows(() => SavingFailed(problem));
         History.DeleteFailed += problem => OnWindows(() => DeletingFailed(problem));
-        Keeper.Recorder.Done += (result, entry) =>
+        Keeper.Recorder.Done += (result, _) =>
         {
-            if (entry is not null)
-                Pictures.Add(entry);
             if (Measures)
                 Log.Info("copy", result.ToString());
             if (result is Recorded.TooLarge)
@@ -112,9 +110,9 @@ internal sealed partial class Running : IDisposable
                 MessageWindow.Show("Your copies are not saved this time", "OddClipboard can't write to its folder. Copies stay until you close it.", "Open the folder", () => AppInfo.Open(AppPaths.Data));
         }
 
-        // Those that OddClipboard was closed too early for.
-        foreach (var entry in History.Entries)
-            Pictures.Add(entry);
+        History.Changed += Pictures.Look;
+        Settings.Changed += Pictures.Look;
+        Pictures.Look(); // those that OddClipboard was closed too early for
         ShowNews();
         Log.Info("start", $"Ready after {StartTimes.Now:0} ms{StartTimes.All}");
         _dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, () => (_picker ??= new PickerWindow(this)).Prepare()); // the app is there before its window
@@ -178,6 +176,14 @@ internal sealed partial class Running : IDisposable
             picker.WatchKeys();
         if (Measures) // after it was drawn
             _dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, () => Log.Info("window", $"Open after {time.ElapsedMilliseconds} ms, {found} of them for the text cursor"));
+    }
+
+    /// <summary>The list again, with this copy chosen.</summary>
+    public void ShowPickerAt(PasteTarget target, long id)
+    {
+        var picker = _picker ??= new PickerWindow(this);
+        if (!picker.IsVisible)
+            picker.OpenAt(target, id);
     }
 
     public void ShowSettings(string? page = null)

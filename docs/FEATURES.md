@@ -21,12 +21,12 @@ Everything in the window works in a terminal too. A test compares this page with
 | Put together with | `oddclipboard paste 41 42 --join comma` |
 | Several copies together | `oddclipboard settings join-with comma` |
 | Paste the copy before the last | `oddclipboard paste-previous`, `oddclipboard settings previous-shortcut Ctrl+Alt+B` |
-| Type it | `oddclipboard paste 42 --type` |
+| Type it out | `oddclipboard paste 42 --type` |
 | Paste as plain text | `oddclipboard paste-plain`, `oddclipboard paste 42 --plain`, `oddclipboard settings plain-shortcut Ctrl+Alt+P` |
 | Paste the text in it | `oddclipboard get 42 --words` |
 | Paste changed | `oddclipboard paste 42 --change upper`, `oddclipboard change upper hello` |
 | Copy | `oddclipboard copy 42` |
-| Copy as command | In the terminal you have it already |
+| Copy as a terminal command | In the terminal you have it already |
 | Paste the path | `oddclipboard paste 42 --plain` |
 | Keep a text, picture, or file | `oddclipboard add hello`, `oddclipboard add --files report.pdf` |
 | Save as a file... | `oddclipboard get 42 -o photo.png` |
@@ -34,7 +34,7 @@ Everything in the window works in a terminal too. A test compares this page with
 | Open the page it is from | `oddclipboard open-link 42 --page` |
 | Open the folder | `oddclipboard open-folder 42` |
 | Edit | `oddclipboard edit 42 hello`, `oddclipboard edit Address --name Home` |
-| Name | `oddclipboard edit 42 --name "Floor plan"` |
+| Give it a name | `oddclipboard edit 42 --name "Floor plan"` |
 | Save as snippet | `oddclipboard get 42`, piped into `oddclipboard snippet Address` |
 | New snippet | `oddclipboard snippet Address` |
 | Shortcut | `oddclipboard edit Address --keys Ctrl+Alt+A` |
@@ -92,7 +92,9 @@ Everything in the window works in a terminal too. A test compares this page with
 | Share your copies | `oddclipboard sync on ~/Dropbox`, `oddclipboard sync now`, `oddclipboard sync off` |
 | Shared through a folder | `oddclipboard sync` |
 | What is shared | `oddclipboard settings sync-what pinned` |
-| Another one... | `oddclipboard leave-out keepass.exe` |
+| Open now | `oddclipboard leave-out keepass.exe` |
+| Find its file... | `oddclipboard leave-out keepass.exe` |
+| Type its name... | `oddclipboard leave-out keepass.exe` |
 | This doesn't work on your desktop | `oddclipboard status` says it too |
 | OddClipboard v | `oddclipboard status`, `oddclipboard update` |
 | Look for updates | `oddclipboard settings look-for-updates on`, `oddclipboard update --check` |

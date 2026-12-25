@@ -36,27 +36,27 @@ public partial class SettingsWindow
         page.Children.Add(Card("\uE7AD", "Disable animations", "Turn off movement and fades.", Switch(all => !all.Animations, (all, on) => all.Animations = !on)));
 
         page.Children.Add(Section("Clipboard window"));
-        page.Children.Add(Card("\uE8A0", "Show the chosen copy large", "Beside the list, with all of its text. Space turns it on and off too.", Switch(all => all.ShowPreview, (all, on) => all.ShowPreview = on)));
+        page.Children.Add(Card("\uE8A0", "Show the chosen copy large", "Beside the list, to read it before you paste. Space turns it on and off too.", Switch(all => all.ShowPreview, (all, on) => all.ShowPreview = on)));
         page.Children.Add(Card("\uE718", "Pinned copies on top", "In your own order, above the newest ones.", Switch(all => all.PinnedFirst, (all, on) => all.PinnedFirst = on)));
         page.Children.Add(Card("\uE8B0", "Where it opens", "Not every app tells where you type. Then it opens next to the pointer.",
             Choice(all => all.Place, (all, value) => all.Place = value, (PopupPlace.Text, "Next to the text cursor"), (PopupPlace.Mouse, "Next to the pointer"), (PopupPlace.Center, "In the middle of the screen"))));
 
         page.Children.Add(Section("Shortcuts"));
         var said = Note();
-        System.Windows.Controls.TextBox Box(string title, string name, Func<Settings, (uint, uint)> get, Action<Settings, uint, uint> set) =>
+        System.Windows.Controls.TextBox Box(string title, string name, string property, Func<Settings, (uint, uint)> get, Action<Settings, uint, uint> set) =>
             ShortcutBox.Create(title, () => get(_running.Settings.Current), (modifiers, key) =>
             {
                 _running.Settings.Change(all => set(all, modifiers, key));
                 if (_running.TakeShortcuts().Contains(name))
                     ShowNote(said, Parts.T("Another app has {0}. Choose another one.", HotkeyFormatter.Format(modifiers, key)));
-            }, text => ShowNote(said, text));
+            }, (modifiers, key) => ShortcutBox.ProblemOf(_running.Settings.Current, property, modifiers, key), text => ShowNote(said, text));
 
         page.Children.Add(Card("\uE765", "Open clipboard", "Shows everything you copied, next to where you type.",
-            Box("Open clipboard", Shortcuts.Show, all => (all.OpenModifiers, all.OpenKey), (all, modifiers, key) => (all.OpenModifiers, all.OpenKey) = (modifiers, key))));
+            Box("Open clipboard", Shortcuts.Show, nameof(Settings.OpenKey), all => (all.OpenModifiers, all.OpenKey), (all, modifiers, key) => (all.OpenModifiers, all.OpenKey) = (modifiers, key))));
         page.Children.Add(Card("\uE8D2", "Paste as plain text", "Pastes your last copy without its fonts and colors.",
-            Box("Paste as plain text", Shortcuts.Plain, all => (all.PlainModifiers, all.PlainKey), (all, modifiers, key) => (all.PlainModifiers, all.PlainKey) = (modifiers, key))));
+            Box("Paste as plain text", Shortcuts.Plain, nameof(Settings.PlainKey), all => (all.PlainModifiers, all.PlainKey), (all, modifiers, key) => (all.PlainModifiers, all.PlainKey) = (modifiers, key))));
         page.Children.Add(Card("\uE7A7", "Paste the copy before the last", "For the one that you just copied over.",
-            Box("Paste the copy before the last", Shortcuts.Previous, all => (all.PreviousModifiers, all.PreviousKey), (all, modifiers, key) => (all.PreviousModifiers, all.PreviousKey) = (modifiers, key))));
+            Box("Paste the copy before the last", Shortcuts.Previous, nameof(Settings.PreviousKey), all => (all.PreviousModifiers, all.PreviousKey), (all, modifiers, key) => (all.PreviousModifiers, all.PreviousKey) = (modifiers, key))));
         page.Children.Add(said);
         if (OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable("WAYLAND_DISPLAY") is { Length: > 0 })
             page.Children.Add(Card("\uE946", "Your desktop decides about shortcuts", "It may ask you to allow them, or give you others. If it has none for apps, add one in its settings that runs: oddclipboard show"));
@@ -80,7 +80,7 @@ public partial class SettingsWindow
             Push("Export settings", () => ShowNote(backupNote, ExportSettings())), Push("Import settings", () => ShowNote(backupNote, ImportSettings()))));
         page.Children.Add(Card("\uE777", "Reset settings", "Set everything back to how it was at first. Your history stays.", Push("Reset", () =>
         {
-            if (!ThemedConfirmDialog.Confirm(this, "Reset the settings?", "Everything goes back to how it was at first, also the apps you left out. Your shortcut and your history stay.", "Reset", "Cancel"))
+            if (!Confirm.Ask(this, "Reset the settings?", "Everything goes back to how it was at first, also the apps you left out. Your shortcut and your history stay.", "Reset", "Cancel"))
                 return;
             _running.Settings.Reset();
             TakeOver();
@@ -215,13 +215,18 @@ public partial class SettingsWindow
         {
             if (time is null)
                 menu.Items.Add(new Separator());
-            menu.Items.Add(Parts.Item(name, () =>
+            var since = time is { } last ? DateTime.UtcNow - last : (DateTime?)null;
+            int count = _running.History.CountToClear(since);
+            var item = Parts.Item(name, () =>
             {
-                if (ThemedConfirmDialog.Confirm(this, time is null ? "Delete the history?" : "Delete these copies?", time is null
-                    ? "Everything you copied is deleted for good. What you pinned and your snippets stay."
-                    : Parts.T("What you copied in this time is deleted for good: {0}. What you pinned stays.", Parts.T(name)), "Delete", "Cancel"))
-                    _running.History.Clear(since: time is { } last ? DateTime.UtcNow - last : null);
-            }));
+                string goes = Parts.Count(count, "1 copy is deleted for good.", "{0} copies are deleted for good.") + " " + Parts.T("What you pinned and your snippets stay.");
+                if (_running.Settings.Current.SyncFolder is not null)
+                    goes += " " + Parts.T("They go on your other computers too.");
+                if (Confirm.Ask(this, time is null ? "Delete the history?" : "Delete these copies?", goes, "Delete", "Cancel"))
+                    _running.History.Clear(since: since);
+            }, count.ToString("N0", LocalizationService.CurrentCulture));
+            item.IsEnabled = count > 0;
+            menu.Items.Add(item);
         }
 
         menu.PlacementTarget = below;
@@ -374,7 +379,7 @@ public partial class SettingsWindow
         {
             var on = Card("\uE895", "Shared through a folder", " ", Push("Open the folder", () => AppInfo.Open(folder)), Push("Stop", () =>
             {
-                if (ThemedConfirmDialog.Confirm(this, "Stop sharing?", "This computer keeps its copies. The encrypted files stay in the folder for your other computers.", "Stop", "Cancel"))
+                if (Confirm.Ask(this, "Stop sharing?", "This computer keeps its copies. The encrypted files stay in the folder for your other computers.", "Stop", "Cancel"))
                     _ = Task.Run(_running.Sync.TurnOff);
             }));
             _sharing = (TextBlock)WordsOf(on).Children[1];
@@ -506,12 +511,30 @@ public partial class SettingsWindow
 
         foreach (var app in _running.History.Entries.Select(entry => entry.SourceApp).OfType<string>().Where(app => app.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).Except(left, StringComparer.OrdinalIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase).Take(20))
             menu.Items.Add(Parts.Item(EntryLook.AppName(app), () => LeaveOut(app), isTranslated: true));
+        // Someone thinks of it before anything was copied there.
+        var open = Platform.Systems.OpenApps().Except(left, StringComparer.OrdinalIgnoreCase).Where(app => !app.StartsWith("OddClipboard", StringComparison.OrdinalIgnoreCase)).OrderBy(EntryLook.AppName, StringComparer.CurrentCultureIgnoreCase).Take(30).ToArray();
+        if (open.Length > 0)
+        {
+            var now = Parts.Item("Open now");
+            foreach (var app in open)
+                now.Items.Add(Parts.Item(EntryLook.AppName(app), () => LeaveOut(app), isTranslated: true));
+            menu.Items.Add(now);
+        }
+
         if (menu.Items.Count > 0)
             menu.Items.Add(new Separator());
-        menu.Items.Add(Parts.Item("Another one...", () =>
+        if (OperatingSystem.IsWindows())
+            menu.Items.Add(Parts.Item("Find its file...", () =>
+            {
+                var dialog = new Microsoft.Win32.OpenFileDialog { Filter = Parts.T("Apps") + "|*.exe", CheckFileExists = true, InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles) };
+                if (dialog.ShowDialog(this) == true)
+                    LeaveOut(System.IO.Path.GetFileName(dialog.FileName));
+            }));
+        menu.Items.Add(Parts.Item("Type its name...", () =>
         {
-            if (AskWindow.Ask(this, "Leave out an app", OperatingSystem.IsWindows() ? "Its file name, like keepass.exe" : OperatingSystem.IsMacOS() ? "Its name, like com.example.app" : "Its name, like keepassxc", "") is { } name)
-                LeaveOut(name);
+            if (AskWindow.Ask(this, "Leave out an app", OperatingSystem.IsWindows() ? "Its file name, like keepass.exe" : OperatingSystem.IsMacOS() ? "Its name, like com.example.app" : "Its name, like keepassxc", "",
+                problem: name => name.IndexOfAny(['\\', '/', ':', '*', '?', '"', '<', '>', '|']) >= 0 ? "An app can't have that name." : null) is { } name)
+                LeaveOut(OperatingSystem.IsWindows() && !name.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? name + ".exe" : name);
         }));
         menu.PlacementTarget = below;
         menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom;
@@ -547,7 +570,7 @@ public partial class SettingsWindow
                 var edit = Parts.IconButton("\uE70F", "Edit", () => Edit(entry));
                 var delete = Parts.IconButton("\uE74D", "Delete", () =>
                 {
-                    if (ThemedConfirmDialog.Confirm(this, "Delete this snippet?", entry.Title ?? entry.Line, "Delete", "Cancel"))
+                    if (Confirm.Ask(this, "Delete this snippet?", entry.Title ?? entry.Line, "Delete", "Cancel"))
                         _running.History.Delete(entry.Id);
                 });
                 page.Children.Add(Card("\uE70B", "", "", edit, delete).Also(card => ShowSnippet(card, entry)));
@@ -618,7 +641,7 @@ public partial class SettingsWindow
 
     private void Uninstall()
     {
-        if (!ThemedConfirmDialog.Confirm(this, "Uninstall OddClipboard?", "It is removed from this PC. Your history and settings stay in their folder.", "Uninstall", "Cancel"))
+        if (!Confirm.Ask(this, "Uninstall OddClipboard?", "It is removed from this PC. Your history and settings stay in their folder.", "Uninstall", "Cancel"))
             return;
         if (Updates.Uninstall())
             _running.Quit();

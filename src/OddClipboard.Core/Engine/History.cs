@@ -27,7 +27,7 @@ public enum HistoryStart
 /// </summary>
 public sealed partial class History : IDisposable
 {
-    /// <summary>So many letters of a copy are in the list and can be searched. All of it is kept.</summary>
+    /// <summary>So many letters of a copy are in the list. All of it is kept, and search reads the rest when it is needed.</summary>
     public const int SearchableLength = 8192;
 
     private const string Place = "clip", FormatPlace = "format", ThumbnailPlace = "thumbnail";
@@ -343,6 +343,9 @@ public sealed partial class History : IDisposable
     }
 
     public IReadOnlyList<string> Groups => [.. Entries.Select(entry => entry.Group).OfType<string>().Distinct(StringComparer.CurrentCultureIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase)];
+
+    /// <summary>All the words of a copy, also when only the start of them is in the list.</summary>
+    public string WholeText(ClipEntry entry) => entry.IsCut && Load(entry.Id) is { } content ? WordsOf(content, entry.Kind) : entry.Text;
 
     /// <summary>Everything of it, for pasting. Null when it is gone or can't be read.</summary>
     public ClipContent? Load(long id)
@@ -781,6 +784,16 @@ public sealed partial class History : IDisposable
         return done;
     }
 
+    private ClipEntry[] Since(DateTime? since, bool keepPinned) =>
+        [.. _rows.Values.Select(row => row.Entry).Where(entry => !entry.IsSnippet && !(keepPinned && IsKept(entry)) && (since is null || entry.Added >= since))];
+
+    /// <summary>So many would go with <see cref="Clear"/>.</summary>
+    public int CountToClear(DateTime? since)
+    {
+        lock (_gate)
+            return Since(since, keepPinned: true).Length;
+    }
+
     /// <summary>Everything but the snippets, and with <paramref name="keepPinned"/> what was pinned stays too.</summary>
     /// <returns>False when the disk refused, and then all of it is still there.</returns>
     /// <param name="everywhere">Also on the computers that share a folder with this one.</param>
@@ -791,7 +804,7 @@ public sealed partial class History : IDisposable
         ClipEntry[] gone;
         lock (_gate)
         {
-            gone = [.. _rows.Values.Select(row => row.Entry).Where(entry => !entry.IsSnippet && !(keepPinned && IsKept(entry)) && (since is null || entry.Added >= since))];
+            gone = Since(since, keepPinned);
             done = Remove([.. gone.Select(entry => entry.Id)]);
             Shrink();
         }
@@ -1140,14 +1153,16 @@ public sealed partial class History : IDisposable
         return [(byte)(kind == ClipKind.Files ? 1 : kind == ClipKind.Image ? 2 : 0), .. data];
     }
 
+    private static string WordsOf(ClipContent content, ClipKind kind) => kind switch
+    {
+        ClipKind.Files => string.Join("\n", content.Files),
+        ClipKind.Image => "",
+        _ => content.Text ?? (content.Html is { } html ? TextRules.TextOfHtml(html) : "")
+    };
+
     private static string Searchable(ClipContent content, ClipKind kind)
     {
-        string text = kind switch
-        {
-            ClipKind.Files => string.Join("\n", content.Files),
-            ClipKind.Image => "",
-            _ => content.Text ?? (content.Html is { } html ? TextRules.TextOfHtml(html) : "")
-        };
+        string text = WordsOf(content, kind);
         if (text.Length <= SearchableLength)
             return text;
         return char.IsHighSurrogate(text[SearchableLength - 1]) ? text[..(SearchableLength - 1)] : text[..SearchableLength];

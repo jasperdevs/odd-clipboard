@@ -21,6 +21,10 @@ public sealed class Settings
     public uint PlainKey { get; set; }
     public uint PreviousModifiers { get; set; }
     public uint PreviousKey { get; set; }
+
+    /// <summary>All shortcuts, by the name of the property with the key.</summary>
+    internal IEnumerable<(string Name, uint Modifiers, uint Key)> ShortcutKeys =>
+        [(nameof(OpenKey), OpenModifiers, OpenKey), (nameof(PlainKey), PlainModifiers, PlainKey), (nameof(PreviousKey), PreviousModifiers, PreviousKey)];
     public PopupPlace Place { get; set; } = PopupPlace.Text;
     public bool StartWithSystem { get; set; } = true;
     /// <summary>"oddclipboard" works in a new terminal.</summary>

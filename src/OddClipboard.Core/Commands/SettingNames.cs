@@ -98,9 +98,15 @@ public sealed record SettingName(string Name, string About, string Values, Func<
         {
             if (KeyNames.Parse(text) is not { } keys)
                 return false;
+            if (KeyNames.ProblemOf(all, property, keys.Modifiers, keys.Key) is { } problem)
+                throw new CommandProblem(Said(problem, keys), ExitCode.NotUnderstood);
             set(all, keys);
             return true;
         }, property) { IsText = true };
+
+    internal static string Said(KeyProblem problem, (uint Modifiers, uint Key) keys) => problem is KeyProblem.InEveryApp
+        ? $"{KeyNames.Format(keys.Modifiers, keys.Key)} already does something in every app. Choose another one."
+        : $"OddClipboard already uses {KeyNames.Format(keys.Modifiers, keys.Key)}. Choose another one.";
 
     private static SettingName Choice<T>(string name, string about, string property, Func<Settings, T> get, Action<Settings, T> set, params (string Name, T Value)[] choices) where T : struct, Enum =>
         new(name, about, string.Join(", ", choices.Select(one => one.Name)), all => choices.First(one => one.Value.Equals(get(all))).Name, (all, text) =>

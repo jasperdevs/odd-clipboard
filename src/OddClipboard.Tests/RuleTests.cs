@@ -24,6 +24,13 @@ public class RuleTests
         Assert.Equal(Recorded.Kept, Copy("Strictly confidential", "WINWORD.EXE", rule).Item1);
     }
 
+    [Theory]
+    [InlineData("a CONFIDENTIAL letter", "a letter")]
+    [InlineData("Confidential letter", "letter")]
+    [InlineData("nonconfidential letter", "non letter")]
+    public void Taking_out_a_word_leaves_one_space(string text, string left) =>
+        Assert.Equal(left, Copy(text, "mail", new CopyRule { Find = "confidential", Does = RuleDoes.Replace }).Item2!.Text);
+
     [Fact]
     public void Changes_and_groups_one_after_the_other()
     {

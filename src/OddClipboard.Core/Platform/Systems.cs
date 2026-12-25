@@ -44,6 +44,20 @@ public static class Systems
         return new Linux.LinuxPaster(clipboard, () => settings.Current.PastePermission, token => settings.Change(all => all.PastePermission = token));
     }
 
+    /// <summary>The apps with a window now, by the names of <see cref="ClipSnapshot.SourceApp"/>. Empty where a program can't know.</summary>
+    public static IReadOnlyList<string> OpenApps()
+    {
+        try
+        {
+            IEnumerable<string> apps = OperatingSystem.IsWindows() ? Windows.WindowsPaster.OpenApps() : OperatingSystem.IsMacOS() ? Mac.MacPaster.OpenApps() : Linux.X11Clipboard.OpenApps();
+            return [.. apps.Where(app => app.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase)];
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or DllNotFoundException)
+        {
+            return [];
+        }
+    }
+
     public static IKeyStore OpenKeyStore(string folder) =>
         UsesStandIn ? new FileKeyStore(Path.Combine(folder, "history.key"))
         : OperatingSystem.IsWindows() ? new Windows.WindowsKeyStore(Path.Combine(folder, "history.key"))

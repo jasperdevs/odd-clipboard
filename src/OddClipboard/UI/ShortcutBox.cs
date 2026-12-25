@@ -15,14 +15,28 @@ internal static partial class ShortcutBox
     /// <summary>On Windows, lets the box get shortcuts that Windows has something else for.</summary>
     static partial void Attach(TextBox box);
 
+    /// <summary>On Windows, the keyboard stays about there after a shortcut was recorded, so that Tab goes on from that place.</summary>
+    static partial void StayNear(TextBox box);
+
+    /// <summary>What to say when these keys can't be taken. Null when they can.</summary>
+    /// <param name="own">The property with the keys of this box, or empty for a snippet.</param>
+    public static string? ProblemOf(Settings settings, string own, uint modifiers, uint key) => Commands.KeyNames.ProblemOf(settings, own, modifiers, key) switch
+    {
+        Commands.KeyProblem.InEveryApp => Parts.T("{0} already does something in every app. Choose another one.", HotkeyFormatter.Format(modifiers, key)),
+        Commands.KeyProblem.UsedHere => Parts.T("OddClipboard already uses {0}. Choose another one.", HotkeyFormatter.Format(modifiers, key)),
+        _ => null
+    };
+
+    /// <param name="problem">Says why these keys can't be taken, or null.</param>
     /// <param name="said">What to tell the user about it, or empty.</param>
-    public static TextBox Create(string name, Func<(uint Modifiers, uint Key)> get, Action<uint, uint> set, Action<string> said, string empty = "None")
+    public static TextBox Create(string name, Func<(uint Modifiers, uint Key)> get, Action<uint, uint> set, Func<uint, uint, string?> problem, Action<string> said, string empty = "None")
     {
         var box = new TextBox();
         box.SetResourceReference(FrameworkElement.StyleProperty, "HotkeyBox");
         box.FlowDirection = System.Windows.FlowDirection.LeftToRight;
         AutomationProperties.SetName(box, Parts.T(name));
         AutomationProperties.SetHelpText(box, Parts.T("Press the keys you want. Delete removes the shortcut."));
+        box.ToolTip = Parts.T("Press the keys you want. Delete removes the shortcut.");
         bool isRecording = false;
         void Show()
         {
@@ -34,7 +48,9 @@ internal static partial class ShortcutBox
         void Stop()
         {
             Show();
-            Keyboard.ClearFocus();
+            StayNear(box);
+            if (box.IsKeyboardFocused)
+                Keyboard.ClearFocus();
         }
 
         Attach(box);
@@ -42,6 +58,7 @@ internal static partial class ShortcutBox
         box.GotFocus += (_, _) =>
         {
             isRecording = true;
+            said("");
             box.Text = Parts.T("Press keys...");
         };
         box.LostFocus += (_, _) => Show();
@@ -74,6 +91,13 @@ internal static partial class ShortcutBox
             {
                 said(Parts.T(Parts.IsMac ? "Use ⌘, ⌥, or ⌃ with this key." : "Use Ctrl, Alt, or the Windows key with this key."));
                 Stop();
+                return;
+            }
+
+            if (problem(modifiers, key) is { } sentence)
+            {
+                Stop();
+                said(sentence);
                 return;
             }
 

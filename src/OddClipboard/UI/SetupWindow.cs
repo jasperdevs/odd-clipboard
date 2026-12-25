@@ -194,7 +194,7 @@ internal sealed class SetupWindow : Window
                 _running.Settings.Change(all => (all.OpenModifiers, all.OpenKey) = (modifiers, key));
                 said.Text = _running.TakeShortcuts().Contains(Shortcuts.Show) ? Parts.T("Another app has {0}. Choose another one.", HotkeyFormatter.Format(modifiers, key)) : "";
                 Dispatcher.BeginInvoke(DispatcherPriority.Input, () => _try.Focus());
-            }, text => said.Text = text)));
+            }, (modifiers, key) => ShortcutBox.ProblemOf(_running.Settings.Current, nameof(Settings.OpenKey), modifiers, key), text => said.Text = text)));
         if (!_running.Paster.CanPaste)
         {
             var allow = WindowParts.Answer("Allow", _running.Paster.AskForPermission);

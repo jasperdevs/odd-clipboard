@@ -102,6 +102,8 @@ internal sealed class PreviewPane : Border
             ImageSource? picture = null;
             if (entry.Kind == ClipKind.Image)
                 picture = content?.Get(ClipFormats.Png) is { } png ? PickerRow.Decode(png, 960) : _running.History.LoadThumbnail(entry.Id) is { } small ? PickerRow.Decode(small, 960) : null;
+            else if (PickerWindow.PictureFile(entry) is { } path && PickerWindow.ReadPicture(path) is { } data)
+                picture = PickerRow.Decode(data, 960);
             var files = entry.Kind == ClipKind.Files ? (content?.Files ?? []).Take(100).Select(path => (Path: path, Size: SizeOf(path))).ToArray() : [];
             Dispatcher.BeginInvoke(() =>
             {
@@ -110,7 +112,7 @@ internal sealed class PreviewPane : Border
                 Put(entry.Kind switch
                 {
                     ClipKind.Image when picture is not null => Picture(picture),
-                    ClipKind.Files => Files(files),
+                    ClipKind.Files => Files(files, picture),
                     ClipKind.Color => Colors(text),
                     ClipKind.Link => Link(entry, text),
                     _ => Words(text)
@@ -141,8 +143,33 @@ internal sealed class PreviewPane : Border
         if (isCode)
             block.FontFamily = Code;
         block.LineHeight = isCode ? 18 : 20;
-        PickerRow.Mark(block, text.Length > MostLetters ? text[..MostLetters] + "…" : text, _query);
-        return Scrolled(block);
+        int found = _query.Trim().Length > 0 && TextRules.Places(text, _query) is [var first, ..] ? first.Start : 0;
+        // A part of a long one, with what was searched for in it.
+        int from = text.Length <= MostLetters || found < MostLetters - 1000 ? 0 : text.LastIndexOf('\n', found - 500, 400) is >= 0 and var line ? line + 1 : found - 500;
+        int to = Math.Min(text.Length, from + MostLetters);
+        PickerRow.Mark(block, (from > 0 ? "…\n" : "") + text[from..to] + (to < text.Length ? "…" : ""), _query);
+        if (from == 0 && to == text.Length)
+            return ScrolledTo(block, text, found);
+        var note = Parts.Line(Parts.T("This is a part of it, because it is so long. {0} shows all of it.", OddSnap.Helpers.HotkeyFormatter.Shown("Ctrl+E")), Sizes.SmallText, "TextFillColorSecondaryBrush", wraps: true);
+        note.Margin = new Thickness(0, 12, 0, 0);
+        return from > 0 ? Scrolled(new StackPanel { Children = { block, note } }) : ScrolledTo(new StackPanel { Children = { block, note } }, text, found, block);
+    }
+
+    /// <summary>With the first word that was searched for in view.</summary>
+    private static ScrollViewer ScrolledTo(FrameworkElement part, string text, int found, TextBlock? words = null)
+    {
+        var scroller = Scrolled(part);
+        if (found < 300)
+            return scroller;
+        words ??= (TextBlock)part;
+        scroller.Loaded += (_, _) =>
+        {
+            // As high as the text before it is.
+            var before = new TextBlock { Text = text[..found], FontSize = words.FontSize, FontFamily = words.FontFamily, LineHeight = words.LineHeight, TextWrapping = TextWrapping.Wrap };
+            before.Measure(new System.Windows.Size(words.ActualWidth, double.PositiveInfinity));
+            scroller.ScrollToVerticalOffset(Math.Max(0, before.DesiredSize.Height - scroller.ViewportHeight / 3));
+        };
+        return scroller;
     }
 
     internal static FontFamily Code { get; } = new("Cascadia Mono, Consolas, SF Mono, Menlo, DejaVu Sans Mono, Liberation Mono, monospace");
@@ -196,9 +223,11 @@ internal sealed class PreviewPane : Border
         return parts;
     }
 
-    private static ScrollViewer Files((string Path, long? Size)[] files)
+    private static ScrollViewer Files((string Path, long? Size)[] files, ImageSource? picture)
     {
         var list = new StackPanel();
+        if (picture is not null)
+            list.Children.Add(new Image { Source = picture, Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, MaxHeight = 320, FlowDirection = System.Windows.FlowDirection.LeftToRight, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 12) });
         foreach (var (path, size) in files)
         {
             var name = Parts.Line(Path.GetFileName(path.TrimEnd('/', '\\')) is { Length: > 0 } last ? last : path, wraps: true);

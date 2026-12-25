@@ -2,6 +2,8 @@ using System.Globalization;
 
 namespace OddClipboard.Commands;
 
+public enum KeyProblem { InEveryApp, UsedHere }
+
 /// <summary>Shortcuts as people write them, "Ctrl+Shift+V", from and to the numbers in the settings.</summary>
 public static class KeyNames
 {
@@ -32,6 +34,20 @@ public static class KeyNames
             : Named.FirstOrDefault(one => one.Key == key).Name ?? "0x" + key.ToString("X2", CultureInfo.InvariantCulture));
         return string.Join('+', parts);
     }
+
+    /// <summary>
+    /// Copying, pasting, saving, and the like, which every program has on the same keys. A shortcut of this app comes first,
+    /// so nobody could copy anymore. On a Mac Ctrl stands for Cmd here, and these are the same there.
+    /// </summary>
+    public static bool IsInEveryApp(uint modifiers, uint key) =>
+        modifiers == Control && key is 'A' or 'C' or 'F' or 'N' or 'O' or 'P' or 'S' or 'T' or 'V' or 'W' or 'X' or 'Y' or 'Z' or 0x0D or 0x09 or 0x08 or 0x25 or 0x27 or 0x24 or 0x23 || modifiers == Alt && key is 0x73 or 0x09;
+
+    /// <summary>What is wrong with these keys for one of the shortcuts in the settings, or null.</summary>
+    /// <param name="own">What these keys are for, as in <see cref="Settings.ShortcutKeys"/>. Empty for a snippet.</param>
+    public static KeyProblem? ProblemOf(Settings settings, string own, uint modifiers, uint key) => key == 0 ? null
+        : IsInEveryApp(modifiers, key) ? KeyProblem.InEveryApp
+        : settings.ShortcutKeys.Any(one => one.Name != own && (one.Modifiers, one.Key) == (modifiers, key)) ? KeyProblem.UsedHere
+        : null;
 
     /// <summary>Null when it is no shortcut. "none" is (0, 0).</summary>
     public static (uint Modifiers, uint Key)? Parse(string text)

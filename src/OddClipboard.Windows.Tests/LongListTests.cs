@@ -59,6 +59,90 @@ public class LongListTests
         AppThread.Settle();
     });
 
+    [Fact]
+    public void It_always_opens_at_the_top() => AppThread.Run(() =>
+    {
+        AppThread.UseLook(true);
+        var running = Demo.Start(empty: true);
+        for (int i = 0; i < 200; i++)
+            running.History.Add(ClipContent.FromText($"copy number {i}"));
+        var window = (PickerWindow)Demo.Open("Clipboard", running);
+        AppThread.Settle();
+        var list = Find<ListBox>(window)!;
+        var scroller = Find<ScrollViewer>(list)!;
+        void Press(Key key) => window.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, PresentationSource.FromVisual(window)!, 0, key) { RoutedEvent = Keyboard.PreviewKeyDownEvent });
+        void Down()
+        {
+            for (int i = 0; i < 40; i++)
+                Press(Key.Down);
+            AppThread.Settle();
+            Assert.True(scroller.VerticalOffset > 500);
+        }
+
+        void IsAtTheTop()
+        {
+            AppThread.Settle();
+            Assert.Equal(0, list.SelectedIndex);
+            Assert.Equal(0, scroller.VerticalOffset);
+        }
+
+        Down();
+        window.Dismiss();
+        window.Prepare(); // as it does by itself a moment later
+        window.Open(new Platform.PasteTarget(0, null, null));
+        IsAtTheTop();
+
+        Down();
+        window.Dismiss();
+        running.History.Add(ClipContent.FromText("something new"));
+        window.Open(new Platform.PasteTarget(0, null, null)); // right away
+        IsAtTheTop();
+        Assert.Equal("something new", ((PickerRow)list.SelectedItem).Entry.Text);
+
+        Down();
+        window.FilterForPicture(PickerFilter.Text);
+        IsAtTheTop();
+        window.Close();
+        AppThread.Settle();
+    });
+
+    [Fact]
+    public void Emoji_are_in_color() => AppThread.Run(() =>
+    {
+        AppThread.UseLook(true);
+        var running = Demo.Start(empty: true);
+        running.History.Add(ClipContent.FromText("Party 🎉 at eight, with 👨‍👩‍👧‍👦 and ☕ and ❤️!"));
+        running.History.Add(ClipContent.FromText("Nothing here © 2026 → 5 ★"));
+        var window = (PickerWindow)Demo.Open("Clipboard", running);
+        window.TypeForPicture("part");
+        AppThread.Settle();
+        AppThread.Save(window, "windows-dark-Emoji");
+        var row = (PickerRow)Find<ListBox>(window)!.Items[0]!;
+        var pictures = Find<TextBlock>(row, block => block.Inlines.Count > 1)!.Inlines.OfType<System.Windows.Documents.InlineUIContainer>().Select(part => (System.Windows.Media.Imaging.BitmapSource)((System.Windows.Controls.Image)part.Child).Source).ToArray();
+        Assert.Equal(4, pictures.Length);
+        foreach (var picture in pictures)
+        {
+            var pixels = new byte[picture.PixelWidth * picture.PixelHeight * 4];
+            picture.CopyPixels(pixels, picture.PixelWidth * 4, 0);
+            Assert.Contains(pixels.Chunk(4), dot => dot[3] > 200 && Math.Abs(dot[2] - dot[0]) > 20);
+        }
+
+        window.Close();
+        AppThread.Settle();
+    });
+
+    private static T? Find<T>(DependencyObject from, Func<T, bool> fits) where T : DependencyObject
+    {
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(from); i++)
+        {
+            var child = VisualTreeHelper.GetChild(from, i);
+            if ((child is T here && fits(here) ? here : Find(child, fits)) is { } found)
+                return found;
+        }
+
+        return null;
+    }
+
     private static T? Find<T>(DependencyObject from) where T : DependencyObject
     {
         for (int i = 0; i < VisualTreeHelper.GetChildrenCount(from); i++)

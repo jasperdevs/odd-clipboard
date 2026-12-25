@@ -63,7 +63,7 @@ internal sealed partial class PickerWindow
         if (Selected is not { } entry)
             return;
         _holds++;
-        string? name = AskWindow.Ask(this, "Name", "Name", entry.Title ?? "", mayBeEmpty: entry.Title is not null);
+        string? name = AskWindow.Ask(this, "Give it a name", "Name", entry.Title ?? "", mayBeEmpty: entry.Title is not null);
         _holds--;
         if (name is not null)
             _running.History.SetTitle(entry.Id, name);
@@ -247,18 +247,31 @@ internal sealed partial class PickerWindow
         if (ids.Count == 0)
             return;
         _marked.Clear();
-        _deleted = _running.History.Delete(ids) is { Items.Count: > 0 } deleted ? deleted : null;
+        if (_running.History.Delete(ids) is { Items.Count: > 0 } deleted)
+            _deleted.Add(deleted);
+        (_typedSince, _sayDeleted) = (false, true);
         Refresh();
     }
 
     private void Undo()
     {
-        if (_deleted is not { } deleted)
+        if (_deleted is not [.., var deleted])
             return;
-        _deleted = null;
+        _deleted.RemoveAt(_deleted.Count - 1);
+        _sayDeleted = _deleted.Count > 0;
         _running.History.Restore(deleted);
         Refresh(select: deleted.Items[0].Entry.Id);
     }
+
+    /// <summary>What was deleted should be gone, also from memory.</summary>
+    private void ForgetDeleted()
+    {
+        _forget.Stop();
+        _deleted.Clear();
+    }
+
+    /// <summary>The line at the bottom says how to bring it back. Not anymore after the window was closed.</summary>
+    private bool _sayDeleted;
 
     private void PinSelected()
     {
@@ -369,16 +382,16 @@ internal sealed partial class PickerWindow
     {
         var more = Parts.Item("More");
         if (!entry.IsSnippet)
-            more.Items.Add(Parts.Item("Name", NameSelected, "F2"));
+            more.Items.Add(Parts.Item("Give it a name", NameSelected, "F2"));
         if (_running.Paster.CanPaste)
             more.Items.Add(Parts.Item("Paste and stay open", () => PasteSelected(staysOpen: true), HotkeyFormatter.Shown("Alt+Enter")));
         if (hasText && _running.Paster.CanType)
-            more.Items.Add(Parts.Item("Type it", TypeSelected));
+            more.Items.Add(Parts.Item("Type it out", TypeSelected));
         if (entry.Kind != ClipKind.Files)
             more.Items.Add(Parts.Item("Save as a file...", SaveAsFile));
         // A snippet by its name, because that says more than a number.
         string command = Commands.CommandLine.Quote("paste", Commands.Call.NameOf(entry));
-        more.Items.Add(Parts.Item("Copy as command", () => Finish(() => _running.Keeper.Clipboard.Write(ClipContent.FromText(command)) ? PasteResult.OnlyCopied : PasteResult.Failed, copies: true)));
+        more.Items.Add(Parts.Item("Copy as a terminal command", () => Finish(() => _running.Keeper.Clipboard.Write(ClipContent.FromText(command)) ? PasteResult.OnlyCopied : PasteResult.Failed, copies: true)));
         if (!entry.IsSnippet && Commands.CommandLine.PageOf(_running.History, entry.Id) is { } page)
             more.Items.Add(Parts.Item("Open the page it is from", () =>
             {
@@ -478,7 +491,7 @@ internal sealed partial class PickerWindow
     private void LeaveOut(string app)
     {
         _holds++;
-        bool yes = ThemedConfirmDialog.Confirm(this, Parts.T("Never keep copies from {0}?", EntryLook.AppName(app)), "The ones that are here are deleted. You can change this in the privacy settings.", "Never keep", "Cancel");
+        bool yes = Confirm.Ask(this, Parts.T("Never keep copies from {0}?", EntryLook.AppName(app)), "The ones that are here are deleted. You can change this in the privacy settings.", "Never keep", "Cancel");
         _holds--;
         if (yes)
         {

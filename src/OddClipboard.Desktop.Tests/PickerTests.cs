@@ -21,6 +21,19 @@ public class PickerTests
         finally { window.Close(); AppThread.Settle(); }
     });
 
+    /// <summary>What the rows say, words in bold as well.</summary>
+    private static IEnumerable<string> Rows(System.Windows.DependencyObject from)
+    {
+        for (int i = 0; i < System.Windows.Media.VisualTreeHelper.GetChildrenCount(from); i++)
+        {
+            var child = System.Windows.Media.VisualTreeHelper.GetChild(from, i);
+            if (child is System.Windows.Controls.TextBlock block)
+                yield return block.Inlines.Count > 0 ? string.Concat(block.Inlines.OfType<System.Windows.Documents.Run>().Select(run => run.Text)) : block.Text;
+            foreach (var inside in Rows(child))
+                yield return inside;
+        }
+    }
+
     private static void WaitForPaste(Open open, int pastes = 1)
     {
         for (var end = DateTime.UtcNow.AddSeconds(20); DateTime.UtcNow < end && open.Paster.Pastes < pastes;)
@@ -143,6 +156,39 @@ public class PickerTests
         AppThread.Press(open.Window, PhysicalKey.Z, AppThread.CommandKey);
         Assert.Equal(before, open.Running.History.Entries.Count);
         Assert.Equal("See you at half past seven!", open.Running.History.Newest!.Text);
+    });
+
+    [Fact]
+    public void Everything_deleted_comes_back_one_after_the_other() => With(open =>
+    {
+        var before = open.Running.History.Entries.Select(entry => entry.Text).ToArray();
+        for (int i = 0; i < 3; i++)
+            AppThread.Press(open.Window, PhysicalKey.Delete);
+        AppThread.Press(open.Window, PhysicalKey.Z, AppThread.CommandKey);
+        Assert.Equal(before.Length - 2, open.Running.History.Entries.Count);
+        // Also after the window was closed and opened again.
+        open.Window.Dismiss();
+        open.Window.Open(new PasteTarget(0, null, null));
+        AppThread.Settle();
+        AppThread.Press(open.Window, PhysicalKey.Z, AppThread.CommandKey);
+        AppThread.Press(open.Window, PhysicalKey.Z, AppThread.CommandKey);
+        AppThread.Press(open.Window, PhysicalKey.Z, AppThread.CommandKey);
+        Assert.Equal(before, open.Running.History.Entries.Select(entry => entry.Text));
+    });
+
+    [Fact]
+    public void What_is_far_behind_the_start_of_a_text_is_shown() => With(open =>
+    {
+        open.Running.History.Add(ClipContent.FromText(string.Join('\n', Enumerable.Range(1, 5000).Select(i => $"Line {i}: a cup of coffee")) + "\nThe marmalade is on the shelf"));
+        AppThread.Settle();
+        AppThread.Type(open.Window, "marmalade");
+        for (var end = DateTime.UtcNow.AddSeconds(10); DateTime.UtcNow < end && Rows(open.Window).All(text => !text.Contains("on the shelf"));)
+        {
+            Thread.Sleep(20);
+            AppThread.Settle();
+        }
+
+        Assert.Contains(Rows(open.Window), text => text.Contains("The marmalade is on the shelf"));
     });
 
     [Fact]

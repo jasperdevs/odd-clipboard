@@ -88,6 +88,31 @@ public class TextTests
         Assert.Equal(SecretKind.None, SecretFinder.Find("-----BEGIN PUBLIC KEY-----\nabc"));
     }
 
+    [Theory]
+    [InlineData("Password: Tr0ub4dor&3", SecretKind.Password)]
+    [InlineData("pwd=hunter2x", SecretKind.Password)]
+    [InlineData("Password: required", SecretKind.None)]
+    [InlineData("Password: ask Anna for it", SecretKind.None)]
+    [InlineData("password = readLine1();", SecretKind.None)]
+    public void Finds_a_password_with_its_name(string text, SecretKind kind) => Assert.Equal(kind, SecretFinder.Find(text));
+
+    [Fact]
+    public void Searches_all_of_a_long_text()
+    {
+        using var history = History.InMemory();
+        var lines = string.Join('\n', Enumerable.Range(1, 9000).Select(i => $"Line {i}: a cup of coffee"));
+        var entry = history.Add(ClipContent.FromText(lines))!;
+        Assert.True(entry.IsCut);
+        Assert.Equal(lines, history.WholeText(entry));
+        foreach (var query in (string[])["Line 155:", "8999", "/Line 8.99: /"])
+        {
+            Assert.Single(Searcher.Find(history.Entries, query, history));
+            Assert.Single(Searcher.Find(history.Entries, query, history)); // from what it kept
+        }
+
+        Assert.Empty(Searcher.Find(history.Entries, "9001", history));
+    }
+
     [Fact]
     public void Fills_in_snippets()
     {

@@ -85,7 +85,9 @@ public static class Rules
     private static string Replace(CopyRule rule, string text)
     {
         if (!rule.IsPattern)
-            return text.Replace(rule.Find, rule.With, StringComparison.CurrentCultureIgnoreCase);
+            return rule.With.Length > 0 || rule.Find.Length == 0 ? text.Replace(rule.Find, rule.With, StringComparison.CurrentCultureIgnoreCase)
+                // Without a word there is one space between the others, and not two.
+                : Regex.Replace(text, Regex.Escape(rule.Find) + "( ?)", found => found.Index == 0 || char.IsWhiteSpace(text[found.Index - 1]) ? "" : found.Groups[1].Value, RegexOptions.IgnoreCase);
         try
         {
             return Regex.Replace(text, rule.Find, rule.With, RegexOptions.IgnoreCase | RegexOptions.Multiline, Patience);

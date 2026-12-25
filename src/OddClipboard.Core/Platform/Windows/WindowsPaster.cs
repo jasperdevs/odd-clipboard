@@ -12,6 +12,28 @@ internal sealed unsafe class WindowsPaster : IPaster
     private static readonly HashSet<string> ShiftInsert = new(StringComparer.OrdinalIgnoreCase) { "mintty.exe", "putty.exe", "kitty.exe", "pageant.exe" };
     private static readonly HashSet<string> ControlShiftV = new(StringComparer.OrdinalIgnoreCase) { "alacritty.exe", "wezterm-gui.exe", "Hyper.exe", "Tabby.exe" };
 
+    /// <summary>Those with a window that has a title, as on the taskbar.</summary>
+    public static IEnumerable<string> OpenApps()
+    {
+        foreach (var process in System.Diagnostics.Process.GetProcesses())
+            using (process)
+            {
+                string? name = null;
+                try
+                {
+                    if (process.MainWindowHandle != 0 && process.MainWindowTitle.Length > 0)
+                        name = process.ProcessName + ".exe";
+                }
+                catch (InvalidOperationException)
+                {
+                    // It was closed just now.
+                }
+
+                if (name is not null)
+                    yield return name;
+            }
+    }
+
     public bool CanPaste => true;
     public void AskForPermission() { }
 

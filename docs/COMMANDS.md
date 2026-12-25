@@ -11,7 +11,7 @@ Made from the commands themselves. Don't edit it by hand. [FEATURES.md](FEATURES
 | [`paste`](#paste) | Pastes copies into the window in front. |
 | [`paste-plain`](#paste-plain) | Pastes your last copy as plain text into the window in front. |
 | [`paste-previous`](#paste-previous) | Pastes the copy before the last, and an older one each time within a minute. |
-| [`add`](#add) | Keeps a text, a picture, or files, also from a pipe. |
+| [`add`](#add) | Keeps a text, a picture, or files, also from a pipe. Your rules are only for what you copy. |
 | [`edit`](#edit) | Changes the text of a copy or a snippet. |
 | [`pin`](#pin) | Pins copies, so that they stay. |
 | [`unpin`](#unpin) | Unpins copies. |
@@ -245,7 +245,7 @@ oddclipboard paste-previous
 
 ## add
 
-Keeps a text, a picture, or files, also from a pipe.
+Keeps a text, a picture, or files, also from a pipe. Your rules are only for what you copy.
 
 ```
 oddclipboard add [TEXT...]
@@ -732,7 +732,7 @@ oddclipboard import FILE
 
 ```
 echo my-password | oddclipboard import history.oddclipboard
-oddclipboard oddclipboard import Ditto.db
+oddclipboard import Ditto.db
 ```
 
 ## settings

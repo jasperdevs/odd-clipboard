@@ -18,6 +18,17 @@ internal sealed unsafe class MacPaster : IPaster
     private static nint FrontProgram() => Apple.Send(Apple.Send(Apple.Class("NSWorkspace"), "sharedWorkspace"), "frontmostApplication");
     internal static string? FrontApp() => Apple.Pool(() => Apple.Text(Apple.Send(FrontProgram(), "bundleIdentifier")));
 
+    /// <summary>Those that are in the Dock.</summary>
+    public static IReadOnlyList<string> OpenApps() => Apple.Pool(() =>
+    {
+        var apps = new List<string>();
+        nint list = Apple.Send(Apple.Send(Apple.Class("NSWorkspace"), "sharedWorkspace"), "runningApplications");
+        foreach (nint app in Apple.Items(list))
+            if (Apple.Send(app, "activationPolicy") == 0 && Apple.Text(Apple.Send(app, "bundleIdentifier")) is { } name)
+                apps.Add(name);
+        return apps;
+    });
+
     /// <summary>On the main thread: the keyboard may only be asked there.</summary>
     public PasteTarget FindTarget() => Apple.Pool(() =>
     {

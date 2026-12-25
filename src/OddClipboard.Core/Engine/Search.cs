@@ -16,13 +16,18 @@ public static class Searcher
     private static Kept? _index;
     private static long _last;
 
+    /// <summary>So much of one text is searched, and of all long ones together. A book has about 500,000 letters.</summary>
+    internal const int MostLetters = 2_000_000, MostLettersTogether = 40_000_000;
+
     /// <summary>The ones that fit, the best first. Among equally good ones the order stays as it was.</summary>
-    public static List<SearchHit> Find(IReadOnlyList<ClipEntry> entries, string query)
+    /// <param name="history">Where the rest of long texts is. Without it only their start is searched.</param>
+    public static List<SearchHit> Find(IReadOnlyList<ClipEntry> entries, string query, History? history = null)
     {
         if (entries.Count == 0 || string.IsNullOrWhiteSpace(query))
             return [];
         if (PatternOf(query) is { } pattern)
-            return ByPattern(entries, pattern);
+            return ByPattern(entries, pattern, history);
+        var whole = history is null ? [] : ReadLong(entries, history); // before the lock, because the history has one of its own
         lock (Gate)
         {
             _index ??= new Kept(Engine.Run("search_open", null, (ref Answer answer) => answer.Number()), "search_close");
@@ -35,7 +40,7 @@ public static class Searcher
                 }
 
             var ask = new Ask().Kept(_index).Text(query)
-                .List(unknown, (ask, entry) => ask.Number(entry.Place!.Number).Text(entry.Title ?? "").Text(entry.Text).Text(string.Join(' ', entry.PictureText, entry.PageTitle, entry.SourceApp, entry.Group)))
+                .List(unknown, (ask, entry) => ask.Number(entry.Place!.Number).Text(entry.Title ?? "").Text(whole.GetValueOrDefault(entry) ?? entry.Text).Text(string.Join(' ', entry.PictureText, entry.PageTitle, entry.SourceApp, entry.Group)))
                 .List(entries, (ask, entry) => ask.Number(entry.Place?.Number ?? 0));
             try
             {
@@ -55,6 +60,23 @@ public static class Searcher
         }
     }
 
+    /// <summary>All of the texts that the list has only the start of, unless they were searched before.</summary>
+    private static Dictionary<ClipEntry, string> ReadLong(IReadOnlyList<ClipEntry> entries, History history)
+    {
+        var whole = new Dictionary<ClipEntry, string>(ReferenceEqualityComparer.Instance);
+        object? index = _index;
+        int left = MostLettersTogether;
+        foreach (var entry in entries)
+            if (entry.IsCut && left > 0 && (entry.Place is not { } place || place.Index != index))
+            {
+                string text = history.WholeText(entry);
+                whole[entry] = text = text.Length > MostLetters ? text[..MostLetters] : text;
+                left -= text.Length;
+            }
+
+        return whole;
+    }
+
     /// <summary>What is written between two slashes is a regular expression. Null when it is none, and then it is searched as it is.</summary>
     public static Regex? PatternOf(string query)
     {
@@ -71,7 +93,7 @@ public static class Searcher
         }
     }
 
-    private static List<SearchHit> ByPattern(IReadOnlyList<ClipEntry> entries, Regex pattern)
+    private static List<SearchHit> ByPattern(IReadOnlyList<ClipEntry> entries, Regex pattern, History? history)
     {
         var hits = new List<SearchHit>();
         // Together it may take as long as people wait, and not that long for each of thousands of copies.
@@ -82,7 +104,7 @@ public static class Searcher
                 break;
             try
             {
-                if (pattern.IsMatch(entry.Text) || entry.Title is { } title && pattern.IsMatch(title) || entry.PictureText is { } words && pattern.IsMatch(words))
+                if (pattern.IsMatch(entry.IsCut && history is not null ? history.WholeText(entry) : entry.Text) || entry.Title is { } title && pattern.IsMatch(title) || entry.PictureText is { } words && pattern.IsMatch(words))
                     hits.Add(new SearchHit(entry, 1));
             }
             catch (RegexMatchTimeoutException)

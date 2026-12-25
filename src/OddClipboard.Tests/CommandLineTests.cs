@@ -290,6 +290,12 @@ public class CommandLineTests : InFolder
         Assert.Equal(0, Run("settings", "open-shortcut", "ctrl+shift+v").Code);
         Assert.Equal("Ctrl+Shift+V\n", Run("settings", "open-shortcut").Output);
         Assert.Equal(ExitCode.NotUnderstood, Run("settings", "open-shortcut", "v").Code);
+        // Nobody could copy anymore, or one of two would never come.
+        Assert.Contains("every app", Run("settings", "open-shortcut", "Ctrl+C").Notes);
+        Assert.Contains("already uses Ctrl+Shift+V", Run("settings", "plain-shortcut", "ctrl+shift+v").Notes);
+        Assert.Equal("Ctrl+Shift+V\n", Run("settings", "open-shortcut").Output);
+        Assert.Equal("none\n", Run("settings", "plain-shortcut").Output);
+        Assert.Equal(0, Run("settings", "open-shortcut", "ctrl+shift+v").Code);
         Assert.Contains("settings", _place.Told);
         Run("settings", "export", "mine.json");
         Assert.Equal(ExitCode.NeedsYes, Run("settings", "reset").Code);

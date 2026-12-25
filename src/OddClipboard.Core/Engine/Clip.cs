@@ -101,6 +101,9 @@ public sealed class ClipEntry
     /// <summary>The words of it, cut off after <see cref="History.SearchableLength"/> letters.</summary>
     public string Text { get; internal set; } = "";
 
+    /// <summary>Only the start of it is in <see cref="Text"/>. <see cref="History.WholeText"/> has the rest.</summary>
+    public bool IsCut => Text.Length >= History.SearchableLength - 1;
+
     /// <summary>A name the user gave it. Snippets have one.</summary>
     public string? Title { get; internal set; }
 

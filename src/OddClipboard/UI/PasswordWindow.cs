@@ -44,7 +44,7 @@ internal sealed class PasswordWindow : BareWindow
         said.Visibility = Visibility.Collapsed;
         AutomationProperties.SetLiveSetting(said, AutomationLiveSetting.Polite);
         var words = new StackPanel { Children = { heading, line } };
-        foreach (var (box, name) in twice ? [(_first, "Password"), (_again, "The same again")] : new[] { (_first, "Password") })
+        foreach (var (box, name) in twice ? [(_first, "Password, 8 letters or more"), (_again, "The same again")] : new[] { (_first, "Password") })
         {
             var label = Parts.Line(Parts.T(name));
             label.Margin = new Thickness(0, 16, 0, 6);
@@ -65,6 +65,9 @@ internal sealed class PasswordWindow : BareWindow
 
             said.Text = Parts.T(problem);
             said.Visibility = Visibility.Visible;
+            var wrong = _first.Password.Length < 8 ? _first : _again;
+            wrong.Focus();
+            wrong.SelectAll();
         }, does: true);
         main.IsDefault = true;
         var layout = new StackPanel { Children = { new Border { Padding = WindowParts.Edge, Child = words }, WindowParts.Footer(null, WindowParts.Answer("Cancel", Close, cancels: true), main) } };

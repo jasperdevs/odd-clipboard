@@ -311,7 +311,8 @@ public static partial class CommandLine
         string words = string.Join(' ', call.Words);
         if (call.Has("pattern"))
             words = Searcher.PatternOf($"/{words}/") is null ? throw new CommandProblem($"\"{words}\" is no regular expression.", ExitCode.NotUnderstood) : $"/{words}/";
-        var found = Searcher.Find(call.Place.History(false).Entries, words).Select(hit => hit.Entry).Where(Asked(call)).Take(call.Number("limit") ?? 50).ToArray();
+        var history = call.Place.History(false);
+        var found = Searcher.Find(history.Entries, words, history).Select(hit => hit.Entry).Where(Asked(call)).Take(call.Number("limit") ?? 50).ToArray();
         Print(call, found);
         if (found.Length > 0)
             return ExitCode.Done;
@@ -337,7 +338,7 @@ public static partial class CommandLine
     {
         string what = entry.IsSensitive && !call.Has("secrets") ? "[hidden]"
             : entry.Kind == ClipKind.Image ? $"[{entry.Width} × {entry.Height}] {entry.PictureText}"
-            : entry.IsSnippet && entry.Title is not null ? $"{entry.Title}: {TextRules.OneLine(entry.Text, 80)}" : TextRules.OneLine(entry.Line, 100);
+            : entry.IsSnippet && entry.Title is not null ? $"{entry.Title}: {TextRules.OneLine(entry.Text, 80)}" : entry.Kind == ClipKind.Files && !entry.Text.Contains('\n') ? entry.Text : TextRules.OneLine(entry.Line, 100);
         return Call.ForTerminal($"{entry.Id,6}  {entry.Copied.ToLocalTime():yyyy-MM-dd HH:mm}  {(entry.IsPinned ? "*" : " ")} {what}".TrimEnd());
     }
 
@@ -496,7 +497,7 @@ public static partial class CommandLine
     }
 
     private static (uint Modifiers, uint Key)? KeysOf(Call call) => call.Option("keys") is not { } text ? null
-        : KeyNames.Parse(text) is { } keys ? keys : throw new CommandProblem($"--keys can't be \"{text}\". It can be something like Ctrl+Alt+A, or none.", ExitCode.NotUnderstood);
+        : KeyNames.Parse(text) is { } keys ? KeyNames.ProblemOf(call.Place.Settings.Current, "", keys.Modifiers, keys.Key) is { } problem ? throw new CommandProblem(SettingName.Said(problem, keys), ExitCode.NotUnderstood) : keys : throw new CommandProblem($"--keys can't be \"{text}\". It can be something like Ctrl+Alt+A, or none.", ExitCode.NotUnderstood);
 
     /// <summary>The running app takes them from the system, and another app may have them already.</summary>
     private static int Took(Call call, long id, int code)
@@ -894,7 +895,7 @@ public static partial class CommandLine
         }
 
         string value = string.Join(' ', call.Words.Skip(1));
-        if (!setting.Set(new Settings(), value))
+        if (!setting.Set(SettingsFile.Read(file.Export()), value)) // first on a copy of them
             throw new CommandProblem($"{name} can't be \"{value}\". It can be: {setting.Values}", ExitCode.NotUnderstood);
         if (call.Has("dry-run"))
         {

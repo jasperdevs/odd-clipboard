@@ -3,7 +3,7 @@ using System.Text.RegularExpressions;
 namespace OddClipboard;
 
 /// <summary>What a copy looks like when it should not be kept.</summary>
-public enum SecretKind { None, CardNumber, PrivateKey, AccessKey }
+public enum SecretKind { None, CardNumber, PrivateKey, AccessKey, Password }
 
 /// <summary>
 /// Recognizes card numbers and the keys of well-known services by their shape. It only looks at short copies that are
@@ -32,6 +32,13 @@ public static partial class SecretFinder
         @")$")]
     private static partial Regex AccessKey();
 
+    /// <summary>With its name in front, as people send them to each other.</summary>
+    [GeneratedRegex(@"^(?:password|passwort|kennwort|passcode|passphrase|pwd|mot de passe|contraseña|senha)\s*[:=]\s*(\S{6,64})$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Password();
+
+    private static bool IsPassword(string text) => Password().Match(text) is { Success: true } found && found.Groups[1].Value is var word
+        && (word.Any(char.IsLetter) ? 1 : 0) + (word.Any(char.IsDigit) ? 1 : 0) + (word.Any(letter => !char.IsLetterOrDigit(letter)) ? 1 : 0) > 1 && word[^1] is not (';' or '{' or ')' or ',');
+
     public static SecretKind Find(string? text)
     {
         if (string.IsNullOrEmpty(text))
@@ -45,7 +52,7 @@ public static partial class SecretFinder
             return SecretKind.CardNumber;
         if (trimmed.IndexOfAny(' ', '\n', '\t') < 0 && AccessKey().IsMatch(trimmed))
             return SecretKind.AccessKey;
-        return SecretKind.None;
+        return trimmed.Length <= 100 && IsPassword(trimmed.ToString()) ? SecretKind.Password : SecretKind.None;
     }
 
     /// <summary>13 to 19 digits, alone or in groups, that start like a card and pass the check every card number passes.</summary>

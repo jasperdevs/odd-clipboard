@@ -68,7 +68,7 @@ internal static class EntryLook
                 parts.Add($"{entry.Width} × {entry.Height}");
             else if (entry.Kind == ClipKind.Files && entry.Text.AsSpan().Trim().Count('\n') is > 0 and var more)
                 parts.Add(Parts.Count(more + 1, "1 file", "{0} files"));
-            else if (entry.Kind == ClipKind.Text && entry.Text.Length >= History.SearchableLength - 1)
+            else if (entry.Kind == ClipKind.Text && entry.IsCut)
                 parts.Add(OddSnap.Helpers.FileSizes.Format(entry.Size)); // only the start of it is known here
             else if (entry.Kind == ClipKind.Text && entry.Text.AsSpan().Trim().Count('\n') is > 0 and var lines)
                 parts.Add(Parts.Count(lines + 1, "1 line", "{0} lines"));

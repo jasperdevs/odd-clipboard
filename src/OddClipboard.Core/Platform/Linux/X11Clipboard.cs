@@ -424,9 +424,36 @@ internal sealed unsafe partial class X11Clipboard : IClipboard
         return window;
     }
 
-    private string? AppOf(nint window)
+    /// <summary>The kinds of all windows, on a connection of its own. On Wayland those that still use X.</summary>
+    internal static IReadOnlyList<string> OpenApps()
     {
-        if (window == 0 || XGetWindowProperty(_display, window, Atom("WM_CLASS"), 0, 256, 0, AnyType, out _, out int bits, out nint count, out _, out nint data) != 0 || data == 0)
+        nint display = XOpenDisplay(null);
+        if (display == 0)
+            return [];
+        try
+        {
+            var apps = new List<string>();
+            if (XGetWindowProperty(display, XDefaultRootWindow(display), XInternAtom(display, "_NET_CLIENT_LIST", 0), 0, 1024, 0, AnyType, out _, out _, out nint count, out _, out nint data) == 0 && data != 0)
+            {
+                for (nint i = 0; i < count; i++)
+                    if (AppOf(display, ((nint*)data)[i]) is { } app)
+                        apps.Add(app);
+                XFree(data);
+            }
+
+            return apps;
+        }
+        finally
+        {
+            XCloseDisplay(display);
+        }
+    }
+
+    private string? AppOf(nint window) => AppOf(_display, window);
+
+    private static string? AppOf(nint display, nint window)
+    {
+        if (window == 0 || XGetWindowProperty(display, window, XInternAtom(display, "WM_CLASS", 0), 0, 256, 0, AnyType, out _, out int bits, out nint count, out _, out nint data) != 0 || data == 0)
             return null;
         // Two names after each other. The second is the kind.
         var names = bits == 8 ? Encoding.UTF8.GetString((byte*)data, (int)count).Split('\0', StringSplitOptions.RemoveEmptyEntries) : [];

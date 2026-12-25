@@ -14,7 +14,7 @@ internal sealed class AskWindow : BareWindow
     private readonly Wpf.Ui.Controls.TextBox _text;
     private bool _isDone;
 
-    internal AskWindow(string title, string label, string text, bool mayBeEmpty = false)
+    internal AskWindow(string title, string label, string text, bool mayBeEmpty = false, Func<string, string?>? problem = null)
     {
         Title = Parts.T(title);
         Width = Sizes.DialogWidth;
@@ -32,9 +32,22 @@ internal sealed class AskWindow : BareWindow
         AutomationProperties.SetHeadingLevel(heading, AutomationHeadingLevel.Level1);
         _text = new Wpf.Ui.Controls.TextBox { Text = text, PlaceholderText = Parts.T(label), Height = Sizes.ControlHeight, FontSize = Sizes.Text, MaxLength = 80, Padding = new Thickness(12, 4, 12, 4), VerticalContentAlignment = VerticalAlignment.Center };
         AutomationProperties.SetName(_text, Parts.T(label));
+        var said = Parts.Line("", Sizes.SmallText, "SystemFillColorCautionBrush", wraps: true);
+        said.Margin = new Thickness(0, 8, 0, 0);
+        said.Visibility = Visibility.Collapsed;
+        AutomationProperties.SetLiveSetting(said, AutomationLiveSetting.Polite);
         void Finish()
         {
-            _isDone = mayBeEmpty || _text.Text.Trim().Length > 0;
+            string words = _text.Text.Trim();
+            if ((words.Length == 0 ? mayBeEmpty ? null : "Type something first." : problem?.Invoke(words)) is { } sentence)
+            {
+                said.Text = Parts.T(sentence);
+                said.Visibility = Visibility.Visible;
+                _text.Focus();
+                return;
+            }
+
+            _isDone = true;
             Close();
         }
 
@@ -44,7 +57,7 @@ internal sealed class AskWindow : BareWindow
         {
             Children =
             {
-                new Border { Padding = WindowParts.Edge, Child = new StackPanel { Children = { heading, _text } } },
+                new Border { Padding = WindowParts.Edge, Child = new StackPanel { Children = { heading, _text, said } } },
                 WindowParts.Footer(null, WindowParts.Answer("Cancel", Close, cancels: true), save)
             }
         };
@@ -67,9 +80,9 @@ internal sealed class AskWindow : BareWindow
     }
 
     /// <summary>Null when it was cancelled.</summary>
-    public static string? Ask(Window owner, string title, string label, string text, bool mayBeEmpty = false)
+    public static string? Ask(Window owner, string title, string label, string text, bool mayBeEmpty = false, Func<string, string?>? problem = null)
     {
-        var window = new AskWindow(title, label, text, mayBeEmpty) { Topmost = owner.Topmost };
+        var window = new AskWindow(title, label, text, mayBeEmpty, problem) { Topmost = owner.Topmost };
         if (owner.IsVisible)
             window.Owner = owner;
         window.ShowDialog();
