@@ -8,16 +8,19 @@ public sealed class Pasting(IClipboard clipboard, IPaster paster, History histor
     /// <summary>Programs read the clipboard only some time after they were told to paste. The next copy has to wait for that.</summary>
     internal TimeSpan BetweenPastes { get; set; } = TimeSpan.FromMilliseconds(250);
 
+    /// <summary>Off for a history that was only opened to look into it.</summary>
+    internal bool MarksPasted { get; init; } = true;
+
     /// <summary>
     /// Pastes these copies in this order. Several texts are put together, one per line, and pasted at once. Anything else
     /// goes one after the other.
     /// </summary>
-    public PasteResult Paste(IReadOnlyList<long> ids, EnterDoes how, PasteTarget target, DateTime? now = null)
+    public PasteResult Paste(IReadOnlyList<long> ids, EnterDoes how, PasteTarget target, DateTime? now = null, bool plain = false)
     {
         var parts = new List<(ClipEntry Entry, ClipContent Content, bool IsSecret)>();
         foreach (long id in ids)
             if (history.Find(id) is { } entry && history.Load(id) is { } content)
-                parts.Add((entry, Prepare(entry, content, how, now ?? DateTime.Now, out bool fromSecret), entry.IsSensitive || fromSecret));
+                parts.Add((entry, Prepare(entry, content, plain || how == EnterDoes.PastePlain, now ?? DateTime.Now, out bool fromSecret), entry.IsSensitive || fromSecret));
         if (parts.Count == 0)
             return PasteResult.Failed;
 
@@ -45,7 +48,7 @@ public sealed class Pasting(IClipboard clipboard, IPaster paster, History histor
             }
         }
 
-        foreach (var (entry, _, _) in parts)
+        foreach (var (entry, _, _) in MarksPasted ? parts : [])
             history.MarkPasted(entry.Id, settings.Current.MovePastedUp && parts.Count == 1);
         return result;
     }
@@ -64,12 +67,12 @@ public sealed class Pasting(IClipboard clipboard, IPaster paster, History histor
     public PasteResult PastePlainNow(PasteTarget target)
         => clipboard.ReadText() is { Text.Length: > 0 } now ? PasteText(now.Text, target, now.IsSecret) : PasteResult.Failed;
 
-    private ClipContent Prepare(ClipEntry entry, ClipContent content, EnterDoes how, DateTime now, out bool secret)
+    private ClipContent Prepare(ClipEntry entry, ClipContent content, bool plain, DateTime now, out bool secret)
     {
         secret = false;
         if (entry.IsSnippet && content.Text is { } snippet)
             return ClipContent.FromText(FillIn(snippet, now, out secret));
-        return how == EnterDoes.PastePlain ? content.AsPlainText() : content;
+        return plain ? content.AsPlainText() : content;
     }
 
     private string FillIn(string snippet, DateTime now, out bool secret)

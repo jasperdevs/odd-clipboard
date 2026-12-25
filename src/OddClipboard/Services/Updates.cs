@@ -38,6 +38,16 @@ internal static class Updates
         }
     }
 
+    /// <summary>The ZIP, which keeps everything beside the app and changes nothing in Windows.</summary>
+    public static bool IsPortable
+    {
+        get
+        {
+            try { return Manager().IsPortable; }
+            catch (Exception) { return true; }
+        }
+    }
+
     /// <summary>Starts the uninstaller of Windows' own list of apps. False when this copy was not installed.</summary>
     public static bool Uninstall()
     {
@@ -63,11 +73,11 @@ internal static class Updates
     }
 
     /// <summary>Downloads it, checks it, and starts the new version in place of this one.</summary>
-    public static async Task InstallAsync(UpdateInfo update, Action<int> progress, Action quit, CancellationToken stop = default)
+    public static async Task InstallAsync(UpdateInfo update, Action<int> progress, Action quit, bool restart = true, CancellationToken stop = default)
     {
         var manager = Manager();
         await manager.DownloadUpdatesAsync(update, progress, stop).ConfigureAwait(false);
-        manager.WaitExitThenApplyUpdates(update.TargetFullRelease, silent: true, restart: true, restartArgs: [StartEntry.BackgroundArgument]);
+        manager.WaitExitThenApplyUpdates(update.TargetFullRelease, silent: true, restart: restart, restartArgs: [StartEntry.BackgroundArgument]);
         quit();
     }
 }

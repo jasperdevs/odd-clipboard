@@ -6,7 +6,7 @@ internal static partial class StartEntry
 {
     private const string Key = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Run";
 
-    private static string? Program => Environment.ProcessPath;
+    internal static string? Program => Environment.ProcessPath;
 
     private static void Set(string program, bool on)
     {

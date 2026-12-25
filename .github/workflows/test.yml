@@ -55,6 +55,17 @@ jobs:
         if: runner.os == 'Windows'
         run: dotnet test src/OddClipboard.Windows.Tests
 
+      - name: The command of Windows
+        if: runner.os == 'Windows'
+        shell: bash
+        working-directory: command
+        run: |
+          rustup toolchain install 1.95.0 --profile minimal -c clippy,rustfmt
+          rustup default 1.95.0
+          cargo fmt --check
+          cargo clippy --all-targets --locked -- -D warnings
+          cargo test --locked
+
       - name: The real clipboard of Windows
         if: runner.os == 'Windows'
         run: dotnet run --project src/OddClipboard.SystemCheck

@@ -41,7 +41,7 @@ internal sealed partial class Running : IDisposable
     /// <summary>For tests: the parts, without an icon, shortcuts or a place on the disk.</summary>
     internal static Running WithoutSystem(SettingsFile settings, History history, IClipboard clipboard, IPaster paster) => new(settings, history, clipboard, paster);
 
-    public static Running Start(AppCommand? first)
+    public static Running Start(bool byHand)
     {
         var settings = new SettingsFile(AppPaths.SettingsFile);
         settings.Load();
@@ -53,11 +53,11 @@ internal sealed partial class Running : IDisposable
 
         var clipboard = Systems.OpenClipboard();
         var running = Current = new Running(settings, History.Open(AppPaths.Data, Systems.OpenKeyStore(AppPaths.Data)), clipboard, Systems.OpenPaster(clipboard, settings));
-        running.Begin(first);
+        running.Begin(byHand);
         return running;
     }
 
-    private void Begin(AppCommand? first)
+    private void Begin(bool byHand)
     {
         Log.Info("start", $"{AppInfo.Name} {AppInfo.Version}, history {History.Start}, key {History.KeyPlace}");
         Keeper.Failed += problem => Log.Error("keeper", problem);
@@ -78,21 +78,21 @@ internal sealed partial class Running : IDisposable
 
         _picker = new PickerWindow(this);
         _tray = new Tray(this);
-        SingleInstance.Listen(command => OnWindows(() => Do(command)));
+        SingleInstance.Listen(pipe => OpenPlace.Answer(this, pipe));
         var missing = TakeShortcuts();
         AddToMenu();
+        if (!OperatingSystem.IsWindows()) // Setup does that there
+            Task.Run(() => TerminalCommand.TrySet(Settings.Current.CommandInTerminal));
 
         if (!Settings.Current.IsSetUp)
         {
             StartEntry.TrySet(Settings.Current.StartWithSystem);
             ShowSetup();
         }
-        else if (first is { } command && command != AppCommand.Started)
-            Do(command);
         // Desktops on Wayland that have none for programs say so in the settings.
         else if (missing.Count > 0 && !(OperatingSystem.IsLinux() && Environment.GetEnvironmentVariable("WAYLAND_DISPLAY") is { Length: > 0 }))
             MessageWindow.Show("Another app has your shortcut", "It does not open OddClipboard now. Choose other keys in the settings.", "Settings", () => ShowSettings());
-        else if (first == AppCommand.Started)
+        else if (byHand)
             _tray.Say(LocalizationService.Translate("OddClipboard is running"), ShortcutHint());
 
         if (History.Start is HistoryStart.StartedOver)
@@ -130,19 +130,20 @@ internal sealed partial class Running : IDisposable
             });
     }
 
-    public void Do(AppCommand command)
+    /// <summary>For commands, which wait for the answer on a thread of their own.</summary>
+    internal T OnWindowsNow<T>(Func<T> work) => _dispatcher.Invoke(work);
+    internal void OnWindowsNow(Action work) => _dispatcher.Invoke(work);
+    internal void OnWindowsSoon(Action work) => OnWindows(work);
+
+    /// <summary>After settings came from somewhere else than the settings window. Returns what the system did not take.</summary>
+    internal IReadOnlyList<string> TakeSettings(string? changed = null)
     {
-        switch (command)
-        {
-            case AppCommand.Show or AppCommand.Started: ShowPicker(); break;
-            case AppCommand.Plain: PastePlain(); break;
-            case AppCommand.Settings: ShowSettings(); break;
-            case AppCommand.Pause: Pause(null); break;
-            case AppCommand.Resume: Resume(); break;
-            case AppCommand.Forget: ForgetNewest(); break;
-            case AppCommand.Update: _ = UpdateNowAsync(); break;
-            case AppCommand.Quit: Quit(); break;
-        }
+        var chosen = Settings.Current;
+        var problems = TakeShortcuts().Select(name => LocalizationService.Format("Another app has {0}. Choose another one.",
+            name == Shortcuts.Show ? OddSnap.Helpers.HotkeyFormatter.Format(chosen.OpenModifiers, chosen.OpenKey) : OddSnap.Helpers.HotkeyFormatter.Format(chosen.PlainModifiers, chosen.PlainKey))).ToList();
+        problems.AddRange(new[] { StartEntry.TrySet(chosen.StartWithSystem), TerminalCommand.TrySet(chosen.CommandInTerminal, changed == nameof(OddClipboard.Settings.CommandInTerminal)) }.OfType<string>());
+        _settingsWindow?.ShowAgain();
+        return problems;
     }
 
     public string ShortcutHint() => Settings.Current.OpenKey == 0
@@ -305,22 +306,6 @@ internal sealed partial class Running : IDisposable
             }
 
             await Task.Delay(TimeSpan.FromHours(24));
-        }
-    }
-
-    /// <summary>"OddClipboard update", for people who like to do this from a script. It only says something in the log.</summary>
-    private async Task UpdateNowAsync()
-    {
-        try
-        {
-            var update = await Updates.FindAsync();
-            Log.Info("updates", update is null ? "This is the newest version." : $"Installing {update.TargetFullRelease.Version}.");
-            if (update is not null)
-                await InstallUpdateAsync(update);
-        }
-        catch (Exception ex)
-        {
-            Log.Warning("updates", ex.Message);
         }
     }
 

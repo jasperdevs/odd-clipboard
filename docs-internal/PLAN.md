@@ -7,14 +7,16 @@ What is done, what is next, and what was decided on the way. Kept current.
 | Step | State |
 | --- | --- |
 | Research | Done: [RESEARCH.md](RESEARCH.md) |
-| Engine with tests and command line | Done |
+| Engine with tests | Done |
+| Everything from the command line | Done, tried on every system with each package |
 | Windows of the app on the three systems, dark and light | Done, pictures looked at |
-| Real clipboard and pasting on Windows and X11 | Done, checked on every push |
-| Real clipboard and pasting on macOS and each kind of Wayland desktop | Being checked |
-| Packages, installed, updated and removed on Actions | Done for Windows x64 and Linux; others being checked |
-| Website | Being built |
-| Review by someone who did not build it | To do |
-| Release 0.1.0 | To do |
+| Real clipboard and pasting on Windows, macOS, X11, GNOME and Sway | Done, checked on every push |
+| Pasting on KDE Plasma with Wayland | Copies are checked. Pasting is not: the runner's KDE has no portal for it |
+| Packages, installed, updated and used on Actions, and removed on Windows | Done for all six |
+| Website | Done: [jasperdevs.github.io/odd-clipboard](https://jasperdevs.github.io/odd-clipboard/) |
+| Review by someone who did not build it | Done, all 24 findings fixed |
+| Speed measured, slowest parts in Rust | Next, see SPEED.md |
+| Release 0.1.0 | After that |
 
 ## Decisions
 
@@ -25,9 +27,11 @@ What is done, what is next, and what was decided on the way. Kept current.
 - **1,000 copies, 90 days, 512 MB** at first. Pins, groups and snippets never go by themselves.
 - **Removing the app keeps the history,** because a reinstall is the most common reason to remove it. Settings can delete it.
 - **.NET is not in the Windows download.** Setup gets it from Microsoft when it is missing. It keeps the installer at 10 MB.
-- **The command line is for developers** and not part of the installer. It only reads.
+- **The command line does everything the window does.** The open app does the work, so there is one history. On Windows a
+  small program in Rust talks to it, 320 KB, because a program with windows can't write into a terminal.
+- **`paste` needs the open app,** and on Linux `copy` does too: there the clipboard is gone with the program that filled it.
 
 ## Later
 
 - More languages, once the texts have settled.
-- winget, Homebrew, Flathub and the Microsoft Store, which need the owner.
+- A domain of its own, signed packages, winget, Homebrew, Flathub and the Microsoft Store, which need the owner.

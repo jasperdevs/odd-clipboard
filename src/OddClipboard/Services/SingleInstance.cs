@@ -1,30 +1,36 @@
 using System.IO;
 using System.IO.Pipes;
-using System.Security.Cryptography;
 using System.Text;
+using OddClipboard.Commands;
 
 namespace OddClipboard.Services;
 
-/// <summary>What OddClipboard can be told from the command line, like "OddClipboard show".</summary>
-internal enum AppCommand { Show, Plain, Settings, Pause, Resume, Forget, Quit, Started, Update }
-
 /// <summary>
-/// Only one OddClipboard runs for each user. Another one passes its command on and leaves. That is also how a desktop
-/// without shortcuts for programs opens the window: a shortcut of its own runs "OddClipboard show".
+/// Only one OddClipboard runs for each user. Another one passes on what it was told and leaves. That is how the command
+/// line reaches the open app, and how a desktop without shortcuts for apps opens the window.
 /// </summary>
 internal static class SingleInstance
 {
+    private const int AtOnce = 8;
     private static FileStream? _lock;
     private static CancellationTokenSource? _stop;
 
-    // A copy with a data folder of its own, for tests, is another one.
-    private static readonly Lazy<string> PipeName = new(() =>
-        "OddClipboard-" + Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(Environment.UserName + "|" + AppPaths.Data)))[..24]);
+    /// <summary>
+    /// A copy with a data folder of its own, for tests, is another one. command/src/main.rs makes the same name. The hash is
+    /// only there to make a name of a path: the system itself lets nobody else open the pipe.
+    /// </summary>
+    internal static string PipeName(string data)
+    {
+        ulong hash = 14695981039346656037;
+        foreach (byte one in Encoding.UTF8.GetBytes(data))
+            hash = (hash ^ (byte)(OperatingSystem.IsWindows() && one is >= (byte)'A' and <= (byte)'Z' ? one + 32 : one)) * 1099511628211;
+        return $"OddClipboard-{hash:x16}";
+    }
 
     /// <summary>A locked file, because the system lets go of it whatever way the app ends.</summary>
-    public static bool TryBecomeTheOne()
+    public static bool TryBecomeTheOne(TimeSpan wait)
     {
-        for (int attempt = 0; ; attempt++)
+        for (var time = System.Diagnostics.Stopwatch.StartNew(); ;)
         {
             try
             {
@@ -32,9 +38,9 @@ internal static class SingleInstance
                 _lock = new FileStream(Path.Combine(AppPaths.Data, "running.lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
                 return true;
             }
-            catch (IOException) when (attempt < 4)
+            catch (IOException) when (time.Elapsed < wait)
             {
-                Thread.Sleep(50); // an update that just ended the old one
+                Thread.Sleep(50); // an update that just ended the old one, or a command that is about to finish
             }
             catch (IOException)
             {
@@ -54,73 +60,110 @@ internal static class SingleInstance
         _lock = null;
     }
 
-    public static void Listen(Action<AppCommand> told)
+    /// <summary>Does what commands say from now on. Each one gets a thread of its own, so a slow one holds up no other.</summary>
+    public static void Listen(Action<Stream> answer)
     {
         _stop = new CancellationTokenSource();
-        _ = Task.Run(() => ListenAsync(told, _stop.Token));
+        _ = Task.Run(() => ListenAsync(answer, _stop.Token));
     }
 
-    private static async Task ListenAsync(Action<AppCommand> told, CancellationToken stop)
+    private static NamedPipeServerStream Open(string name) => new(name, PipeDirection.InOut, AtOnce, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+
+    private static async Task ListenAsync(Action<Stream> answer, CancellationToken stop)
     {
         while (!stop.IsCancellationRequested)
         {
+            NamedPipeServerStream? pipe = null;
             try
             {
-                await using var pipe = new NamedPipeServerStream(PipeName.Value, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+                pipe = Open(PipeName(AppPaths.Data));
                 await pipe.WaitForConnectionAsync(stop).ConfigureAwait(false);
-                // One byte is all that is ever sent, so nothing else can get in here.
-                var one = new byte[1];
-                using var soon = CancellationTokenSource.CreateLinkedTokenSource(stop);
-                soon.CancelAfter(TimeSpan.FromSeconds(2));
-                if (await pipe.ReadAsync(one, soon.Token).ConfigureAwait(false) == 1 && Enum.IsDefined((AppCommand)one[0]))
-                    told((AppCommand)one[0]);
+                var one = pipe;
+                pipe = null;
+                _ = Task.Factory.StartNew(() => Serve(one, answer), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
             }
             catch (OperationCanceledException) { }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                Log.Warning("single-instance", ex.Message);
+                Log.Warning("commands", ex.Message);
                 await Task.Delay(500, CancellationToken.None).ConfigureAwait(false);
+            }
+            finally
+            {
+                pipe?.Dispose();
             }
         }
     }
 
-    public static bool Tell(AppCommand command)
+    private static void Serve(NamedPipeServerStream pipe, Action<Stream> answer)
     {
+        using (pipe)
+        {
+            try
+            {
+                answer(pipe);
+                if (OperatingSystem.IsWindows())
+                    pipe.WaitForPipeDrain(); // closing it would throw away what was not read yet
+            }
+            catch (IOException)
+            {
+                // The command was stopped.
+            }
+            catch (Exception ex)
+            {
+                Log.Error("commands", ex);
+            }
+        }
+    }
+
+    /// <summary>One command and no more, for the command of Windows while the app is closed.</summary>
+    public static void ServeOnce(string name, Action<Stream> answer)
+    {
+        using var pipe = Open(name);
+        using var soon = new CancellationTokenSource(TimeSpan.FromSeconds(10));
         try
         {
-            using var pipe = new NamedPipeClientStream(".", PipeName.Value, PipeDirection.Out, PipeOptions.CurrentUserOnly);
-            pipe.Connect(2000);
+            pipe.WaitForConnectionAsync(soon.Token).GetAwaiter().GetResult();
+            Serve(pipe, answer);
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    /// <summary>The open app, or null when none answers.</summary>
+    public static NamedPipeClientStream? Reach(TimeSpan wait)
+    {
+        var pipe = new NamedPipeClientStream(".", PipeName(AppPaths.Data), PipeDirection.InOut, PipeOptions.CurrentUserOnly);
+        try
+        {
+            pipe.Connect(wait);
             // Whoever started this one is in front. Without passing that on, Windows would not give the window the keyboard.
             if (OperatingSystem.IsWindows())
                 AllowSetForegroundWindow(-1);
-            pipe.WriteByte((byte)command);
-            pipe.Flush();
-            return true;
+            return pipe;
         }
         catch (Exception ex) when (ex is IOException or TimeoutException or UnauthorizedAccessException)
         {
-            Console.Error.WriteLine("OddClipboard is running, but did not answer.");
+            pipe.Dispose();
+            return null;
+        }
+    }
+
+    /// <summary>For the app itself, which has no terminal.</summary>
+    public static bool Tell(params string[] command)
+    {
+        using var pipe = Reach(TimeSpan.FromSeconds(3));
+        if (pipe is null)
+            return false;
+        try
+        {
+            using var io = new ConsoleIo();
+            return Talk.Send(pipe, command, io) == ExitCode.Done;
+        }
+        catch (IOException)
+        {
             return false;
         }
     }
 
     [System.Runtime.InteropServices.DllImport("user32")] private static extern bool AllowSetForegroundWindow(int process);
-
-    /// <summary>The first word that is a command, also with - or / in front.</summary>
-    internal static AppCommand? FromArguments(IEnumerable<string> arguments)
-    {
-        foreach (var argument in arguments)
-            switch (argument.TrimStart('-', '/').ToLowerInvariant())
-            {
-                case "show" or "open": return AppCommand.Show;
-                case "plain": return AppCommand.Plain;
-                case "settings": return AppCommand.Settings;
-                case "pause": return AppCommand.Pause;
-                case "resume": return AppCommand.Resume;
-                case "forget": return AppCommand.Forget;
-                case "update": return AppCommand.Update;
-                case "quit" or "exit": return AppCommand.Quit;
-            }
-        return null;
-    }
 }

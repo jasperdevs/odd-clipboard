@@ -213,6 +213,18 @@ internal sealed class SetupWindow : Window
         ShowShortcut();
         page.IsVisibleChanged += (_, _) => ShowShortcut();
         AddKey(page, Parts.T(OperatingSystem.IsMacOS() ? "Click" : "Right-click"), "The icon has pause, snippets, and settings");
+        if (TerminalCommand.FileToChange is { } file)
+        {
+            System.Windows.Controls.Button add = null!;
+            add = WindowParts.Answer("Add", () =>
+            {
+                bool done = TerminalCommand.TrySet(true, mayChangeFile: true) is null;
+                add.Content = Parts.T(done ? "Added" : "That didn't work");
+                add.IsEnabled = false;
+            });
+            page.Children.Add(Row("Use in the terminal", Parts.T("Type oddclipboard in any new terminal. This adds a line to {0}.", "~/" + System.IO.Path.GetRelativePath(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), file)), add));
+        }
+
         return page;
     }
 

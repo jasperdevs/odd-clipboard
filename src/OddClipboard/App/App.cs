@@ -13,35 +13,41 @@ namespace OddSnap;
 public partial class App : Application
 {
     [STAThread]
-    public static void Main(string[] args)
+    public static int Main(string[] args)
     {
         var velopack = Velopack.VelopackApp.Build();
         // Velopack removes its own files. What OddClipboard registered goes with them, so nothing points at a file that is gone.
         if (OperatingSystem.IsWindows())
-            velopack.OnBeforeUninstallFastCallback(_ => StartEntry.TrySet(false));
+        {
+            velopack.OnAfterInstallFastCallback(_ => TerminalCommand.TrySet(true));
+            velopack.OnBeforeUninstallFastCallback(_ =>
+            {
+                StartEntry.TrySet(false);
+                TerminalCommand.TrySet(false);
+            });
+        }
+
         velopack.Run();
 
-        if (args.Any(argument => argument.TrimStart('-', '/') is "version"))
-        {
-            Console.WriteLine(AppInfo.Version);
-            return;
-        }
-
-        var command = SingleInstance.FromArguments(args);
+        if (args is [CommandHost.ServeArgument, var pipe])
+            return CommandHost.Serve(pipe);
         // Started at sign-in there is nothing to show. Started again by hand, the window opens.
         bool inBackground = args.Contains(StartEntry.BackgroundArgument);
-        if (!SingleInstance.TryBecomeTheOne())
-        {
-            if (command is not null || !inBackground)
-                SingleInstance.Tell(command ?? AppCommand.Show);
-            return;
-        }
+        var words = args.Where(word => word != StartEntry.BackgroundArgument && !word.StartsWith("-psn", StringComparison.Ordinal)).ToArray();
+        if (words.Length > 0)
+            return CommandHost.Run(words);
+
+        // What holds the place may be a command that is about to finish, and does not answer.
+        while (!SingleInstance.TryBecomeTheOne(TimeSpan.FromSeconds(0.3)))
+            if (inBackground ? SingleInstance.Tell("log", "--quiet") : SingleInstance.Tell("show"))
+                return 0;
 
         PrepareSystem();
-        var app = new App { FirstCommand = command ?? (inBackground ? null : AppCommand.Started) };
+        var app = new App { IsStartedByHand = !inBackground };
         app.InitializeComponent();
         app.Run();
         SingleInstance.Release();
+        return 0;
     }
 
     /// <summary>Nothing on Windows. Linux and macOS start here what their windows and pictures need.</summary>
@@ -49,7 +55,7 @@ public partial class App : Application
 
     /// <summary>For tests, which need the styles and must not start the rest.</summary>
     internal bool OnlyHasResources { get; init; }
-    internal AppCommand? FirstCommand { get; init; }
+    internal bool IsStartedByHand { get; init; }
 
     private Running? _running;
 
@@ -73,7 +79,7 @@ public partial class App : Application
 
         Helpers.UiChrome.UseQuickToolTips();
         WheelScrolling.Register();
-        _running = Running.Start(FirstCommand);
+        _running = Running.Start(IsStartedByHand);
     }
 
     /// <summary>The colors, language and size of everything. Also for the windows in tests.</summary>

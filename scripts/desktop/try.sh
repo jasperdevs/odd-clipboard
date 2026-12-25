@@ -8,6 +8,7 @@ set -uo pipefail
 
 program=$(realpath "$1")
 export ODDCLIPBOARD_UPDATES=$(realpath "$2") ODDCLIPBOARD_MEASURE=1
+export SHELL=$([ "$(uname)" = Darwin ] && echo /bin/zsh || echo /bin/bash)
 mkdir -p "$3"
 out=$(realpath "$3")
 version=$(sed -n 's:.*<Version>\(.*\)</Version>.*:\1:p' Directory.Build.props | head -1)
@@ -34,7 +35,7 @@ tell() { timeout 20 "$program" "$@" >> "$out/app.log" 2>&1; }
 running() { pgrep -x OddClipboard > /dev/null; }
 closed() { ! running; }
 logged() { cat "$data"/logs/*.log 2> /dev/null; }
-history() { dotnet run --no-build --project src/OddClipboard.Cli -- list --folder "$data" 2>&1; }
+history() { "$program" list 50 2>&1; }
 remembers() { history | grep -q "$1"; }
 failed=0
 
@@ -96,13 +97,22 @@ copy 'https://example.com/a?utm_source=x'
 sleep 1
 [ "$(uname)" = Darwin ] && echo "TRY the clipboard has: $(pbpaste | head -c 60)"
 wait_for "the copies are in the history" 20 remembers plants
-paste 2-command tell show
+paste 2-command tell open
 paste 3-shortcut shortcut
-tell settings
+tell open settings
 sleep 4
 look 4-settings
 tell quit
 wait_for "closed again" 20 closed
+
+# As a script. The first start made a link, and "on" also adds the line that the shell needs to look there.
+before=$(cat ~/.bashrc ~/.zprofile 2> /dev/null)
+tell settings terminal on
+found() { [ "$( ([ "$(uname)" = Darwin ] && zsh -lic 'command -v oddclipboard' || bash -ic 'command -v oddclipboard') 2> /dev/null)" = "$HOME/.local/bin/oddclipboard" ]; }
+wait_for "the command is found in a new terminal" 5 found
+PATH="$HOME/.local/bin:$PATH" scripts/check/commands.sh || failed=1
+tell settings terminal off
+wait_for "the shell's file is as it was, and the link is gone" 5 eval '[ "$(cat ~/.bashrc ~/.zprofile 2> /dev/null)" = "$before" ] && [ ! -L ~/.local/bin/oddclipboard ]'
 
 start --background
 sleep 30

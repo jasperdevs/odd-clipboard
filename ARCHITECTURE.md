@@ -7,7 +7,7 @@ src/OddClipboard.Core           the engine: history, search, privacy rules, chan
 src/OddClipboard                the windows, and the Windows app (WPF)
 src/OddClipboard.Desktop        the Linux and macOS app: compiles the same windows again, on OddSnap's toolkit
 src/OddClipboard.Toolkit        compiles OddSnap's toolkit from the submodule
-src/OddClipboard.Cli            the engine as a command line, for trying things out and for scripts
+command                         oddclipboard.exe for the terminals of Windows, in Rust
 src/OddClipboard.SystemCheck    uses the real clipboard and keyboard. Refuses to run anywhere but on GitHub Actions
 src/*.Tests                     the engine; every window and the keyboard on each system's look
 external/odd-snap               OddSnap, for the parts of the family. See docs-internal/SHARED-CODE.md
@@ -54,8 +54,21 @@ Tests always use both. `ODDCLIPBOARD_TEST_PICTURES` saves a picture of every win
 ```
 dotnet test src/OddClipboard.Tests
 dotnet test src/OddClipboard.Desktop.Tests
-dotnet run --project src/OddClipboard.Cli -- help
 ```
+
+## The command line
+
+`src/OddClipboard.Core/Commands` has a list of all commands (`CommandList.cs`). The help, the completions, and
+[docs/COMMANDS.md](docs/COMMANDS.md) are made from it, and tests hold [docs/FEATURES.md](docs/FEATURES.md) against the
+windows. After changing a command, run the tests once with `UPDATE_COMMANDS=1`.
+
+- **While the app is open**, it does what a command says, so there is only one history and one set of settings. The words
+  and the output go through a pipe that only this user can open (`Talk` in `CommandIo.cs`, `SingleInstance.cs`).
+- **While it is closed**, the command does it alone (`ClosedPlace`). To change something it first takes the lock that also
+  keeps a second app from starting.
+- **On Windows** a program with windows can't write into the terminal that started it. So there is a small one that can,
+  `command/`. It passes on the words, and starts `OddClipboard.exe --serve` for a single command while the app is closed.
+- **On Mac and Linux** the app itself is the command.
 
 ## Releases
 

@@ -4,7 +4,7 @@ name: Packages
 on:
   push:
     branches: [main]
-    paths: ['scripts/**', '.github/workflows/package.yml', 'Directory.Build.props', 'src/**/*.csproj']
+    paths: ['scripts/**', '.github/workflows/package.yml', 'Directory.Build.props', 'src/**/*.csproj', 'command/**']
   workflow_call:
   workflow_dispatch:
     inputs:
@@ -22,6 +22,7 @@ concurrency:
 
 env:
   VPK: 0.0.1298
+  RUST: '1.95.0'
 
 jobs:
   windows:
@@ -43,6 +44,10 @@ jobs:
         with:
           dotnet-version: '9.0.x'
       - run: dotnet tool install -g vpk --version $env:VPK
+      - name: Get Rust
+        run: |
+          rustup toolchain install $env:RUST --profile minimal
+          rustup default $env:RUST
 
       # With the last release next to it, vpk also makes a small update of what changed since.
       - name: Get the last release
@@ -61,9 +66,7 @@ jobs:
           if-no-files-found: error
 
       - name: Try it
-        run: |
-          dotnet build src/OddClipboard.Cli -v q
-          scripts/windows/try.ps1 dist older pictures
+        run: scripts/windows/try.ps1 dist older pictures
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -114,8 +117,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -q
-          sudo apt-get install -yq xvfb openbox xdotool xclip imagemagick tesseract-ocr python3-tk dbus-x11 gnome-keyring x11-xserver-utils libxtst6 fonts-cantarell fonts-noto-core
-          dotnet build src/OddClipboard.Cli -v q
+          sudo apt-get install -yq xvfb openbox xdotool xclip imagemagick tesseract-ocr python3-tk dbus-x11 gnome-keyring zsh fish x11-xserver-utils libxtst6 fonts-cantarell fonts-noto-core
           mkdir -p ~/.local/share/keyrings
           cp older/*.AppImage OddClipboard.AppImage
           chmod +x OddClipboard.AppImage dist/*.AppImage
@@ -132,7 +134,6 @@ jobs:
         if: runner.os == 'macOS'
         timeout-minutes: 12
         run: |
-          dotnet build src/OddClipboard.Cli -v q
           hdiutil attach dist/App-OddClipboard-Mac-*.dmg -nobrowse -mountpoint image
           ls -l image
           codesign --verify --deep --strict --verbose=2 image/OddClipboard.app

@@ -147,7 +147,15 @@ public class PickerTests
         AppThread.Press(open.Window, PhysicalKey.Enter);
         WaitForPaste(open);
         Assert.Equal("See you at half past seven!", open.Clipboard.Content!.Text);
-        var message = System.Windows.Application.Current!.Windows.OfType<MessageWindow>().Last();
+        MessageWindow? message = null;
+        for (int i = 0; i < 200 && message is null; i++)
+        {
+            Thread.Sleep(10);
+            AppThread.Settle();
+            message = System.Windows.Application.Current!.Windows.OfType<MessageWindow>().LastOrDefault();
+        }
+
+        Assert.NotNull(message);
         Assert.True(message.IsVisible);
         message.Close();
     });

@@ -44,8 +44,9 @@ function Wait-For([string] $What, [scriptblock] $Test, [int] $Seconds = 30) {
 Stop-Process -Name WWAHost -Force -ErrorAction SilentlyContinue
 
 function Get-App { Get-Process OddClipboard -ErrorAction SilentlyContinue }
-function Send-Command([string] $Command) { & $app $Command | Out-Null }
-function Read-History { dotnet run --no-build --project src/OddClipboard.Cli -- list --folder $data 2>&1 | Out-String }
+# Set after installing, to what a new terminal finds.
+function Send-Command { & oddclipboard @args; if ($LASTEXITCODE) { Write-Host "TRY oddclipboard $args ended with $LASTEXITCODE" } }
+function Read-History { oddclipboard list 50 2>&1 | Out-String }
 
 # Pastes the text with these words into a window of another program.
 function Test-Paste([string] $Name, [scriptblock] $Open) {
@@ -76,6 +77,11 @@ Wait-For 'installed' { Test-Path $app }
 Write-Host "TRY installing took $([int]$time.Elapsed.TotalSeconds) s"
 Wait-For 'in the Start menu' { Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Recurse -Filter 'OddClipboard.lnk' }
 
+# A new terminal has the path from here.
+$env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new()
+Wait-For 'the command is found in a new terminal' { (Get-Command oddclipboard -ErrorAction SilentlyContinue).Source -eq "$place\current\command\oddclipboard.exe" }
+
 # First start
 if (-not (Get-App)) { Start-Process $app }
 Wait-For 'started' { Get-App }
@@ -101,16 +107,20 @@ $canvas.Clear([Drawing.Color]::White)
 $canvas.DrawString('Watering plan', [Drawing.Font]::new('Segoe UI', 40), [Drawing.Brushes]::Black, 40, 50)
 [Windows.Forms.Clipboard]::SetImage($note)
 Wait-For 'the copies are in the history' { (Read-History) -match 'plants' }
-Wait-For 'words in a picture are found' { (dotnet run --no-build --project src/OddClipboard.Cli -- search watering --folder $data 2>&1 | Out-String) -match 'Watering' }
-Test-Paste '2-command' { Send-Command show }
+Wait-For 'words in a picture are found' { (oddclipboard search watering 2>&1 | Out-String) -match 'Watering' }
+Test-Paste '2-command' { Send-Command open }
 Test-Paste '3-shortcut' {
     foreach ($key in @(0x5B, 0), @(0x56, 0), @(0x56, 2), @(0x5B, 2)) { [Try.Keys]::keybd_event($key[0], 0, $key[1], [UIntPtr]::Zero); Start-Sleep -Milliseconds 30 }
 }
-Send-Command settings
+Send-Command open settings
 Start-Sleep 3
 Save-Screen '4-settings'
 Send-Command quit
 Wait-For 'closed again' { -not (Get-App) }
+
+# As a script
+& "$env:ProgramFiles\Git\bin\bash.exe" scripts/check/commands.sh
+if ($LASTEXITCODE) { throw 'TRY failed: the commands' }
 
 # Idle
 Start-Process $app -ArgumentList '--background'
@@ -131,6 +141,7 @@ Save-Screen '5-updated'
 # Remove
 Start-Process "$place\Update.exe" -ArgumentList '--uninstall', '--silent' -Wait
 Wait-For 'removed' { -not (Get-App) -and -not (Test-Path $app) }
+Wait-For 'the path is as it was' { [Environment]::GetEnvironmentVariable('Path', 'User') -notmatch 'OddClipboard' }
 Wait-For 'no longer starts with Windows' { -not (Get-ItemProperty $run).OddClipboard }
 Wait-For 'no longer in the Start menu' { -not (Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Recurse -Filter 'OddClipboard.lnk') }
 Write-Host "TRY after removing: history kept: $(Test-Path "$data\history.db"), left of the program: $((Get-ChildItem $place -Recurse -ErrorAction SilentlyContinue).Name -join ', ')"

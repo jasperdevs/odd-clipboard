@@ -17,6 +17,8 @@ public sealed class Settings
     public uint PlainKey { get; set; }
     public PopupPlace Place { get; set; } = PopupPlace.Text;
     public bool StartWithSystem { get; set; } = true;
+    /// <summary>"oddclipboard" works in a new terminal.</summary>
+    public bool CommandInTerminal { get; set; } = true;
     public bool IsSetUp { get; set; }
 
     // Pasting
@@ -149,11 +151,19 @@ public sealed class SettingsFile(string path)
     /// <summary>Takes the settings of a backup. Throws <see cref="JsonException"/> when it is something else, and changes nothing then.</summary>
     public bool Import(byte[] backup)
     {
+        var read = Read(backup);
+        return Change(all => OfThisComputer(read, all));
+    }
+
+    /// <summary>What a backup says, without taking it.</summary>
+    public static Settings Read(byte[] backup)
+    {
         using (var look = JsonDocument.Parse(backup, new JsonDocumentOptions { AllowTrailingCommas = true, CommentHandling = JsonCommentHandling.Skip }))
             if (look.RootElement.ValueKind != JsonValueKind.Object || !look.RootElement.TryGetProperty(nameof(Settings.KeepItems), out _))
                 throw new JsonException("These are not the settings of OddClipboard.");
         var read = JsonSerializer.Deserialize(backup, SettingsJson.Default.Settings) ?? throw new JsonException("These are not the settings of OddClipboard.");
-        return Change(all => OfThisComputer(read, all));
+        read.Repair();
+        return read;
     }
 
     /// <summary>Reads the file again after another copy of OddClipboard changed it.</summary>

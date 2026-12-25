@@ -129,6 +129,9 @@ internal sealed partial class PickerWindow
         if (hasText)
             AddChanges(menu, entry);
         menu.Items.Add(Parts.Item("Copy", () => PasteSelected(EnterDoes.Copy), K("Ctrl+C")));
+        // A snippet by its name, because that says more than a number.
+        string command = Commands.CommandLine.Quote("paste", entry is { IsSnippet: true, Title: { Length: > 0 } title } ? title : entry.Id.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        menu.Items.Add(Parts.Item("Copy as command", () => Finish(() => _running.Keeper.Clipboard.Write(ClipContent.FromText(command)) ? PasteResult.OnlyCopied : PasteResult.Failed, copies: true)));
         if (entry.Kind == ClipKind.Link && LinkOf(entry) is { } link)
             menu.Items.Add(Parts.Item("Open the link", () =>
             {

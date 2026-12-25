@@ -9,3 +9,4 @@ node_modules/
 TestResults/
 *.user
 .vs/
+/command/target/

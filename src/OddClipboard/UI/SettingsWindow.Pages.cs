@@ -23,6 +23,8 @@ public partial class SettingsWindow
         var startNote = Note();
         page.Children.Add(Card("\uE7E8", "Start when you sign in", "Only what you copy while OddClipboard runs is kept.", Switch(all => all.StartWithSystem, (all, on) => all.StartWithSystem = on,
             () => ShowNote(startNote, StartEntry.TrySet(_running.Settings.Current.StartWithSystem) is { } problem ? Parts.T("That didn't work") + ": " + problem : ""))));
+        page.Children.Add(Card("\uE756", "Use in the terminal", "Type oddclipboard in any new terminal.", Switch(all => all.CommandInTerminal, (all, on) => all.CommandInTerminal = on,
+            () => ShowNote(startNote, TerminalCommand.TrySet(_running.Settings.Current.CommandInTerminal, mayChangeFile: true) is { } problem ? Parts.T("That didn't work") + ": " + problem : ""))));
         page.Children.Add(startNote);
 
         page.Children.Add(Section("Appearance"));
@@ -121,8 +123,13 @@ public partial class SettingsWindow
     /// <summary>After all settings changed at once: what the system keeps for them, and the pages.</summary>
     private void TakeOver()
     {
-        _running.TakeShortcuts();
-        StartEntry.TrySet(_running.Settings.Current.StartWithSystem);
+        _running.TakeSettings();
+        ShowAgain();
+    }
+
+    /// <summary>Everything was changed from outside, such as by a command.</summary>
+    internal void ShowAgain()
+    {
         foreach (var tab in _pages.Keys.ToArray())
             Again(tab);
     }

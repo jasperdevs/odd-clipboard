@@ -203,6 +203,15 @@ foreach (var kind in Outside.IsWayland ? (string[])["tk", "gtk"] : ["tk"])
             WaitFor(() => File.Exists(pasted), "the window did not open", 60);
             Thread.Sleep(1500);
             var target = paster.FindTarget();
+            // A runner has questions of the system open now and then. The window takes the front back from them.
+            for (int i = 0; i < 40 && OperatingSystem.IsMacOS() && target.App?.StartsWith("com.apple.", StringComparison.Ordinal) != false; i++)
+            {
+                using (var ask = Process.Start("killall", "UserNotificationCenter"))
+                    ask.WaitForExit();
+                Mac.HearNews();
+                target = paster.FindTarget();
+            }
+
             Console.WriteLine($"  target: window {target.Window}, app {target.App ?? "unknown"}, caret {target.Caret?.ToString() ?? "unknown"}");
             history.Add(ClipContent.FromText("pasted: " + words));
             var pasting = new Pasting(clipboard, paster, history, settings);
@@ -222,6 +231,15 @@ if (OperatingSystem.IsMacOS())
     Console.WriteLine($"Memory of the check: {Environment.WorkingSet / 1_000_000} MB");
 Console.WriteLine(failed == 0 ? "Everything works." : $"{failed} failed.");
 return failed == 0 ? 0 : 1;
+
+internal static class Mac
+{
+    [DllImport("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")] private static extern int CFRunLoopRunInMode(nint mode, double seconds, byte once);
+    [DllImport("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation")] private static extern nint CFStringCreateWithCString(nint allocator, [MarshalAs(UnmanagedType.LPUTF8Str)] string text, uint encoding);
+
+    /// <summary>Which program is in front is told to the main thread, and only while it listens. The app always does.</summary>
+    public static void HearNews() => CFRunLoopRunInMode(CFStringCreateWithCString(0, "kCFRunLoopDefaultMode", 0x08000100), 0.5, 0);
+}
 
 internal static class Win
 {

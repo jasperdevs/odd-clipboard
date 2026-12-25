@@ -26,10 +26,23 @@ one, look whether the change belongs here too.
 | `src/OddClipboard/UI/Tray*.cs`, `AppLogo.cs`, `Services/StartEntry*.cs`, `Services/Updates.cs`, `Services/Log.cs` | parts of `App/`, `InstallService`, `UpdateService`, `AppDiagnostics` | Small, and full of OddSnap's name |
 | `src/OddClipboard.Toolkit/Fonts/build-icons.py` | same name | Adds the icons only OddClipboard has, drawn in the same way |
 | `src/OddClipboard/Shared/Shims.cs`, `OddClipboard.Desktop/Shims.Desktop.cs` | – | Empty stand-ins for classes the shared files mention, such as `AppLogo` |
-| `assets/logo/make.py` | – | OddSnap's tile and blue, with our shape |
+| `assets/logo/make.py` | – | The family's tile and our green, with our shape |
 | Scripts in `scripts/desktop`, `scripts/windows` | `scripts/desktop`, `release.yml` | Same steps, other names |
 
 The class of the app is still called `OddSnap.App`, because the shared `App.xaml` belongs to a class of that name.
+
+## The command line
+
+`odd-suite/cli` has code for commands that all Odd apps can use. OddClipboard follows its rules
+(`odd-suite/design/command-line.md`) but not its code, for two reasons:
+
+- **The open app does the work.** `Odd.Commands` reads files and pipes of its own process: relative names start in the
+  folder of the process, and answers come from its console. Here the terminal is that of another process, so the folder,
+  the pipes, and the questions go through a pipe (`ICommandIo`).
+- **Numbers below zero are words.** Hidden copies have them, and `Odd.Commands` takes `-5` for an option unless the command
+  takes everything with a dash.
+
+It could be shared if `Terminal` got a folder and if it could ask through something else than a reader.
 
 ## Traps
 

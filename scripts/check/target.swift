@@ -22,8 +22,8 @@ window.makeFirstResponder(text)
 app.activate(ignoringOtherApps: true)
 
 Timer.scheduledTimer(withTimeInterval: 0.1, repeats: true) { _ in
-    // Questions of the system come up now and then on a runner, and take the front.
-    if !app.isActive { app.activate(ignoringOtherApps: true); window.makeKeyAndOrderFront(nil) }
+    // Questions of the system come up now and then on a runner, and take the front. OddClipboard may have it.
+    if !app.isActive, NSWorkspace.shared.frontmostApplication?.bundleIdentifier?.hasPrefix("com.apple.") ?? true { app.activate(ignoringOtherApps: true); window.makeKeyAndOrderFront(nil) }
     try? text.string.write(toFile: path, atomically: true, encoding: .utf8)
 }
 Timer.scheduledTimer(withTimeInterval: 60, repeats: false) { _ in app.terminate(nil) }
