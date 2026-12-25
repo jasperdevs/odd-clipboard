@@ -59,6 +59,8 @@ internal static unsafe partial class Win32
     [LibraryImport("kernel32")] public static partial nuint GlobalSize(nint memory);
 
     [LibraryImport("user32")] public static partial nint GetForegroundWindow();
+    [LibraryImport("user32")] public static partial nint GetOpenClipboardWindow();
+    [LibraryImport("user32")] public static partial nint SendMessageTimeoutW(nint window, uint message, nint w, nint l, uint how, uint milliseconds, out nint result);
     [LibraryImport("user32")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool SetForegroundWindow(nint window);
     [LibraryImport("user32")] [return: MarshalAs(UnmanagedType.Bool)] public static partial bool IsWindow(nint window);
     [LibraryImport("user32")] public static partial uint GetWindowThreadProcessId(nint window, out uint process);

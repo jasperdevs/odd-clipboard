@@ -70,8 +70,7 @@ internal sealed unsafe class WindowsPaster : IPaster
 
         if (Win32.GetForegroundWindow() != target.Window)
             return PasteResult.OnlyCopied;
-        // The text field gets the focus a moment after its window.
-        Thread.Sleep(20);
+        WaitUntilReady(target.Window);
 
         var keys = new List<(ushort Key, bool Up)>();
         // Whoever still holds the keys of the shortcut would otherwise press Ctrl+Alt+V.
@@ -92,6 +91,27 @@ internal sealed unsafe class WindowsPaster : IPaster
         else
             keys.AddRange([(Control, false), (V, false), (V, true), (Control, true)]);
         return Press(keys) ? PasteResult.Pasted : PasteResult.OnlyCopied;
+    }
+
+    /// <summary>
+    /// The text field gets the focus a moment after its window. A busy program takes longer than others, and would lose the
+    /// keys. One that never says where its focus is gets them after a tenth of a second.
+    /// </summary>
+    private static void WaitUntilReady(nint window)
+    {
+        const uint NotWhenHung = 2;
+        for (long start = Environment.TickCount64; Environment.TickCount64 - start < 500;)
+        {
+            var info = new Win32.GuiThreadInfo { Size = sizeof(Win32.GuiThreadInfo) };
+            bool answers = Win32.SendMessageTimeoutW(window, 0, 0, 0, NotWhenHung, 200, out _) != 0;
+            bool hasFocus = Win32.GetGUIThreadInfo(0, ref info) && info.Focus != 0 || Environment.TickCount64 - start > 100;
+            // Someone is reading what was just put there, such as the clipboard history of Windows.
+            if (answers && hasFocus && Win32.GetOpenClipboardWindow() == 0)
+                break;
+            Thread.Sleep(5);
+        }
+
+        Thread.Sleep(20);
     }
 
     private static bool Press(List<(ushort Key, bool Up)> keys)

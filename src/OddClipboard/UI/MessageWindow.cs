@@ -12,7 +12,7 @@ using TextBlock = System.Windows.Controls.TextBlock;
 namespace OddClipboard.UI;
 
 /// <summary>A small message in the corner, like those of OddSnap. It never takes the keyboard, and goes by itself.</summary>
-internal sealed class MessageWindow : BareWindow
+internal sealed partial class MessageWindow : BareWindow
 {
     private static MessageWindow? _open;
     private readonly DispatcherTimer _time;
@@ -29,6 +29,7 @@ internal sealed class MessageWindow : BareWindow
         WindowStartupLocation = WindowStartupLocation.Manual;
         FontFamily = UiChrome.UiFontFamily;
         OddSnapWindowChrome.Apply(this);
+        NeverInFront();
 
         var heading = Parts.Line(Title, wraps: true);
         heading.FontWeight = FontWeights.SemiBold;
@@ -83,6 +84,8 @@ internal sealed class MessageWindow : BareWindow
         _open = new MessageWindow(title, text, action, clicked);
         _open.Show();
     }
+
+    partial void NeverInFront();
 
     private void PutInCorner()
     {
