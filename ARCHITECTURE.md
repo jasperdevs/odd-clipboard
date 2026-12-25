@@ -8,6 +8,8 @@ src/OddClipboard                the windows, and the Windows app (WPF)
 src/OddClipboard.Desktop        the Linux and macOS app: compiles the same windows again, on OddSnap's toolkit
 src/OddClipboard.Toolkit        compiles OddSnap's toolkit from the submodule
 command                         oddclipboard.exe for the terminals of Windows, in Rust
+core                            the heavy work of the engine in Rust: search and pictures. border/ and csharp/ are the family's
+src/OddClipboard.Speed          measures the main jobs. See docs-internal/SPEED.md
 src/OddClipboard.SystemCheck    uses the real clipboard and keyboard. Refuses to run anywhere but on GitHub Actions
 src/*.Tests                     the engine; every window and the keyboard on each system's look
 external/odd-snap               OddSnap, for the parts of the family. See docs-internal/SHARED-CODE.md
@@ -21,8 +23,19 @@ external/odd-snap               OddSnap, for the parts of the family. See docs-i
    `SecretFinder` recognizes as a card number or a key is kept in memory only, for a few minutes.
 3. `History` keeps what the list and the search need in memory, and the copy itself in a SQLite file. Every part is
    encrypted with AES-GCM (`Vault`). The key is held by the system (`IKeyStore`).
-4. `Searcher` looks through everything in memory at each letter, exact words first, then words with typing mistakes.
+4. `Searcher` looks through everything in memory at each letter, exact words first, then words with typing mistakes. That
+   is done in Rust (`core/engine/src/search.rs`), which keeps the texts ready to search until the app has rested for a while.
 5. `Pasting` puts the copy back with all its formats, and `IPaster` presses the keys in the window that was in front.
+
+## C# and Rust
+
+Windows, settings, the clipboard, the history file, and updates are C#. What takes long is Rust: search, and turning
+pictures from the clipboard into PNG and back. `core/engine/src/lib.rs` lists the functions that C# can call, and
+`core/csharp/Odd.Core` calls them. An error or a panic in Rust arrives in C# as an `EngineException`. The library is
+built along with the apps, so Rust has to be there, and `cargo` runs by itself.
+
+The C# code from before is in `src/OddClipboard.Tests/Before`. `SameAsBeforeTests` holds the two against each other, with
+every letter of Unicode, made-up histories, and every kind of picture file.
 
 ## Rules
 

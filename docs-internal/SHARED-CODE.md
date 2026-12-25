@@ -31,6 +31,23 @@ one, look whether the change belongs here too.
 
 The class of the app is still called `OddSnap.App`, because the shared `App.xaml` belongs to a class of that name.
 
+## The engine in Rust
+
+`core/border`, `core/csharp`, and the workflow `core.yml` come from `odd-suite/core`. `core/engine` is ours. Two things
+that `odd-suite` could take over:
+
+- **The library needs the C runtime inside.** Without `core/.cargo/config.toml` (`+crt-static`) it doesn't load on a
+  Windows that has no Visual C++ runtime. The file is hidden, so it's easily left out when copying.
+- **The checksum of a PNG** is quicker with `simd-adler32` than with a loop of our own.
+
+## Found here, and true for OddSnap too
+
+- **A Mac app is no longer signed as a whole after an update.** `codesign --verify --deep --strict` is fine for the
+  download, but says "code object is not signed at all" after Velopack updated it. Signatures of files that are not Mach-O,
+  such as `.dll` and `.json` in `Contents/MacOS`, are kept in attributes of the file, and the update package loses them.
+  Here .NET goes into the one program (`PublishSingleFile`) and the texts into `Contents/Resources`. OddSnap checks only the
+  download, so it doesn't notice.
+
 ## The command line
 
 `odd-suite/cli` has code for commands that all Odd apps can use. OddClipboard follows its rules

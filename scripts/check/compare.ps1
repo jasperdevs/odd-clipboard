@@ -72,7 +72,10 @@ public static class Look
 '@
 
 function Get-Middle($Numbers) { $sorted = @($Numbers | Sort-Object); if ($sorted.Count) { $sorted[[int][Math]::Floor(($sorted.Count - 1) / 2)] } else { -1 } }
-Stop-Process -Name WWAHost, wsl, WindowsTerminal -Force -ErrorAction SilentlyContinue
+# New Windows machines ask about privacy, and now and then whether to install Linux, above every other window.
+Stop-Process -Name WWAHost -Force -ErrorAction SilentlyContinue
+New-Item 'HKCU:\Console\%%Startup' -Force | New-ItemProperty -Name DelegationConsole -Value '{B23D10C0-E52E-411E-9D5B-C09FDF709C7D}' -Force | Out-Null
+$null = Start-ThreadJob { while ($true) { Stop-Process -Name wsl -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 300 } }
 [Windows.Forms.SendKeys]::SendWait('{ESC}')
 
 function Get-File([string] $Repo, [string] $Pattern) {
@@ -158,3 +161,4 @@ $results = foreach ($app in $apps) {
 }
 $results | Format-Table | Out-String -Width 250
 "## Next to other apps`n`n``````json`n$($results | ConvertTo-Json)`n``````" | Add-Content $env:GITHUB_STEP_SUMMARY
+exit 0 # a job of this script still runs

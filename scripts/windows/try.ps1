@@ -40,9 +40,10 @@ function Wait-For([string] $What, [scriptblock] $Test, [int] $Seconds = 30) {
     Write-Host "TRY ok: $What ($([int]$time.ElapsedMilliseconds) ms)"
 }
 
-# New Windows machines ask about privacy and about Linux, above every other window.
-function Close-Others { Stop-Process -Name WWAHost, wsl, WindowsTerminal -Force -ErrorAction SilentlyContinue }
-Close-Others
+# New Windows machines ask about privacy, and now and then whether to install Linux, above every other window.
+Stop-Process -Name WWAHost -Force -ErrorAction SilentlyContinue
+New-Item 'HKCU:\Console\%%Startup' -Force | New-ItemProperty -Name DelegationConsole -Value '{B23D10C0-E52E-411E-9D5B-C09FDF709C7D}' -Force | Out-Null
+$null = Start-ThreadJob { while ($true) { Stop-Process -Name wsl -Force -ErrorAction SilentlyContinue; Start-Sleep -Milliseconds 300 } }
 
 function Get-App { Get-Process OddClipboard -ErrorAction SilentlyContinue }
 # Set after installing, to what a new terminal finds.
@@ -54,7 +55,6 @@ function Test-Paste([string] $Name, [scriptblock] $Open) {
     $file = Join-Path $env:RUNNER_TEMP "$Name.txt"
     Remove-Item $file -ErrorAction SilentlyContinue
     # The Start menu of a new Windows machine is open by itself, and would get the keys.
-    Close-Others
     [Windows.Forms.SendKeys]::SendWait('{ESC}')
     Start-Sleep 1
     $window = Start-Process python -ArgumentList 'scripts/check/target.py', $file -NoNewWindow -PassThru
@@ -149,3 +149,4 @@ Wait-For 'no longer in the Start menu' { -not (Get-ChildItem "$env:APPDATA\Micro
 Write-Host "TRY after removing: history kept: $(Test-Path "$data\history.db"), left of the program: $((Get-ChildItem $place -Recurse -ErrorAction SilentlyContinue).Name -join ', ')"
 Get-Content "$data\logs\*.log" | Select-String 'Ready after|Open after|WARN|ERROR' | ForEach-Object { "TRY log: $($_.Line)" }
 Copy-Item "$data\logs" "$Pictures\logs" -Recurse
+exit 0 # a job of this script still runs
