@@ -42,6 +42,9 @@ osx-*)
     cp -R "$work/publish/." "$app/Contents/MacOS/"
     mv "$app/Contents/MacOS/Localization" "$app/Contents/Resources/"
     ln -s ../Resources/Localization "$app/Contents/MacOS/Localization"
+    # The same for the file in which vpk writes the version. It writes through the link.
+    echo "-" > "$app/Contents/Resources/sq.version"
+    ln -s ../Resources/sq.version "$app/Contents/MacOS/sq.version"
     ls -l "$app/Contents/MacOS"
     # macOS gives its newest look, Liquid Glass, only to programs that say they were made for it. This number is where
     # it looks, and the one of .NET is older. The first number is the oldest macOS that OddClipboard starts on.

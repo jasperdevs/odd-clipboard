@@ -45,8 +45,10 @@ that `odd-suite` could take over:
 - **A Mac app is no longer signed as a whole after an update.** `codesign --verify --deep --strict` is fine for the
   download, but says "code object is not signed at all" after Velopack updated it. Signatures of files that are not Mach-O,
   such as `.dll` and `.json` in `Contents/MacOS`, are kept in attributes of the file, and the update package loses them.
-  Here .NET goes into the one program (`PublishSingleFile`) and the texts into `Contents/Resources`. OddSnap checks only the
-  download, so it doesn't notice.
+  Here .NET goes into the one program (`PublishSingleFile`), and the texts and Velopack's `sq.version` into
+  `Contents/Resources`, with a link in their old place. OddSnap checks only the download, so it doesn't notice.
+- **Icons that `MacIcons` doesn't know are circles** in the sidebar and the menus of a Mac, for example `\uEA18` (a shield)
+  and `\uE70B` (a note). OddClipboard takes others there.
 
 ## The command line
 

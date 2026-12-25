@@ -33,6 +33,9 @@ public partial class SettingsWindow : Window
     {
         _running = running;
         InitializeComponent();
+        // The icons of Apple that the Toolkit knows have none for these two, and it would show circles.
+        if (OperatingSystem.IsMacOS())
+            (PrivacyTab.Tag, SnippetsTab.Tag) = ("\uE72E", "\uE8A5");
         _current = GeneralTab;
         WindowReveal.ShowWhenDrawn(this);
         OddSnapWindowChrome.ExtendIntoTitleBar(this);

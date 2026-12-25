@@ -80,7 +80,7 @@ public class CommandLineTests : InFolder
 
     private (int Code, string Output, string Notes) RunWith(TestIo io, params string[] arguments)
     {
-        string name = "oddclipboard-test-" + Guid.NewGuid().ToString("N");
+        string name = "clipboard-" + Guid.NewGuid().ToString("N")[..16]; // a Mac only takes short ones
         using var app = new NamedPipeServerStream(name, PipeDirection.InOut, 1, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
         using var terminal = new NamedPipeClientStream(".", name, PipeDirection.InOut);
         var answering = Task.Run(() =>

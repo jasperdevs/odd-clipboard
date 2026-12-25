@@ -38,9 +38,8 @@ internal sealed class MacKeyStore : IKeyStore
             if (input is not null)
                 tool.StandardInput.Write(input);
             tool.StandardInput.Close();
-            tool.ErrorDataReceived += (_, _) => { };
-            tool.BeginErrorReadLine();
             var text = tool.StandardOutput.ReadToEndAsync();
+            var errors = tool.StandardError.ReadToEndAsync();
             // The user may have to unlock the Keychain.
             if (!tool.WaitForExit(120_000))
             {
@@ -48,9 +47,10 @@ internal sealed class MacKeyStore : IKeyStore
                 return (-1, "");
             }
 
+            Task.WaitAll(text, errors);
             return (tool.ExitCode, text.Result);
         }
-        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException or AggregateException)
         {
             throw new KeyUnavailableException("The Keychain can't be reached.", ex);
         }
