@@ -93,14 +93,16 @@ Expand-Archive $oddsnap others/oddsnap -Force
 $copyqExe = @("$env:LOCALAPPDATA\Programs\CopyQ\copyq.exe", "$env:ProgramFiles\CopyQ\copyq.exe", "${env:ProgramFiles(x86)}\CopyQ\copyq.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
 
 New-Item -ItemType Directory -Force "$env:LOCALAPPDATA\OddClipboard" | Out-Null
-'{"IsSetUp":true}' | Set-Content "$env:LOCALAPPDATA\OddClipboard\settings.json"
+'{"IsSetUp":true,"OpenModifiers":8,"OpenKey":86}' | Set-Content "$env:LOCALAPPDATA\OddClipboard\settings.json"
+New-Item -ItemType Directory -Force "$env:APPDATA\OddSnap" | Out-Null
+'{"HasCompletedSetup":true}' | Set-Content "$env:APPDATA\OddSnap\settings.json"
 $oursExe = (Resolve-Path "$Ours\OddClipboard.exe").Path
 $apps = @(
     @{ Name = 'OddClipboard'; Exe = $oursExe; Arguments = @('--background'); Keys = [byte[]](0x5B, 0x56) }
     @{ Name = 'OddClipboard with 10,000 more'; Exe = $oursExe; Arguments = @('--background'); Keys = [byte[]](0x5B, 0x56); Fill = $true }
     @{ Name = 'Ditto'; Exe = (Get-ChildItem others/ditto -Recurse -Filter Ditto.exe | Select-Object -First 1).FullName; Arguments = @(); Keys = [byte[]](0x11, 0xC0) }
     @{ Name = 'CopyQ'; Exe = $copyqExe; Arguments = @(); Keys = [byte[]](0x11, 0x10, 0x31) }
-    @{ Name = 'OddSnap'; Exe = (Get-ChildItem others/oddsnap -Recurse -Filter OddSnap.exe | Select-Object -First 1).FullName; Arguments = @('--background'); Keys = $null }
+    @{ Name = 'OddSnap'; Exe = (Get-ChildItem others/oddsnap -Recurse -Filter OddSnap.exe | Where-Object DirectoryName -like '*current').FullName; Arguments = @(); Keys = $null }
 )
 
 $results = foreach ($app in $apps) {
@@ -109,7 +111,7 @@ $results = foreach ($app in $apps) {
     if (-not $app.Exe) { Write-Host "COMPARE ${name}: not found"; continue }
     try {
         if ($app.Fill) {
-            '{"IsSetUp":true,"KeepItems":0,"KeepDays":0}' | Set-Content "$env:LOCALAPPDATA\OddClipboard\settings.json"
+            '{"IsSetUp":true,"OpenModifiers":8,"OpenKey":86,"KeepItems":0,"KeepDays":0}' | Set-Content "$env:LOCALAPPDATA\OddClipboard\settings.json"
             dotnet run -c Release --project src/OddClipboard.Speed -- 10000 --fill "$env:LOCALAPPDATA\OddClipboard"
         }
         $starts = foreach ($i in 1..6) {

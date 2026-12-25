@@ -3,16 +3,21 @@ name: Speed
 # Measures the main jobs, and OddClipboard next to other apps. Started by hand. docs-internal/SPEED.md has the numbers.
 on:
   workflow_dispatch:
+    inputs:
+      only-compare:
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
   jobs:
+    if: ${{ !inputs.only-compare }}
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-22.04, macos-15]
+        os: [windows-latest, ubuntu-22.04]
     runs-on: ${{ matrix.os }}
     name: Main jobs (${{ matrix.os }})
     timeout-minutes: 30
