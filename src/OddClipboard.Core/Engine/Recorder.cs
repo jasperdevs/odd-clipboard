@@ -1,7 +1,7 @@
 namespace OddClipboard;
 
 /// <summary>What became of a copy.</summary>
-public enum Recorded { Kept, KeptAsSecret, Own, Paused, MarkedSecret, LeftOutApp, LooksSecret, TooLarge, Nothing, NotWanted }
+public enum Recorded { Kept, KeptAsSecret, Own, Paused, MarkedSecret, LeftOutApp, LooksSecret, TooLarge, Nothing, NotWanted, Rule }
 
 /// <summary>Decides which copies are kept. It has all the rules about privacy, and nothing else in the app adds copies.</summary>
 public sealed class Recorder(History history, Func<Settings> settings)
@@ -50,11 +50,19 @@ public sealed class Recorder(History history, Func<Settings> settings)
             return (Recorded.TooLarge, null);
 
         if (chosen.CleanLinksAlways && content.Text is { } text && TextRules.IsLink(text.Trim()) && Transforms.CleanLinks(text) is var clean && clean != text)
-            content = ClipContent.FromText(clean);
+            (content, words) = (ClipContent.FromText(clean), clean);
+        var (kept, group) = Rules.Apply(chosen.Rules, content, words, snapshot.SourceApp);
+        if (kept is null)
+            return (Recorded.Rule, null);
+        if (kept != content)
+            (content, words) = (kept, kept.Text);
         bool secret = chosen.FindSecrets && SecretFinder.Find(words) != SecretKind.None;
         if (secret && chosen.SkipSecrets)
             return (Recorded.LooksSecret, null);
         var entry = history.Add(content, snapshot.SourceApp, onlyInMemory: secret);
+        // What looks like a secret is not kept for good because of a rule. That takes someone who looked at it.
+        if (entry is not null && group is not null && !secret)
+            history.SetGroup(entry.Id, group);
         history.Trim(chosen.Limits, TimeSpan.FromMinutes(chosen.SecretMinutes));
         return entry is null ? (Recorded.Nothing, null) : (secret ? Recorded.KeptAsSecret : Recorded.Kept, entry);
     }

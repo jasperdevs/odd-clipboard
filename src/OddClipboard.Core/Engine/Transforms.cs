@@ -20,11 +20,88 @@ public static partial class Transforms
         new("upper", "UPPERCASE", text => text.ToUpper(CultureInfo.CurrentCulture)),
         new("lower", "lowercase", text => text.ToLower(CultureInfo.CurrentCulture)),
         new("title", "Capitalize Each Word", TitleCase),
+        new("sentence", "Capitalize sentences", SentenceCase),
+        new("camel", "camelCase", text => Joined(text, "", (word, first) => first ? word.ToLowerInvariant() : char.ToUpperInvariant(word[0]) + word[1..].ToLowerInvariant())),
+        new("snake", "snake_case", text => Joined(text, "_", (word, _) => word.ToLowerInvariant())),
+        new("dashes", "with-dashes", text => Joined(text, "-", (word, _) => word.ToLowerInvariant())),
         new("trim", "Trim spaces", Trim),
         new("oneline", "Join into one line", text => TextRules.OneLine(text, int.MaxValue)),
+        new("sort", "Sort lines", text => Lines(text, lines => lines.Order(StringComparer.CurrentCultureIgnoreCase))),
+        new("unique", "Remove double lines", text => Lines(text, lines => lines.Distinct())),
+        new("noempty", "Remove empty lines", text => Lines(text, lines => lines.Where(line => !string.IsNullOrWhiteSpace(line)))),
         new("cleanlinks", "Remove tracking from links", CleanLinks),
+        new("decode", "Decode a link", Decode),
+        new("slashes", "Turn slashes around", text => text.Contains('\\') ? text.Replace('\\', '/') : text.Contains('/') && !text.Contains("://", StringComparison.Ordinal) ? text.Replace('/', '\\') : null),
         new("json", "Tidy JSON", TidyJson),
+        new("hex", "Color as HEX", text => ColorAs(text, "hex")),
+        new("rgb", "Color as RGB", text => ColorAs(text, "rgb")),
+        new("hsl", "Color as HSL", text => ColorAs(text, "hsl")),
     ];
+
+    /// <summary>The last line may have no end, and must not get glued to another one.</summary>
+    private static string? Lines(string text, Func<IEnumerable<string>, IEnumerable<string>> change)
+    {
+        if (!text.Contains('\n'))
+            return null;
+        string ending = text.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n", same = text.ReplaceLineEndings("\n");
+        bool ends = same.EndsWith('\n');
+        return string.Join(ending, change((ends ? same[..^1] : same).Split('\n'))) + (ends ? ending : "");
+    }
+
+    /// <summary>One name out of a few words, for files and programs. Null for more than a line, or a whole sentence.</summary>
+    private static string? Joined(string text, string between, Func<string, bool, string> write)
+    {
+        if (text.Trim() is not { Length: > 0 and <= 120 } line || line.Contains('\n'))
+            return null;
+        var words = Regex.Matches(TextRules.Fold(Regex.Replace(line, @"(?<=\p{Ll}|\d)(?=\p{Lu})", " ")), @"[\p{L}\p{N}]+").Select(match => match.Value).ToArray();
+        return words.Length == 0 ? null : string.Join(between, words.Select((word, at) => write(word, at == 0)));
+    }
+
+    /// <summary>What is written in capitals gets small first. Otherwise names keep theirs.</summary>
+    private static string SentenceCase(string text)
+    {
+        if (!text.Any(char.IsLower))
+            text = text.ToLower(CultureInfo.CurrentCulture);
+        var result = new StringBuilder(text.Length);
+        bool start = true;
+        for (int i = 0; i < text.Length; i++)
+        {
+            char letter = text[i];
+            result.Append(start && char.IsLetter(letter) ? char.ToUpper(letter, CultureInfo.CurrentCulture) : letter);
+            if (char.IsLetterOrDigit(letter))
+                start = false;
+            else if (letter == '\n' || letter is '.' or '!' or '?' or '…' && i + 1 < text.Length && char.IsWhiteSpace(text[i + 1]))
+                start = true;
+        }
+
+        return result.ToString();
+    }
+
+    /// <summary>"%20" and the others as the letters they stand for. Null when there are none.</summary>
+    private static string? Decode(string text)
+    {
+        if (!Regex.IsMatch(text, "%[0-9a-fA-F]{2}"))
+            return null;
+        string read = Uri.UnescapeDataString(text);
+        return read.Contains('\uFFFD') ? null : read;
+    }
+
+    public static string? ColorAs(string text, string form)
+    {
+        if (!TextRules.TryReadColor(text, out var color))
+            return null;
+        var (r, g, b, a) = color;
+        string alpha = Math.Round(a / 255.0, 2).ToString(CultureInfo.InvariantCulture);
+        if (form == "hex")
+            return a == 255 ? $"#{r:X2}{g:X2}{b:X2}" : $"#{r:X2}{g:X2}{b:X2}{a:X2}";
+        if (form == "rgb")
+            return a == 255 ? $"rgb({r}, {g}, {b})" : $"rgba({r}, {g}, {b}, {alpha})";
+        double red = r / 255.0, green = g / 255.0, blue = b / 255.0, most = Math.Max(red, Math.Max(green, blue)), least = Math.Min(red, Math.Min(green, blue)), light = (most + least) / 2, range = most - least;
+        double hue = range == 0 ? 0 : most == red ? (green - blue) / range % 6 : most == green ? (blue - red) / range + 2 : (red - green) / range + 4;
+        double saturation = range == 0 ? 0 : range / (1 - Math.Abs(2 * light - 1));
+        string some = $"{(Math.Round(hue * 60) + 360) % 360:0}, {Math.Round(saturation * 100):0}%, {Math.Round(light * 100):0}%";
+        return a == 255 ? $"hsl({some})" : $"hsla({some}, {alpha})";
+    }
 
     public static Transform? Find(string id) => All.FirstOrDefault(transform => transform.Id == id);
 
@@ -115,11 +192,4 @@ public static partial class Transforms
         }).ToArray();
         return link[..question] + (kept.Length > 0 ? "?" + string.Join('&', kept) : "") + tail + rest;
     }
-
-    /// <summary>What a snippet stands for when it is pasted: {date}, {time} and {clipboard}.</summary>
-    public static string FillIn(string snippet, DateTime now, string? clipboard) =>
-        !snippet.Contains('{') ? snippet : snippet
-            .Replace("{date}", now.ToString("d", CultureInfo.CurrentCulture), StringComparison.OrdinalIgnoreCase)
-            .Replace("{time}", now.ToString("t", CultureInfo.CurrentCulture), StringComparison.OrdinalIgnoreCase)
-            .Replace("{clipboard}", clipboard ?? "", StringComparison.OrdinalIgnoreCase);
 }

@@ -92,8 +92,8 @@ public class TextTests
     public void Fills_in_snippets()
     {
         var now = new DateTime(2026, 3, 4, 15, 6, 0);
-        Assert.Equal($"On {now:d} at {now:t}: hello", Transforms.FillIn("On {date} at {TIME}: {clipboard}", now, "hello"));
-        Assert.Equal("{other}", Transforms.FillIn("{other}", now, null));
+        Assert.Equal($"On {now:d} at {now:t}: hello", SnippetText.FillIn("On {date} at {TIME}: {clipboard}", now, "hello"));
+        Assert.Equal("{other}", SnippetText.FillIn("{other}", now, null));
     }
 
     [Fact]

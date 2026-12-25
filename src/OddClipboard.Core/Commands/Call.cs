@@ -35,6 +35,11 @@ public interface ICommandPlace
     /// <summary>After settings changed: what the system keeps for them. Returns what did not work.</summary>
     /// <param name="changed">The property that was changed, or null for several.</param>
     IReadOnlyList<string> TakeSettings(string? changed);
+    /// <summary>Has them ready, and each Ctrl+V pastes the next one.</summary>
+    void PasteInTurn(IReadOnlyList<long> ids);
+
+    /// <summary>Null while the app is closed.</summary>
+    FolderSync? Sync { get; }
     void Show();
     /// <summary>Null for the first page.</summary>
     void ShowSettings(string? page);
@@ -138,6 +143,21 @@ public sealed class Call(Command command, IReadOnlyList<string> words, IReadOnly
         if (!io.CanAsk)
             throw new CommandProblem($"{question} Add --yes if you want that. Nothing was changed.", ExitCode.NeedsYes);
         return io.Ask(question);
+    }
+
+    /// <summary>What was said for the blanks of a snippet.</summary>
+    public IReadOnlyDictionary<string, string> Answers()
+    {
+        var answers = new Dictionary<string, string>(StringComparer.CurrentCultureIgnoreCase);
+        foreach (var part in Option("fill")?.Split(CommandLine.BetweenRepeated) ?? [])
+        {
+            int equals = part.IndexOf('=');
+            if (equals < 1)
+                throw new CommandProblem($"--fill needs a name and a text, like --fill Name=Anna, not \"{part}\".", ExitCode.NotUnderstood);
+            answers[part[..equals].Trim()] = part[(equals + 1)..];
+        }
+
+        return answers;
     }
 
     // Copies

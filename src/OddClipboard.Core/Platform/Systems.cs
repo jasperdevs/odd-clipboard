@@ -58,6 +58,15 @@ public sealed class StandInPaster : IPaster
     public bool CanPaste { get; set; } = true;
     public PasteTarget FindTarget() => new(0, null, null);
     public void AskForPermission() { }
+    public bool CanType => true;
+    public string? Typed { get; private set; }
+
+    public PasteResult Type(string text, PasteTarget target)
+    {
+        Typed = text;
+        return PasteResult.Pasted;
+    }
+
     public PasteResult Paste(PasteTarget target)
     {
         Pastes++;

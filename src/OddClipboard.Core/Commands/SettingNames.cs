@@ -27,11 +27,18 @@ public sealed record SettingName(string Name, string About, string Values, Func<
         OnOff("animations", "Movement and fades", nameof(Settings.Animations), all => all.Animations, (all, on) => all.Animations = on),
         Shortcut("open-shortcut", "Opens the clipboard", nameof(Settings.OpenKey), all => (all.OpenModifiers, all.OpenKey), (all, keys) => (all.OpenModifiers, all.OpenKey) = keys),
         Shortcut("plain-shortcut", "Pastes your last copy as plain text", nameof(Settings.PlainKey), all => (all.PlainModifiers, all.PlainKey), (all, keys) => (all.PlainModifiers, all.PlainKey) = keys),
+        Shortcut("previous-shortcut", "Pastes the copy before the last, and an older one each time", nameof(Settings.PreviousKey), all => (all.PreviousModifiers, all.PreviousKey), (all, keys) => (all.PreviousModifiers, all.PreviousKey) = keys),
         Choice("opens-at", "Where the window opens", nameof(Settings.Place), all => all.Place, (all, value) => all.Place = value, ("text", PopupPlace.Text), ("pointer", PopupPlace.Mouse), ("center", PopupPlace.Center)),
         Choice("enter", "What Enter does with the copy you choose", nameof(Settings.Enter), all => all.Enter, (all, value) => all.Enter = value, ("paste", EnterDoes.Paste), ("paste-plain", EnterDoes.PastePlain), ("copy", EnterDoes.Copy)),
         OnOff("numbers-paste", "1 to 9 paste the newest copies while the search box is empty", nameof(Settings.NumbersPaste), all => all.NumbersPaste, (all, on) => all.NumbersPaste = on),
         OnOff("move-pasted-up", "Move what you paste to the top", nameof(Settings.MovePastedUp), all => all.MovePastedUp, (all, on) => all.MovePastedUp = on),
         OnOff("clean-links", "Clean links when you copy them", nameof(Settings.CleanLinksAlways), all => all.CleanLinksAlways, (all, on) => all.CleanLinksAlways = on),
+        Choice("join-with", "What is between copies that are pasted together", nameof(Settings.JoinWith), all => all.JoinWith, (all, value) => all.JoinWith = value, [.. JoinNames.Select(one => (one.Key, one.Value))]),
+        OnOff("pinned-first", "Show pinned copies above the others", nameof(Settings.PinnedFirst), all => all.PinnedFirst, (all, on) => all.PinnedFirst = on),
+        OnOff("preview", "Show the chosen copy large beside the list", nameof(Settings.ShowPreview), all => all.ShowPreview, (all, on) => all.ShowPreview = on),
+        WindowSide("window-width", "Width of the window, 0 for the usual one", nameof(Settings.WindowWidth), all => all.WindowWidth, (all, value) => all.WindowWidth = value),
+        WindowSide("window-height", "Height of the window, 0 for the usual one", nameof(Settings.WindowHeight), all => all.WindowHeight, (all, value) => all.WindowHeight = value),
+        Choice("sync-what", "What the shared folder gets from this computer", nameof(Settings.SyncWhat), all => all.SyncWhat, (all, value) => all.SyncWhat = value, ("everything", SyncWhat.Everything), ("pinned", SyncWhat.Kept)),
         Number("keep-items", "Number of copies, 0 for no limit", nameof(Settings.KeepItems), 0, 100_000, all => all.KeepItems, (all, value) => all.KeepItems = value),
         Number("keep-days", "Days until a copy is deleted, 0 for no limit", nameof(Settings.KeepDays), 0, 36_500, all => all.KeepDays, (all, value) => all.KeepDays = value),
         Number("keep-megabytes", "Space on the disk in MB, 0 for no limit", nameof(Settings.KeepMegabytes), 0, 1_000_000, all => all.KeepMegabytes, (all, value) => all.KeepMegabytes = value),
@@ -46,6 +53,21 @@ public sealed record SettingName(string Name, string About, string Values, Func<
         OnOff("look-for-updates", "Look for updates once a day", nameof(Settings.LookForUpdates), all => all.LookForUpdates, (all, on) => all.LookForUpdates = on),
         OnOff("show-news", "Show what's new after an update", nameof(Settings.ShowNews), all => all.ShowNews, (all, on) => all.ShowNews = on),
     ];
+
+    /// <summary>What can be between several copies, by its name.</summary>
+    internal static IReadOnlyDictionary<string, JoinWith> JoinNames => new Dictionary<string, JoinWith>
+    {
+        ["line"] = JoinWith.Line, ["empty-line"] = JoinWith.EmptyLine, ["space"] = JoinWith.Space, ["comma"] = JoinWith.Comma, ["tab"] = JoinWith.Tab, ["nothing"] = JoinWith.Nothing
+    };
+
+    private static SettingName WindowSide(string name, string about, string property, Func<Settings, double> get, Action<Settings, double> set) =>
+        new(name, about, "0, or 200 to 4000", all => get(all).ToString("0", CultureInfo.InvariantCulture), (all, text) =>
+        {
+            if (!ReadNumber(text, 0, 4000, out int number) || number is > 0 and < 200)
+                return false;
+            set(all, number);
+            return true;
+        }, property);
 
     private static bool ReadNumber(string text, int least, int most, out int number) =>
         int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out number) && number >= least && number <= most;

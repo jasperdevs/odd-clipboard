@@ -95,4 +95,10 @@ public interface IPaster
 
     /// <summary>Brings the program back to the front and pastes there. The content is on the clipboard already.</summary>
     PasteResult Paste(PasteTarget target);
+
+    /// <summary>Whether <see cref="Type"/> works here.</summary>
+    bool CanType => false;
+
+    /// <summary>Types a text letter by letter, for places that refuse to be pasted into. The clipboard is left alone.</summary>
+    PasteResult Type(string text, PasteTarget target) => PasteResult.OnlyCopied;
 }

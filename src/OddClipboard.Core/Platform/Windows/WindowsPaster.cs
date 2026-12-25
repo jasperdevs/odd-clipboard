@@ -52,13 +52,64 @@ internal sealed unsafe class WindowsPaster : IPaster
 
     public PasteResult Paste(PasteTarget target)
     {
-        if (target.Window == 0 || !Win32.IsWindow(target.Window))
+        if (!BringToFront(target))
             return PasteResult.OnlyCopied;
+        var keys = LetGoOfHeldKeys();
+        string app = target.App ?? "";
+        if (ShiftInsert.Contains(app))
+            keys.AddRange([(Shift, false), (Insert, false), (Insert, true), (Shift, true)]);
+        else if (ControlShiftV.Contains(app))
+            keys.AddRange([(Control, false), (Shift, false), (V, false), (V, true), (Shift, true), (Control, true)]);
+        else
+            keys.AddRange([(Control, false), (V, false), (V, true), (Control, true)]);
+        return Press(keys) ? PasteResult.Pasted : PasteResult.OnlyCopied;
+    }
+
+    public bool CanType => true;
+
+    public PasteResult Type(string text, PasteTarget target)
+    {
+        if (!BringToFront(target))
+            return PasteResult.OnlyCopied;
+        if (LetGoOfHeldKeys() is { Count: > 0 } held)
+            Press(held);
+        const ushort enter = 0x0D, tab = 0x09;
+        var inputs = stackalloc Win32.Input[2];
+        foreach (char letter in text.ReplaceLineEndings("\n"))
+        {
+            // Someone clicked elsewhere, and the rest must not land there.
+            if (Win32.GetForegroundWindow() != target.Window)
+                return PasteResult.OnlyCopied;
+            if (letter is '\n' or '\t')
+            {
+                ushort key = letter == '\n' ? enter : tab;
+                Press([(key, false), (key, true)]);
+            }
+            else
+            {
+                const uint up = 2, unicode = 4;
+                for (int i = 0; i < 2; i++)
+                    inputs[i] = new Win32.Input { Type = 1, Key = new Win32.KeyInput { Scan = letter, Flags = unicode | (i == 1 ? up : 0) } };
+                if (Win32.SendInput(2, inputs, sizeof(Win32.Input)) != 2)
+                    return PasteResult.OnlyCopied;
+            }
+
+            Thread.Sleep(4); // remote desktops and old programs lose letters that come faster
+        }
+
+        return PasteResult.Pasted;
+    }
+
+    /// <summary>False when it can't get the keys. Nothing may be pressed then, because another program would get it.</summary>
+    private static bool BringToFront(PasteTarget target)
+    {
+        if (target.Window == 0 || !Win32.IsWindow(target.Window))
+            return false;
         // Windows drops keys for programs that run as administrator without saying so.
         if (IsAdministrator(target.Window) && !Environment.IsPrivilegedProcess)
         {
             Win32.SetForegroundWindow(target.Window);
-            return PasteResult.OnlyCopied;
+            return false;
         }
 
         for (int attempt = 0; attempt < 50 && Win32.GetForegroundWindow() != target.Window; attempt++)
@@ -69,11 +120,15 @@ internal sealed unsafe class WindowsPaster : IPaster
         }
 
         if (Win32.GetForegroundWindow() != target.Window)
-            return PasteResult.OnlyCopied;
+            return false;
         WaitUntilReady(target.Window);
+        return Win32.GetForegroundWindow() == target.Window; // waiting took a moment, too
+    }
 
+    /// <summary>Whoever still holds the keys of the shortcut would otherwise press Ctrl+Alt+V.</summary>
+    private static List<(ushort Key, bool Up)> LetGoOfHeldKeys()
+    {
         var keys = new List<(ushort Key, bool Up)>();
-        // Whoever still holds the keys of the shortcut would otherwise press Ctrl+Alt+V.
         foreach (ushort held in (ReadOnlySpan<ushort>)[Shift, Alt, LeftWindows, RightWindows])
             if (Win32.GetAsyncKeyState(held) < 0)
             {
@@ -83,14 +138,7 @@ internal sealed unsafe class WindowsPaster : IPaster
                 keys.Add((held, true));
             }
 
-        string app = target.App ?? "";
-        if (ShiftInsert.Contains(app))
-            keys.AddRange([(Shift, false), (Insert, false), (Insert, true), (Shift, true)]);
-        else if (ControlShiftV.Contains(app))
-            keys.AddRange([(Control, false), (Shift, false), (V, false), (V, true), (Shift, true), (Control, true)]);
-        else
-            keys.AddRange([(Control, false), (V, false), (V, true), (Control, true)]);
-        return Press(keys) ? PasteResult.Pasted : PasteResult.OnlyCopied;
+        return keys;
     }
 
     /// <summary>

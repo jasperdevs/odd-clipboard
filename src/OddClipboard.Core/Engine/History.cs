@@ -64,6 +64,12 @@ public sealed partial class History : IDisposable
         public int Height { get; set; }
         public string[] Formats { get; set; } = [];
         public string Hash { get; set; } = "";
+        public string? Page { get; set; }
+        public uint Modifiers { get; set; }
+        public uint Key { get; set; }
+        public int Rank { get; set; }
+        public string? Shared { get; set; }
+        public DateTime Modified { get; set; }
     }
 
     [JsonSerializable(typeof(Saved))]
@@ -87,6 +93,9 @@ public sealed partial class History : IDisposable
 
     /// <summary>A copy could not be saved, for example because the disk is full. It is still there until the app closes.</summary>
     public event Action<Exception>? SaveFailed;
+
+    /// <summary>The user deleted these from the folder that several computers share. Not raised for what just got too old.</summary>
+    internal event Action<IReadOnlyList<string>>? Unshared;
 
     /// <summary>Something could not be deleted from the disk. It is still in the list, too.</summary>
     public event Action<Exception>? DeleteFailed;
@@ -289,7 +298,8 @@ public sealed partial class History : IDisposable
             {
                 Id = id, Kind = saved.Kind, Text = saved.Text, Title = saved.Title, Group = saved.Group, SourceApp = saved.App, PictureText = saved.PictureText,
                 IsPinned = saved.Pinned, IsSnippet = saved.Snippet, Copied = saved.Copied, Added = saved.Added, LastPasted = saved.Pasted, TimesPasted = saved.Times,
-                Size = saved.Size, Width = saved.Width, Height = saved.Height, Formats = saved.Formats
+                Size = saved.Size, Width = saved.Width, Height = saved.Height, Formats = saved.Formats, PageTitle = saved.Page, KeyModifiers = saved.Modifiers, Key = saved.Key,
+                Rank = saved.Rank, Shared = saved.Shared, Modified = saved.Modified
             };
             _rows[id] = new Row(entry, saved.Hash);
             if (!saved.Snippet)
@@ -414,7 +424,8 @@ public sealed partial class History : IDisposable
             if (_byHash.TryGetValue(hash, out long same) && _rows.TryGetValue(same, out var row))
             {
                 entry = row.Entry;
-                entry.Added = entry.Copied = Now();
+                entry.Added = entry.Copied = entry.Modified = Now();
+                entry.PageTitle = PageTitleOf(content, kind) ?? entry.PageTitle;
                 entry.Ticks = Environment.TickCount64;
                 entry.SourceApp = sourceApp ?? entry.SourceApp;
                 // The same words from another program can come with other formatting. The last one counts.
@@ -441,7 +452,8 @@ public sealed partial class History : IDisposable
                     Height = height,
                     Formats = [.. content.Formats.Select(format => format.Name)]
                 };
-                entry.Added = entry.Copied;
+                entry.PageTitle = PageTitleOf(content, kind);
+                entry.Added = entry.Modified = entry.Copied;
                 Save(new Row(entry, hash), content, thumbnail, replace: false);
             }
 
@@ -453,17 +465,17 @@ public sealed partial class History : IDisposable
     }
 
     /// <summary>A text that is kept for pasting often. It has a name and does not come from the clipboard.</summary>
-    public ClipEntry AddSnippet(string title, string text, string? group = null)
+    public ClipEntry AddSnippet(string title, string text, string? group = null, (uint Modifiers, uint Key) keys = default)
     {
         var content = ClipContent.FromText(text);
         var entry = new ClipEntry
         {
             Kind = TextRules.KindOf(content), Text = Searchable(content, ClipKind.Text), Title = title.Trim().Length > 0 ? title.Trim() : null, Group = Clean(group), IsSnippet = true,
-            Size = content.Size, Formats = [ClipFormats.Text]
+            Size = content.Size, Formats = [ClipFormats.Text], KeyModifiers = keys.Modifiers, Key = keys.Key
         };
         lock (_gate)
         {
-            entry.Added = entry.Copied = Now();
+            entry.Added = entry.Copied = entry.Modified = Now();
             Save(new Row(entry, _vault.HashOf(Identity(content, entry.Kind))), content, null, replace: false);
             _sorted = null;
         }
@@ -481,6 +493,7 @@ public sealed partial class History : IDisposable
         Update(id, entry =>
         {
             entry.IsPinned = pinned;
+            entry.Rank = 0;
             if (!pinned)
                 entry.Group = null;
         });
@@ -505,6 +518,32 @@ public sealed partial class History : IDisposable
         }
     }
 
+    /// <summary>The pinned ones in the order of the user, and new ones before those that were moved.</summary>
+    public static IOrderedEnumerable<ClipEntry> InOrder(IEnumerable<ClipEntry> pinned) => pinned.OrderBy(entry => entry.Rank).ThenByDescending(entry => entry.Copied);
+
+    /// <summary>Moves a pinned copy up or down among the others, or to the top with a large number.</summary>
+    public void MovePinned(long id, int by)
+    {
+        lock (_gate)
+        {
+            var order = InOrder(Entries.Where(entry => entry is { IsPinned: true, IsSnippet: false })).ToList();
+            int at = order.FindIndex(entry => entry.Id == id), to = Math.Clamp(at + by, 0, Math.Max(0, order.Count - 1));
+            if (at < 0 || at == to)
+                return;
+            var moved = order[at];
+            order.RemoveAt(at);
+            order.Insert(to, moved);
+            for (int i = 0; i < order.Count; i++)
+                if (order[i].Rank != i + 1 && _rows.GetValueOrDefault(order[i].Id) is { } row)
+                {
+                    row.Entry.Rank = i + 1;
+                    SaveAbout(row);
+                }
+        }
+
+        Changed?.Invoke();
+    }
+
     /// <summary>What is in a group is there to stay, so it is pinned too.</summary>
     public void SetGroup(long id, string? group)
     {
@@ -518,7 +557,16 @@ public sealed partial class History : IDisposable
     }
 
     public void SetTitle(long id, string? title) => Update(id, entry => entry.Title = Clean(title));
-    public void SetPictureText(long id, string text) => Update(id, entry => entry.PictureText = text.Length > SearchableLength ? text[..SearchableLength] : text);
+    public void SetPictureText(long id, string text) => Update(id, entry => entry.PictureText = text.Length > SearchableLength ? text[..SearchableLength] : text, tellOthers: false);
+
+    /// <summary>The shortcut that pastes this snippet. Another snippet that had it loses it.</summary>
+    public void SetKeys(long id, uint modifiers, uint key)
+    {
+        if (key != 0)
+            foreach (var other in Entries.Where(entry => entry.Id != id && entry.Key == key && entry.KeyModifiers == modifiers))
+                Update(other.Id, entry => (entry.KeyModifiers, entry.Key) = (0, 0));
+        Update(id, entry => (entry.KeyModifiers, entry.Key) = (modifiers, key));
+    }
 
     /// <summary>It was pasted. With <paramref name="moveUp"/> it is the newest again, as if it was copied.</summary>
     public void MarkPasted(long id, bool moveUp) => Update(id, entry =>
@@ -527,7 +575,7 @@ public sealed partial class History : IDisposable
         entry.TimesPasted++;
         if (moveUp && !entry.IsSnippet)
             entry.Copied = Now();
-    });
+    }, tellOthers: false);
 
     /// <summary>
     /// Other text for the same entry. Its formatting goes, because it belonged to the old text. False when the entry is gone:
@@ -535,6 +583,7 @@ public sealed partial class History : IDisposable
     /// </summary>
     public bool Edit(long id, string text)
     {
+        IReadOnlyList<string> unshared = [];
         lock (_gate)
         {
             if (_rows.GetValueOrDefault(id) is not { } row)
@@ -545,6 +594,11 @@ public sealed partial class History : IDisposable
             entry.Text = Searchable(content, entry.Kind);
             entry.Size = content.Size;
             entry.Formats = [ClipFormats.Text];
+            entry.PageTitle = null;
+            entry.Modified = Now();
+            // To the other computers this is another copy, except for a snippet, which stays the same one.
+            if (!entry.IsSnippet && entry.Shared is { } old)
+                (unshared, entry.Shared) = ([old], null);
             entry.Changed();
             Forget(row);
             Save(new Row(entry, _vault.HashOf(Identity(content, entry.Kind))), content, null, replace: true);
@@ -552,17 +606,20 @@ public sealed partial class History : IDisposable
             _sorted = null;
         }
 
+        Tell(unshared);
         Changed?.Invoke();
         return true;
     }
 
-    private void Update(long id, Action<ClipEntry> change)
+    private void Update(long id, Action<ClipEntry> change, bool tellOthers = true)
     {
         lock (_gate)
         {
             if (_rows.GetValueOrDefault(id) is not { } row)
                 return;
             change(row.Entry);
+            if (tellOthers)
+                row.Entry.Modified = Now();
             row.Entry.Changed();
             SaveAbout(row);
             _sorted = null;
@@ -639,7 +696,8 @@ public sealed partial class History : IDisposable
         {
             Kind = entry.Kind, Text = entry.Text, Title = entry.Title, Group = entry.Group, App = entry.SourceApp, PictureText = entry.PictureText,
             Pinned = entry.IsPinned, Snippet = entry.IsSnippet, Copied = entry.Copied, Added = entry.Added, Pasted = entry.LastPasted, Times = entry.TimesPasted,
-            Size = entry.Size, Width = entry.Width, Height = entry.Height, Formats = [.. entry.Formats], Hash = row.Hash
+            Size = entry.Size, Width = entry.Width, Height = entry.Height, Formats = [.. entry.Formats], Hash = row.Hash, Page = entry.PageTitle, Modifiers = entry.KeyModifiers, Key = entry.Key,
+            Rank = entry.Rank, Shared = entry.Shared, Modified = entry.Modified
         }, SavedJson.Default.Saved), Place + entry.Id);
     }
 
@@ -677,6 +735,7 @@ public sealed partial class History : IDisposable
                 items.Clear();
         }
 
+        Tell(items.Select(item => item.Item1.Shared));
         Changed?.Invoke();
         return new Deleted(items);
     }
@@ -691,6 +750,7 @@ public sealed partial class History : IDisposable
                 if (_rows.ContainsKey(entry.Id) || (!entry.IsSnippet && _byHash.ContainsKey(hash)))
                     continue;
                 entry.Id = 0;
+                entry.Modified = Now();
                 Save(new Row(entry, hash), content, thumbnail, replace: false);
             }
 
@@ -704,13 +764,18 @@ public sealed partial class History : IDisposable
     public bool ForgetNewest()
     {
         bool done;
+        string? shared;
         lock (_gate)
         {
             if (Copies.MaxBy(entry => entry.Added) is not { } last)
                 return false;
+            shared = last.Shared;
             done = Remove([last.Id]);
             Shrink();
         }
+
+        if (done)
+            Tell([shared]);
 
         Changed?.Invoke();
         return done;
@@ -718,14 +783,21 @@ public sealed partial class History : IDisposable
 
     /// <summary>Everything but the snippets, and with <paramref name="keepPinned"/> what was pinned stays too.</summary>
     /// <returns>False when the disk refused, and then all of it is still there.</returns>
-    public bool Clear(bool keepPinned = true)
+    /// <param name="everywhere">Also on the computers that share a folder with this one.</param>
+    /// <param name="since">Only what was copied after this, or everything.</param>
+    public bool Clear(bool keepPinned = true, bool everywhere = true, DateTime? since = null)
     {
         bool done;
+        ClipEntry[] gone;
         lock (_gate)
         {
-            done = Remove([.. _rows.Values.Where(row => !row.Entry.IsSnippet && !(keepPinned && IsKept(row.Entry))).Select(row => row.Entry.Id)]);
+            gone = [.. _rows.Values.Select(row => row.Entry).Where(entry => !entry.IsSnippet && !(keepPinned && IsKept(entry)) && (since is null || entry.Added >= since))];
+            done = Remove([.. gone.Select(entry => entry.Id)]);
             Shrink();
         }
+
+        if (done && everywhere)
+            Tell(gone.Select(entry => entry.Shared));
 
         Changed?.Invoke();
         return done;
@@ -736,13 +808,26 @@ public sealed partial class History : IDisposable
     public bool DeleteFrom(string app)
     {
         bool done;
+        ClipEntry[] gone;
         lock (_gate)
-            done = Remove([.. _rows.Values.Where(row => !row.Entry.IsSnippet && string.Equals(row.Entry.SourceApp, app, StringComparison.OrdinalIgnoreCase)).Select(row => row.Entry.Id)]);
+        {
+            gone = [.. _rows.Values.Select(row => row.Entry).Where(entry => !entry.IsSnippet && string.Equals(entry.SourceApp, app, StringComparison.OrdinalIgnoreCase))];
+            done = Remove([.. gone.Select(entry => entry.Id)]);
+        }
+
+        if (done)
+            Tell(gone.Select(entry => entry.Shared));
         Changed?.Invoke();
         return done;
     }
 
-    private static bool IsKept(ClipEntry entry) => entry.IsPinned || entry.IsSnippet || entry.Group is not null;
+    private void Tell(IEnumerable<string?> names)
+    {
+        if (names.OfType<string>().ToArray() is { Length: > 0 } some)
+            Unshared?.Invoke(some);
+    }
+
+    internal static bool IsKept(ClipEntry entry) => entry.IsPinned || entry.IsSnippet || entry.Group is not null;
 
     /// <summary>False when the disk refused. Then all of it stays in the list, because it would be there again after a restart.</summary>
     private bool Remove(IReadOnlyList<long> ids, bool quietly = false)
@@ -883,7 +968,165 @@ public sealed partial class History : IDisposable
         }
     }
 
+    // What several computers share. FolderSync decides what comes in and goes out.
+
+    /// <summary>Remembers under which name it is in the folder. The others need not hear of that.</summary>
+    internal void SetShared(long id, string name)
+    {
+        lock (_gate)
+            if (_rows.GetValueOrDefault(id) is { } row)
+            {
+                row.Entry.Shared = name;
+                SaveAbout(row);
+            }
+    }
+
+    /// <summary>What makes it the same copy on every computer, by a key they all have.</summary>
+    internal string? NameFor(Vault shared, long id)
+    {
+        if (Find(id) is not { } entry || Load(id) is not { } content)
+            return null;
+        // Two snippets can have the same text, and one can get another text and stay the same snippet.
+        return shared.HashOf(entry.IsSnippet ? Guid.NewGuid().ToByteArray() : Identity(content, entry.Kind))[..40];
+    }
+
+    /// <summary>A copy from another computer: a new one, or news about one that is here.</summary>
+    internal ClipEntry? Take(ClipContent content, string name, Action<ClipEntry> about)
+    {
+        if (content.IsEmpty)
+            return null;
+        var kind = TextRules.KindOf(content);
+        int width = 0, height = 0;
+        byte[]? thumbnail = content.Get(ClipFormats.Png) is { } png && PictureFiles.TryReadSize(png, out width, out height) && kind == ClipKind.Image ? MakeThumbnail(png, width, height) : null;
+        var news = new ClipEntry { Kind = kind, Text = Searchable(content, kind), Size = content.Size, Width = width, Height = height, Formats = [.. content.Formats.Select(format => format.Name)] };
+        about(news);
+        string hash = _vault.HashOf(Identity(content, kind));
+        lock (_gate)
+        {
+            if (_disposed)
+                return null;
+            var row = _rows.Values.FirstOrDefault(one => name.Length > 0 && one.Entry.Shared == name) ?? (!news.IsSnippet && _byHash.TryGetValue(hash, out long same) ? _rows.GetValueOrDefault(same) : null);
+            if (row is null || row.Entry.IsSensitive)
+            {
+                if (row is not null)
+                    Remove([row.Entry.Id]);
+                news.Shared = name.Length > 0 ? name : null;
+                Save(new Row(news, hash), content, thumbnail, replace: false);
+            }
+            else
+            {
+                var entry = row.Entry;
+                bool wasHere = name.Length > 0 && entry.Shared == name;
+                if (name.Length > 0)
+                    entry.Shared = name;
+                // One that both had already keeps what either of them did with it.
+                entry.IsPinned = news.IsPinned || !wasHere && entry.IsPinned;
+                entry.Group = news.Group ?? (wasHere ? null : entry.Group);
+                entry.Title = news.Title ?? (wasHere ? null : entry.Title);
+                if (news.Key != 0 || wasHere)
+                    (entry.KeyModifiers, entry.Key) = (news.KeyModifiers, news.Key);
+                entry.Copied = news.Copied > entry.Copied ? news.Copied : entry.Copied;
+                entry.Added = news.Added > entry.Added ? news.Added : entry.Added;
+                entry.PageTitle ??= news.PageTitle;
+                entry.Modified = news.Modified > entry.Modified ? news.Modified : entry.Modified;
+                (entry.Kind, entry.Text, entry.Size, entry.Formats) = (news.Kind, news.Text, news.Size, news.Formats);
+                entry.Changed();
+                Forget(row);
+                Save(new Row(entry, hash), content, thumbnail, replace: true);
+                news = entry;
+            }
+
+            _sorted = null;
+        }
+
+        Changed?.Invoke();
+        return news;
+    }
+
+    /// <summary>A copy from a backup. One that is here already only gets what the backup knows more about it.</summary>
+    internal void Bring(ClipContent content, Action<ClipEntry> about)
+    {
+        var news = new ClipEntry();
+        about(news);
+        if (news.IsSnippet && Entries.Any(entry => entry.IsSnippet && entry.Title == news.Title && entry.Kind is not (ClipKind.Files or ClipKind.Image) && Load(entry.Id)?.Text == content.Text))
+            return;
+        Take(content, "", about);
+    }
+
+    /// <summary>Another computer deleted it.</summary>
+    internal bool RemoveShared(string name)
+    {
+        bool done;
+        lock (_gate)
+        {
+            long[] ids = [.. _rows.Values.Where(row => row.Entry.Shared == name).Select(row => row.Entry.Id)];
+            done = ids.Length > 0 && Remove(ids);
+            Shrink();
+        }
+
+        if (done)
+            Changed?.Invoke();
+        return done;
+    }
+
+    private readonly Dictionary<string, byte[]> _notes = [];
+
+    /// <summary>Something else that belongs to the history and is as secret as it.</summary>
+    internal byte[]? ReadNote(string name)
+    {
+        lock (_gate)
+        {
+            if (_file is null || _disposed)
+                return _notes.GetValueOrDefault(name);
+            try
+            {
+                using var command = Command("SELECT value FROM info WHERE name = $name", ("$name", "note." + name));
+                return command.ExecuteScalar() is byte[] data ? _vault.Open(data, "note." + name) : null;
+            }
+            catch (Exception ex) when (ex is SqliteException or CryptographicException)
+            {
+                return null;
+            }
+        }
+    }
+
+    internal bool WriteNote(string name, byte[]? data)
+    {
+        lock (_gate)
+        {
+            if (_file is null || _disposed)
+            {
+                if (data is null)
+                    _notes.Remove(name);
+                else
+                    _notes[name] = data;
+                return true;
+            }
+
+            try
+            {
+                using var command = data is null ? Command("DELETE FROM info WHERE name = $name", ("$name", "note." + name))
+                    : Command("INSERT INTO info (name, value) VALUES ($name, $value) ON CONFLICT (name) DO UPDATE SET value = $value", ("$name", "note." + name), ("$value", _vault.Protect(data, "note." + name)));
+                command.ExecuteNonQuery();
+                return true;
+            }
+            catch (SqliteException)
+            {
+                return false;
+            }
+        }
+    }
+
     // What a copy is
+
+    /// <summary>The words of a link, when the browser sent more than its address.</summary>
+    private static string? PageTitleOf(ClipContent content, ClipKind kind)
+    {
+        if (kind != ClipKind.Link || content.Html is not { Length: < 200_000 } html || content.Text is not { } text)
+            return null;
+        string title = TextRules.OneLine(TextRules.TextOfHtml(html), 200);
+        return title.Length > 0 && !TextRules.IsLink(title) && !title.Equals(text.Trim(), StringComparison.OrdinalIgnoreCase) && !text.Contains("://" + title.TrimEnd('…'), StringComparison.OrdinalIgnoreCase) ? title : null;
+    }
 
     /// <summary>What makes two copies the same: the words, the picture or the files, whatever else came with them.</summary>
     private static byte[] Identity(ClipContent content, ClipKind kind)

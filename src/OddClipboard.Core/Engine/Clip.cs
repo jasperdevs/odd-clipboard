@@ -110,6 +110,22 @@ public sealed class ClipEntry
     /// <summary>The words that were read in a picture.</summary>
     public string? PictureText { get; internal set; }
 
+    /// <summary>What a link was called where it was copied, when the browser said it.</summary>
+    public string? PageTitle { get; internal set; }
+
+    /// <summary>The shortcut that pastes a snippet, counted as in the settings. 0 is none.</summary>
+    public uint KeyModifiers { get; internal set; }
+    public uint Key { get; internal set; }
+
+    /// <summary>Its place among the pinned ones, once the user moved one. The lowest is first.</summary>
+    public int Rank { get; internal set; }
+
+    /// <summary>Its name in the folder that several computers share, once it is there.</summary>
+    internal string? Shared { get; set; }
+
+    /// <summary>When the user last did something with it that the other computers should know.</summary>
+    internal DateTime Modified { get; set; }
+
     public bool IsPinned { get; internal set; }
     public bool IsSnippet { get; internal set; }
 

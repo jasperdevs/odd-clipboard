@@ -73,21 +73,63 @@ internal sealed unsafe class MacPaster : IPaster
         }
     }
 
-    public PasteResult Paste(PasteTarget target) => Apple.Pool(() =>
+    public bool CanType => CanPaste;
+
+    public PasteResult Type(string text, PasteTarget target) => Apple.Pool(() =>
+    {
+        if (!BringToFront(target))
+            return PasteResult.OnlyCopied;
+        nint source = Apple.CGEventSourceCreate(0);
+        const ushort enter = 36, tab = 48;
+        foreach (var letter in text.ReplaceLineEndings("\n").EnumerateRunes())
+        {
+            // Someone clicked elsewhere, and the rest must not land there.
+            if (!IsInFront(target))
+                return PasteResult.OnlyCopied;
+            string one = letter.ToString();
+            foreach (bool down in (ReadOnlySpan<bool>)[true, false])
+            {
+                nint e = Apple.CGEventCreateKeyboardEvent(source, one == "\n" ? enter : one == "\t" ? tab : (ushort)0, down);
+                Apple.CGEventSetFlags(e, 0);
+                if (one is not ("\n" or "\t"))
+                    fixed (char* letters = one)
+                        Apple.CGEventKeyboardSetUnicodeString(e, one.Length, letters);
+                Apple.CGEventPost(1, e);
+                Apple.CFRelease(e);
+            }
+
+            Thread.Sleep(4);
+        }
+
+        if (source != 0)
+            Apple.CFRelease(source);
+        return PasteResult.Pasted;
+    });
+
+    /// <summary>A number of 32 bits. What is in the rest of the register means nothing.</summary>
+    private static bool IsInFront(PasteTarget target) => target.Window == 0 || (int)Apple.Send(FrontProgram(), "processIdentifier") == (int)target.Window;
+
+    /// <summary>False when something else came to the front. It must not get what was meant for another program.</summary>
+    private bool BringToFront(PasteTarget target)
     {
         nint program = target.Window == 0 ? 0 : Apple.Send(Apple.Class("NSRunningApplication"), "runningApplicationWithProcessIdentifier:", target.Window);
         if (program != 0)
             Apple.Send(program, "activateWithOptions:", 2);
         if (!CanPaste)
-            return PasteResult.OnlyCopied;
-        // A number of 32 bits. What is in the rest of the register means nothing.
-        bool IsInFront() => program == 0 || (int)Apple.Send(FrontProgram(), "processIdentifier") == (int)target.Window;
-        for (int i = 0; i < 50 && !IsInFront(); i++)
+            return false;
+        var here = program == 0 ? target with { Window = 0 } : target; // it was closed
+        for (int i = 0; i < 50 && !IsInFront(here); i++)
             Thread.Sleep(10);
-        // Something else came to the front. It must not get what was meant for another program.
-        if (!IsInFront())
-            return PasteResult.OnlyCopied;
+        if (!IsInFront(here))
+            return false;
         Thread.Sleep(40);
+        return IsInFront(here);
+    }
+
+    public PasteResult Paste(PasteTarget target) => Apple.Pool(() =>
+    {
+        if (!BringToFront(target))
+            return PasteResult.OnlyCopied;
         const ulong command = 0x100008;
         nint source = Apple.CGEventSourceCreate(0);
         foreach (bool down in (ReadOnlySpan<bool>)[true, false])

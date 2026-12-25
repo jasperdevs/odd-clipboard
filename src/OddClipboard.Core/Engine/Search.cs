@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Odd.Core;
 
 namespace OddClipboard;
@@ -20,6 +21,8 @@ public static class Searcher
     {
         if (entries.Count == 0 || string.IsNullOrWhiteSpace(query))
             return [];
+        if (PatternOf(query) is { } pattern)
+            return ByPattern(entries, pattern);
         lock (Gate)
         {
             _index ??= new Kept(Engine.Run("search_open", null, (ref Answer answer) => answer.Number()), "search_close");
@@ -32,7 +35,7 @@ public static class Searcher
                 }
 
             var ask = new Ask().Kept(_index).Text(query)
-                .List(unknown, (ask, entry) => ask.Number(entry.Place!.Number).Text(entry.Title ?? "").Text(entry.Text).Text(string.Join(' ', entry.PictureText, entry.SourceApp, entry.Group)))
+                .List(unknown, (ask, entry) => ask.Number(entry.Place!.Number).Text(entry.Title ?? "").Text(entry.Text).Text(string.Join(' ', entry.PictureText, entry.PageTitle, entry.SourceApp, entry.Group)))
                 .List(entries, (ask, entry) => ask.Number(entry.Place?.Number ?? 0));
             try
             {
@@ -50,6 +53,45 @@ public static class Searcher
                 throw;
             }
         }
+    }
+
+    /// <summary>What is written between two slashes is a regular expression. Null when it is none, and then it is searched as it is.</summary>
+    public static Regex? PatternOf(string query)
+    {
+        query = query.Trim();
+        if (query.Length < 3 || query[0] != '/' || query[^1] != '/')
+            return null;
+        try
+        {
+            return new Regex(query[1..^1], RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.CultureInvariant, TimeSpan.FromMilliseconds(100));
+        }
+        catch (ArgumentException)
+        {
+            return null;
+        }
+    }
+
+    private static List<SearchHit> ByPattern(IReadOnlyList<ClipEntry> entries, Regex pattern)
+    {
+        var hits = new List<SearchHit>();
+        // Together it may take as long as people wait, and not that long for each of thousands of copies.
+        var time = System.Diagnostics.Stopwatch.StartNew();
+        foreach (var entry in entries)
+        {
+            if (time.Elapsed.TotalSeconds > 3)
+                break;
+            try
+            {
+                if (pattern.IsMatch(entry.Text) || entry.Title is { } title && pattern.IsMatch(title) || entry.PictureText is { } words && pattern.IsMatch(words))
+                    hits.Add(new SearchHit(entry, 1));
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                // This one can't be searched like that.
+            }
+        }
+
+        return hits;
     }
 
     /// <summary>It was changed or deleted: its words must not stay in memory.</summary>

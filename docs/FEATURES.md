@@ -6,9 +6,17 @@ Everything in the window works in a terminal too. A test compares this page with
 | --- | --- |
 | Open clipboard | `oddclipboard open`, or `oddclipboard list` in the terminal |
 | Search | `oddclipboard search invoice` |
+| Show only | `oddclipboard search invoice --kind link --app chrome`, `oddclipboard list --kind image` |
+| Search with a regular expression | `oddclipboard search --pattern "INV-\d+"`, or `/INV-\d+/` in the window |
 | Look at a copy | `oddclipboard get 42` |
+| Show the chosen copy large | `oddclipboard settings preview on` |
+| Size of the window | `oddclipboard settings window-width 800`, `oddclipboard settings window-height 540` |
 | Paste | `oddclipboard paste 42` |
 | Paste several in a row | `oddclipboard paste 41 42` |
+| Paste one after the other | `oddclipboard paste 41 42 --in-turn` |
+| Put together with | `oddclipboard paste 41 42 --join comma`, `oddclipboard settings join-with comma` |
+| Paste the copy before the last | `oddclipboard paste-previous`, `oddclipboard settings previous-shortcut Ctrl+Alt+B` |
+| Type it | `oddclipboard paste 42 --type` |
 | Paste as plain text | `oddclipboard paste-plain`, `oddclipboard paste 42 --plain`, `oddclipboard settings plain-shortcut Ctrl+Alt+P` |
 | Paste the text in it | `oddclipboard get 42 --words` |
 | Paste changed | `oddclipboard paste 42 --change upper`, `oddclipboard change upper hello` |
@@ -16,13 +24,21 @@ Everything in the window works in a terminal too. A test compares this page with
 | Copy as command | In the terminal you have it already |
 | Paste the path | `oddclipboard paste 42 --plain` |
 | Keep a text, picture, or file | `oddclipboard add hello`, `oddclipboard add --files report.pdf` |
+| Save as a file... | `oddclipboard get 42 -o photo.png` |
 | Open the link | `oddclipboard open-link 42` |
+| Open the page it is from | `oddclipboard open-link 42 --page` |
 | Open the folder | `oddclipboard open-folder 42` |
 | Edit | `oddclipboard edit 42 hello`, `oddclipboard edit Address --name Home` |
+| Name | `oddclipboard edit 42 --name "Floor plan"` |
 | Save as snippet | `oddclipboard get 42`, piped into `oddclipboard snippet Address` |
 | New snippet | `oddclipboard snippet Address` |
+| Shortcut | `oddclipboard edit Address --keys Ctrl+Alt+A` |
+| Fill in | `oddclipboard paste Reply --fill Name=Anna` |
 | Snippets | `oddclipboard snippets`, `oddclipboard open snippets` |
 | Pin | `oddclipboard pin 42`, `oddclipboard unpin 42` |
+| Move up | `oddclipboard pin 42 --first` |
+| Move down | `oddclipboard pin 42 --first`, for those that should be above it |
+| Show pinned copies on top | `oddclipboard settings pinned-first on` |
 | Group | `oddclipboard group Work 42`, `oddclipboard groups` |
 | New group... | `oddclipboard group Work 42` |
 | Take out of the group | `oddclipboard ungroup 42` |
@@ -30,6 +46,7 @@ Everything in the window works in a terminal too. A test compares this page with
 | Bring back what was deleted | Only in the window, right after deleting. Use `oddclipboard delete 42 --dry-run` to look first |
 | Forget the last copy | `oddclipboard forget` |
 | Delete the history | `oddclipboard clear` |
+| Delete the last minutes | `oddclipboard clear --last 15` |
 | Pause | `oddclipboard pause` |
 | Pause for 15 minutes | `oddclipboard pause 15` |
 | Resume | `oddclipboard resume` |
@@ -51,6 +68,8 @@ Everything in the window works in a terminal too. A test compares this page with
 | Clean links when you copy them | `oddclipboard settings clean-links on` |
 | Back up settings | `oddclipboard settings export settings.json`, `oddclipboard settings import settings.json` |
 | Reset settings | `oddclipboard settings reset` |
+| Save the history in a file | `oddclipboard export history.oddclipboard` |
+| Add copies from a file | `oddclipboard import history.oddclipboard` |
 | Number of copies | `oddclipboard settings keep-items 1000` |
 | Age | `oddclipboard settings keep-days 90` |
 | Space on the disk | `oddclipboard settings keep-megabytes 512` |
@@ -64,6 +83,9 @@ Everything in the window works in a terminal too. A test compares this page with
 | What to do with them | `oddclipboard settings skip-secrets on`, `oddclipboard settings secret-minutes 10` |
 | Delete the history when OddClipboard closes | `oddclipboard settings clear-on-exit on` |
 | Leave out an app | `oddclipboard leave-out keepass.exe` |
+| Rules | `oddclipboard rules`, `oddclipboard rules add confidential --skip` |
+| Share with your other computers | `oddclipboard sync on ~/Dropbox`, `oddclipboard sync now`, `oddclipboard sync off` |
+| What is shared | `oddclipboard settings sync-what pinned` |
 | Another one... | `oddclipboard leave-out keepass.exe` |
 | This doesn't work on your desktop | `oddclipboard status` says it too |
 | OddClipboard | `oddclipboard status`, `oddclipboard update` |

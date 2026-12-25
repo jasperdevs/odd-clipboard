@@ -9,6 +9,9 @@ public static partial class CommandLine
 {
     private const string Name = "oddclipboard";
 
+    /// <summary>Nobody can type this one, so it separates what an option was given several times.</summary>
+    internal const char BetweenRepeated = '\0';
+
     /// <summary>Whether the app or its history is needed, and not only what is typed or piped in.</summary>
     public static bool NeedsPlace(IReadOnlyList<string> arguments) =>
         arguments.Count > 0 && !arguments.Any(word => word is "--help" or "-h" or "--version") && Find(arguments[0]) is { IsAlone: false };
@@ -80,8 +83,8 @@ public static partial class CommandLine
                 throw new CommandProblem($"--{option.Name} takes no value.", ExitCode.NotUnderstood);
             if (option.Value is not null && equals < 0)
                 value = ++i < arguments.Count ? arguments[i] : throw new CommandProblem($"--{option.Name} needs something after it: {option.Text}.", ExitCode.NotUnderstood);
-            if (option.Value is not null && options.ContainsKey(option.Name))
-                throw new CommandProblem($"--{option.Name} is there twice.", ExitCode.NotUnderstood);
+            if (option.Value is not null && options.TryGetValue(option.Name, out var before))
+                value = option.CanRepeat ? before + BetweenRepeated + value : throw new CommandProblem($"--{option.Name} is there twice.", ExitCode.NotUnderstood);
             options[option.Name] = value;
         }
 
@@ -98,7 +101,7 @@ public static partial class CommandLine
         }
 
         int most = command.Words.Length == 0 ? 0 : command.Words.Contains("...", StringComparison.Ordinal) ? int.MaxValue : command.Words.Split(' ').Length;
-        if (command.Name == "settings")
+        if (command.Name is "settings" or "sync")
             most = int.MaxValue; // a shortcut or a path may have spaces in it
         if (words.Count > most)
             throw new CommandProblem($"\"{words[most]}\" is too much.", ExitCode.NotUnderstood);
@@ -233,6 +236,8 @@ public static partial class CommandLine
             | `title` | The name of a snippet, or null |
             | `text` | The text, or the files, one on each line. In a list at most 8192 letters, and null for a picture or a hidden copy |
             | `app` | The app it comes from, or null |
+            | `page` | What a link was called where it was copied, or null |
+            | `keys` | The shortcut of a snippet, or null |
             | `copied` | When it was copied, such as `2026-01-31T18:04:05Z` |
             | `pinned`, `snippet`, `formatted` | `true` or `false` |
             | `secret` | `true` when it looks like a key or a card number |
@@ -240,7 +245,7 @@ public static partial class CommandLine
             | `bytes` | Its size |
             | `width`, `height`, `words` | Only for a picture: its size in pixels, and the words in it |
 
-            Commands that change copies write `{"id":42}` for each of them. `groups` writes `name` and `copies`, `settings` writes `name` and `value`, `leave-out` writes `app`, `change` writes `text`, `check` writes `secret` and `kind`, `update` writes `version`, `newest`, and `update`. `status` writes `version`, `running`, `paused`, `pausedUntil`, `copies`, `pinned`, `snippets`, `bytes`, `encrypted`, `folder`, and `problem`. `news` writes `text`, and `log` writes `folder`.
+            Commands that change copies write `{"id":42}` for each of them. `groups` writes `name` and `copies`, `settings` writes `name` and `value`, `leave-out` writes `app`, `change` writes `text`, `check` writes `secret` and `kind`, `update` writes `version`, `newest`, and `update`. `rules` writes `number`, `on`, `find`, `pattern`, `app`, `does`, and `with`, `rules try` writes `kept`, `text`, and `group`, `export` writes `file` and `copies`, and `sync` writes `on`, `folder`, `done`, and `problem`. `status` writes `version`, `running`, `paused`, `pausedUntil`, `copies`, `pinned`, `snippets`, `bytes`, `encrypted`, `folder`, and `problem`. `news` writes `text`, and `log` writes `folder`.
 
             """.ReplaceLineEndings("\n"));
         foreach (var command in All)
@@ -295,7 +300,11 @@ public static partial class CommandLine
     {
         if (call.Words.Count == 0)
             throw new CommandProblem($"What for?", ExitCode.NotUnderstood);
-        var found = Searcher.Find(call.Place.History(false).Entries, string.Join(' ', call.Words)).Select(hit => hit.Entry)
+        string words = string.Join(' ', call.Words);
+        if (call.Has("pattern"))
+            words = Searcher.PatternOf($"/{words}/") is null ? throw new CommandProblem($"\"{words}\" is no regular expression.", ExitCode.NotUnderstood) : $"/{words}/";
+        var found = Searcher.Find(call.Place.History(false).Entries, words).Select(hit => hit.Entry)
+            .Where(entry => call.Option("app") is not { } app || entry.SourceApp?.Contains(app, StringComparison.OrdinalIgnoreCase) == true)
             .Where(entry => call.Option("kind") is not { } kind || IsKind(entry, kind)).Take(call.Number("limit") ?? 50).ToArray();
         Print(call, found);
         if (found.Length > 0)
@@ -335,6 +344,8 @@ public static partial class CommandLine
         json.WriteString("title", entry.Title);
         json.WriteString("text", hidden || entry.Kind == ClipKind.Image ? null : whole ?? entry.Text);
         json.WriteString("app", entry.SourceApp);
+        json.WriteString("page", entry.PageTitle);
+        json.WriteString("keys", entry.Key == 0 ? null : KeyNames.Format(entry.KeyModifiers, entry.Key));
         json.WriteString("copied", entry.Copied.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture));
         json.WriteBoolean("pinned", entry.IsPinned);
         json.WriteString("group", entry.Group);
@@ -423,16 +434,17 @@ public static partial class CommandLine
         var clipboard = call.Place.Clipboard ?? throw new CommandProblem($"This system only keeps the clipboard while OddClipboard runs. Start it with: {Name} start", ExitCode.Failed);
         var history = call.Place.History(false);
         var ids = call.Copies(history).ConvertAll(entry => entry.Id);
+        CheckBlanks(call, history, ids);
         bool done = call.Has("change")
             ? clipboard.Write(ClipContent.FromText(Together(call, history, ids, out bool secret)), secret)
-            : new Pasting(clipboard, new StandInPaster(), history, call.Place.Settings) { MarksPasted = call.Place.IsOpen }.Paste(ids, EnterDoes.Copy, new PasteTarget(0, null, null), plain: call.Has("plain")) == PasteResult.OnlyCopied;
+            : new Pasting(clipboard, new StandInPaster(), history, call.Place.Settings) { MarksPasted = call.Place.IsOpen }.Paste(ids, EnterDoes.Copy, new PasteTarget(0, null, null), plain: call.Has("plain"), answers: call.Answers(), join: JoinOf(call)) == PasteResult.OnlyCopied;
         return done ? call.Done(ids.Count == 1 ? "It's on the clipboard." : $"{ids.Count} copies are on the clipboard.", ids) : throw new CommandProblem("Another app is using the clipboard right now. Try again in a moment.");
     }
 
     private static string Together(Call call, History history, List<long> ids, out bool secret)
     {
         secret = ids.Any(id => history.Find(id)?.IsSensitive == true);
-        return string.Join(Environment.NewLine, ids.Select(id => call.Changed(history.Load(id)?.AsPlainText().Text ?? throw new CommandProblem($"{id} has no text.", ExitCode.NotUnderstood))));
+        return string.Join(Pasting.Between(JoinOf(call) ?? call.Place.Settings.Current.JoinWith), ids.Select(id => call.Changed(history.Load(id)?.AsPlainText().Text ?? throw new CommandProblem($"{id} has no text.", ExitCode.NotUnderstood))));
     }
 
     private static int Paste(Call call)
@@ -440,15 +452,68 @@ public static partial class CommandLine
         NeedsApp(call);
         var history = call.Place.History(false);
         var ids = call.Copies(history).ConvertAll(entry => entry.Id);
+        CheckBlanks(call, history, ids);
+        if (call.Has("in-turn"))
+        {
+            if (call.Has("change") || call.Has("join") || call.Has("plain") || call.Has("fill"))
+                throw new CommandProblem("--in-turn pastes the copies as they are, so nothing else goes with it.", ExitCode.NotUnderstood);
+            call.Place.PasteInTurn(ids);
+            return call.Done(OperatingSystem.IsMacOS() ? "Each Cmd+V pastes the next one." : "Each Ctrl+V pastes the next one.", ids);
+        }
+
+        var answers = call.Answers();
+        if (call.Has("type"))
+        {
+            if (ids.Count > 1 || call.Has("change") || call.Has("join"))
+                throw new CommandProblem("--type takes one copy, and types it as it is.", ExitCode.NotUnderstood);
+            return call.Place.Paste((pasting, target) => pasting.TypeOut(ids[0], target, answers)) == PasteResult.Pasted ? call.Done("Typed.") : throw new CommandProblem("It couldn't be typed there. Only texts can be, and not on every system.");
+        }
+
+        var join = JoinOf(call);
         return Pasted(call, call.Place.Paste((pasting, target) => call.Has("change")
             ? pasting.PasteText(Together(call, history, ids, out bool secret), target, secret)
-            : pasting.Paste(ids, call.Has("plain") ? EnterDoes.PastePlain : EnterDoes.Paste, target)));
+            : pasting.Paste(ids, call.Has("plain") ? EnterDoes.PastePlain : EnterDoes.Paste, target, answers: answers, join: join)));
+    }
+
+    private static JoinWith? JoinOf(Call call) => call.Option("join") is not { } how ? null
+        : SettingName.JoinNames.TryGetValue(how.ToLowerInvariant(), out var join) ? join : throw new CommandProblem($"--join can't be \"{how}\". It can be: {string.Join(", ", SettingName.JoinNames.Keys)}", ExitCode.NotUnderstood);
+
+    /// <summary>The window asks for them. Here all have to be said, except for those with a usual answer.</summary>
+    private static void CheckBlanks(Call call, History history, List<long> ids)
+    {
+        var answers = call.Answers();
+        var blanks = ids.Where(id => history.Find(id)?.IsSnippet == true).SelectMany(id => SnippetText.Blanks(history.Load(id)?.Text ?? "")).ToArray();
+        if (blanks.FirstOrDefault(blank => blank.Usual.Length == 0 && !answers.ContainsKey(blank.Name)) is { } missing)
+            throw new CommandProblem($"This snippet asks for {missing.Name}. Say it like this: --fill {(missing.Name.Contains(' ') ? $"\"{missing.Name}=...\"" : missing.Name + "=...")}", ExitCode.NotUnderstood);
+        if (answers.Keys.FirstOrDefault(name => !blanks.Any(blank => blank.Name.Equals(name, StringComparison.CurrentCultureIgnoreCase))) is { } unknown)
+            throw new CommandProblem($"There is no blank \"{unknown}\" in it.", ExitCode.NotUnderstood);
+    }
+
+    private static (uint Modifiers, uint Key)? KeysOf(Call call) => call.Option("keys") is not { } text ? null
+        : KeyNames.Parse(text) is { } keys ? keys : throw new CommandProblem($"--keys can't be \"{text}\". It can be something like Ctrl+Alt+A, or none.", ExitCode.NotUnderstood);
+
+    /// <summary>The running app takes them from the system, and another app may have them already.</summary>
+    private static int Took(Call call, long id, int code)
+    {
+        foreach (var problem in call.Place.TakeSettings(null))
+        {
+            call.Io.Note(problem);
+            code = ExitCode.Failed;
+        }
+
+        return code;
     }
 
     private static int PlainNow(Call call)
     {
         NeedsApp(call);
         return Pasted(call, call.Place.Paste((pasting, target) => pasting.PastePlainNow(target)));
+    }
+
+    private static int Previous(Call call)
+    {
+        NeedsApp(call);
+        return Pasted(call, call.Place.Paste((pasting, target) => pasting.PastePrevious(target)));
     }
 
     private static int Pasted(Call call, PasteResult result) => result switch
@@ -540,20 +605,24 @@ public static partial class CommandLine
     {
         if (call.Words.Count == 0)
             throw new CommandProblem($"Which one?", ExitCode.NotUnderstood);
-        string? name = call.Option("name"), text = name is not null && call.Words.Count == 1 ? null : call.Text(1);
+        string? name = call.Option("name"), text = (name is not null || call.Has("keys")) && call.Words.Count == 1 ? null : call.Text(1);
+        var keys = KeysOf(call);
         if (text is not null && string.IsNullOrWhiteSpace(text) || name is not null && string.IsNullOrWhiteSpace(name))
             throw new CommandProblem("There is nothing in the new text.");
         var history = call.Place.History(true);
         var entry = new Call(call.Command, [call.Words[0]], new Dictionary<string, string>(), call.Io, call.Place).Copies(history)[0];
-        if (name is not null && !entry.IsSnippet)
-            throw new CommandProblem("Only snippets have a name.", ExitCode.NotUnderstood);
+        if (keys is not null && !entry.IsSnippet)
+            throw new CommandProblem("Only snippets have a shortcut.", ExitCode.NotUnderstood);
         if (text is not null && entry.Kind is ClipKind.Image or ClipKind.Files)
             throw new CommandProblem("Only texts can be edited.", ExitCode.NotUnderstood);
         if (name is not null)
             history.SetTitle(entry.Id, name);
         if (text is not null && !history.Edit(entry.Id, text))
             throw new CommandProblem($"There is no copy {call.Words[0]} anymore.", ExitCode.Failed);
-        return call.Done("Saved.", [entry.Id]);
+        if (keys is { } chosen)
+            history.SetKeys(entry.Id, chosen.Modifiers, chosen.Key);
+        int code = call.Done("Saved.", [entry.Id]);
+        return keys is null ? code : Took(call, entry.Id, code);
     }
 
     private static int SetPinned(Call call, bool pinned)
@@ -562,6 +631,9 @@ public static partial class CommandLine
         var entries = call.Copies(history);
         foreach (var entry in entries)
             history.SetPinned(entry.Id, pinned);
+        if (call.Has("first"))
+            foreach (var entry in entries.AsEnumerable().Reverse())
+                history.MovePinned(entry.Id, -1_000_000);
         return call.Done(pinned ? "Pinned." : "Unpinned.", entries.Select(entry => entry.Id));
     }
 
@@ -590,6 +662,7 @@ public static partial class CommandLine
         if (call.Words.Count == 0 || string.IsNullOrWhiteSpace(call.Words[0]))
             throw new CommandProblem($"What is its name?", ExitCode.NotUnderstood);
         string name = call.Words[0].Trim(), text = call.Text(1);
+        var keys = KeysOf(call);
         if (string.IsNullOrWhiteSpace(text))
             throw new CommandProblem("There is nothing in the text.");
         var history = call.Place.History(true);
@@ -603,7 +676,10 @@ public static partial class CommandLine
                 history.SetGroup(entry.Id, group);
         }
 
-        return call.Made(entry.Id);
+        if (keys is { } chosen)
+            history.SetKeys(entry.Id, chosen.Modifiers, chosen.Key);
+        int code = call.Made(entry.Id);
+        return keys is null ? code : Took(call, entry.Id, code);
     }
 
     // Deleting
@@ -649,7 +725,8 @@ public static partial class CommandLine
     {
         var history = call.Place.History(!call.Has("dry-run"));
         bool pinned = call.Has("pinned");
-        int count = history.Copies.Count(entry => pinned || !entry.IsPinned && entry.Group is null);
+        DateTime? since = call.Number("last") is { } minutes ? DateTime.UtcNow.AddMinutes(-minutes) : null;
+        int count = history.Copies.Count(entry => (pinned || !entry.IsPinned && entry.Group is null) && (since is null || entry.Added >= since));
         if (call.Has("dry-run"))
         {
             call.Line($"Would delete {count} {(count == 1 ? "copy" : "copies")}.");
@@ -658,7 +735,7 @@ public static partial class CommandLine
 
         if (!call.IsSure($"Delete {count} {(count == 1 ? "copy" : "copies")} for good?{(pinned ? "" : " Pinned copies stay.")} Snippets stay."))
             return Nothing();
-        if (!history.Clear(keepPinned: !pinned))
+        if (!history.Clear(keepPinned: !pinned, since: since))
             throw new CommandProblem("That couldn't be deleted. Try again in a moment.");
         return call.Done($"Deleted {count} {(count == 1 ? "copy" : "copies")}.");
     }
@@ -669,6 +746,12 @@ public static partial class CommandLine
     {
         var history = call.Place.History(false);
         var entry = call.Copies(history)[0];
+        if (call.Has("page"))
+        {
+            call.Place.Open(PageOf(history, entry.Id) ?? throw new CommandProblem($"{entry.Id} doesn't say which page it is from."));
+            return call.Done("Opened.", [entry.Id]);
+        }
+
         if (entry.Kind != ClipKind.Link || history.Load(entry.Id)?.Text is not { } text || TextRules.WebAddress(text) is not { } link)
             throw new CommandProblem($"{entry.Id} is no link to the web.");
         call.Place.Open(link);
@@ -686,6 +769,10 @@ public static partial class CommandLine
         call.Place.Open(folder);
         return call.Done("Opened.", [entry.Id]);
     }
+
+    /// <summary>Where on the web something was copied, when the browser said it. Null for anything but the web.</summary>
+    public static string? PageOf(History history, long id) =>
+        history.Load(id)?.Get(ClipFormats.HtmlSource) is { } data && Encoding.UTF8.GetString(data) is var page && page.StartsWith("http", StringComparison.OrdinalIgnoreCase) ? TextRules.WebAddress(page) : null;
 
     private static int ChangeText(Call call)
     {
@@ -932,6 +1019,213 @@ public static partial class CommandLine
                 if (!call.Place.History(true).DeleteFrom(name))
                     throw new CommandProblem($"Copies from {string.Join(", ", names)} are never kept, but the old ones couldn't be deleted. Try again in a moment.");
         return call.Done($"Copies from {string.Join(", ", names)} are never kept.");
+    }
+
+    // Rules
+
+    private static int RulesOf(Call call)
+    {
+        var rules = call.Place.Settings.Current.Rules;
+        string what = call.Words.Count == 0 ? "" : call.Words[0].ToLowerInvariant();
+        switch (what)
+        {
+            case "":
+                for (int i = 0; i < rules.Count; i++)
+                    WriteRule(call, i + 1, rules[i]);
+                return ExitCode.Done;
+            case "add":
+                var rule = RuleOf(call);
+                if (Rules.ProblemOf(rule) is { } problem)
+                    throw new CommandProblem(problem, ExitCode.NotUnderstood);
+                Change(call, all => all.Rules.Add(rule));
+                return call.Done($"Rule {call.Place.Settings.Current.Rules.Count} is on.");
+            case "try":
+                string text = call.Text(1);
+                var (kept, group) = Rules.Apply(rules, ClipContent.FromText(text), text, call.Option("app"));
+                if (call.IsJson)
+                    call.Json(json =>
+                    {
+                        json.WriteStartObject();
+                        json.WriteBoolean("kept", kept is not null);
+                        json.WriteString("text", kept?.Text);
+                        json.WriteString("group", group);
+                        json.WriteEndObject();
+                    });
+                else
+                    call.Line(kept is null ? "It isn't kept." : (kept.Text ?? "") + (group is null ? "" : $"\nIn the group {group}."));
+                return ExitCode.Done;
+            case "remove" or "on" or "off":
+                if (call.Words.Count != 2 || !int.TryParse(call.Words[1], NumberStyles.None, CultureInfo.InvariantCulture, out int number))
+                    throw new CommandProblem($"Which rule? Say its number from: {Name} rules", ExitCode.NotUnderstood);
+                if (number < 1 || number > rules.Count)
+                    throw new CommandProblem($"There is no rule {number}.", ExitCode.Failed);
+                Change(call, all =>
+                {
+                    if (what == "remove")
+                        all.Rules.RemoveAt(number - 1);
+                    else
+                        all.Rules[number - 1].IsOff = what == "off";
+                });
+                return call.Done(what == "remove" ? $"Rule {number} is gone." : $"Rule {number} is {what}.");
+            default:
+                throw new CommandProblem($"There is no \"{call.Words[0]}\" for rules. There are: add, try, on, off, remove", ExitCode.NotUnderstood);
+        }
+    }
+
+    private static CopyRule RuleOf(Call call)
+    {
+        string[] ways = ["skip", "replace", "change", "group"];
+        if (ways.Count(call.Has) != 1)
+            throw new CommandProblem("What should the rule do? Say one of --skip, --replace, --change, or --group.", ExitCode.NotUnderstood);
+        string way = ways.First(call.Has);
+        return new CopyRule
+        {
+            Find = string.Join(' ', call.Words.Skip(1)), IsPattern = call.Has("pattern"), App = call.Option("app") ?? "", With = way == "skip" ? "" : call.Option(way) ?? "",
+            Does = way switch { "replace" => RuleDoes.Replace, "change" => RuleDoes.Change, "group" => RuleDoes.Group, _ => RuleDoes.Skip }
+        };
+    }
+
+    private static void WriteRule(Call call, int number, CopyRule rule)
+    {
+        string does = rule.Does.ToString().ToLowerInvariant();
+        if (call.IsJson)
+            call.Json(json =>
+            {
+                json.WriteStartObject();
+                json.WriteNumber("number", number);
+                json.WriteBoolean("on", !rule.IsOff);
+                json.WriteString("find", rule.Find);
+                json.WriteBoolean("pattern", rule.IsPattern);
+                json.WriteString("app", rule.App);
+                json.WriteString("does", does);
+                json.WriteString("with", rule.With);
+                json.WriteEndObject();
+            });
+        else
+            call.Line($"{number,3}  {(rule.IsOff ? "off" : "on "),-3}  {(rule.Find.Length > 0 ? rule.IsPattern ? $"/{rule.Find}/ " : $"\"{rule.Find}\" " : "")}{(rule.App.Length > 0 ? $"from {rule.App} " : "")}-> {does}{(rule.Does == RuleDoes.Skip ? "" : $" \"{rule.With}\"")}");
+    }
+
+    // Other computers
+
+    /// <summary>Through a pipe, so that it is not kept in the list of what was typed in this terminal.</summary>
+    private static string Password(Call call, string rest)
+    {
+        if (!call.Io.HasInput)
+            throw new CommandProblem($"Send the password through a pipe, so that it isn't kept in the history of this terminal: echo my-password | {Name} {rest}", ExitCode.NotUnderstood);
+        return Encoding.UTF8.GetString(call.Io.ReadInput(4096)).TrimStart('\uFEFF').TrimEnd('\r', '\n', ' ');
+    }
+
+    private static int Export(Call call)
+    {
+        if (call.Words.Count == 0)
+            throw new CommandProblem("Into which file?", ExitCode.NotUnderstood);
+        string password = Password(call, "export " + call.Words[0]);
+        using var file = new MemoryStream();
+        try
+        {
+            int count = HistoryBackup.Export(call.Place.History(false), file, password);
+            call.WriteFile(call.Words[0], file.GetBuffer().AsSpan(0, (int)file.Length));
+            if (call.IsJson)
+                call.Json(json =>
+                {
+                    json.WriteStartObject();
+                    json.WriteString("file", call.FullPath(call.Words[0]));
+                    json.WriteNumber("copies", count);
+                    json.WriteEndObject();
+                });
+            else
+                call.Line(call.FullPath(call.Words[0]));
+            return ExitCode.Done;
+        }
+        catch (SyncProblem problem)
+        {
+            throw new CommandProblem(problem.Message, ExitCode.NotUnderstood);
+        }
+        catch (Exception ex) when (ex is OutOfMemoryException || ex.Message.Contains("too long", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new CommandProblem("The history is too large for one file.");
+        }
+    }
+
+    private static int Import(Call call)
+    {
+        if (call.Words.Count == 0)
+            throw new CommandProblem("From which file?", ExitCode.NotUnderstood);
+        string password = Password(call, "import " + call.Words[0]);
+        try
+        {
+            using var file = File.OpenRead(call.FilesOf(call.Words[0]).First());
+            var (count, isWhole) = HistoryBackup.Import(call.Place.History(true), file, password);
+            if (!isWhole)
+                throw new CommandProblem($"The file is damaged. {count} copies were still in it.");
+            return call.Done($"{count} copies were in it.");
+        }
+        catch (SyncProblem problem)
+        {
+            throw new CommandProblem(problem.Message);
+        }
+    }
+
+    private static int Sync(Call call)
+    {
+        string what = call.Words.Count == 0 ? "" : call.Words[0].ToLowerInvariant();
+        string? folder = call.Place.Settings.Current.SyncFolder;
+        if (what is not ("" or "on" or "off" or "now"))
+            throw new CommandProblem($"There is no \"{call.Words[0]}\" for sync. There are: on, off, now", ExitCode.NotUnderstood);
+        if (what is "" or "now" or "off" && call.Words.Count > 1)
+            throw new CommandProblem($"\"{call.Words[1]}\" is too much.", ExitCode.NotUnderstood);
+        if (what == "" && call.Place.Sync is null)
+        {
+            WriteSync(call, folder, null, null);
+            return ExitCode.Done;
+        }
+
+        NeedsApp(call);
+        var sync = call.Place.Sync!;
+        try
+        {
+            switch (what)
+            {
+                case "on":
+                    if (call.Words.Count < 2)
+                        throw new CommandProblem("Which folder? Choose one that all your computers see, like that of Dropbox.", ExitCode.NotUnderstood);
+                    string password = Password(call, "sync on " + string.Join(' ', call.Words.Skip(1)));
+                    sync.TurnOn(call.FullPath(string.Join(' ', call.Words.Skip(1))), password);
+                    sync.Now();
+                    return call.Done("Your copies are shared through this folder. Do the same on your other computers, with the same password.");
+                case "off":
+                    sync.TurnOff();
+                    return call.Done("Copies are not shared anymore. What is in the folder stays there.");
+                case "now" when folder is null:
+                    throw new CommandProblem($"Sharing is off. Turn it on with: {Name} sync on FOLDER", ExitCode.Failed);
+                case "now":
+                    sync.Now();
+                    return call.Done("Everything is the same on both sides.");
+                default:
+                    WriteSync(call, folder, sync.Done, sync.Problem);
+                    return ExitCode.Done;
+            }
+        }
+        catch (SyncProblem problem)
+        {
+            throw new CommandProblem(problem.Message);
+        }
+    }
+
+    private static void WriteSync(Call call, string? folder, DateTime? done, string? problem)
+    {
+        if (call.IsJson)
+            call.Json(json =>
+            {
+                json.WriteStartObject();
+                json.WriteBoolean("on", folder is not null);
+                json.WriteString("folder", folder);
+                json.WriteString("done", done?.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture));
+                json.WriteString("problem", problem);
+                json.WriteEndObject();
+            });
+        else
+            call.Line(folder is null ? "Copies stay on this computer." : problem ?? $"Copies are shared through {folder}{(done is { } time ? $", last at {time.ToLocalTime():HH:mm}" : "")}.");
     }
 
     /// <summary>The only one that opens a window. It also starts the app.</summary>

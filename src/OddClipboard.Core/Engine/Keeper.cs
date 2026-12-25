@@ -43,7 +43,7 @@ public sealed class Keeper : IDisposable
     {
         // The last time it may have been stopped without a chance to do this.
         if (_settings.Current.ClearOnExit)
-            History.Clear();
+            History.Clear(everywhere: false);
         Clipboard.Start();
         Tidy();
     }
@@ -97,7 +97,7 @@ public sealed class Keeper : IDisposable
         _waiting.Writer.TryComplete();
         _work.Wait(TimeSpan.FromSeconds(3));
         if (_settings.Current.ClearOnExit)
-            History.Clear();
+            History.Clear(everywhere: false);
         History.Dispose();
     }
 }

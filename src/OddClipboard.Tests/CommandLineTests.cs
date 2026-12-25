@@ -54,7 +54,9 @@ public class CommandLineTests : InFolder
                 throw new CommandProblem("That couldn't be saved: the disk is full.");
         }
 
-        public PasteResult Paste(Func<Pasting, PasteTarget, PasteResult> paste) => paste(new Pasting(Board, new StandInPaster(), Kept, Settings) { BetweenPastes = TimeSpan.Zero }, new PasteTarget(1, "editor", null));
+        public StandInPaster Keys { get; } = new();
+        private Pasting? _pasting;
+        public PasteResult Paste(Func<Pasting, PasteTarget, PasteResult> paste) => paste(_pasting ??= new Pasting(Board, Keys, Kept, Settings) { BetweenPastes = TimeSpan.Zero }, new PasteTarget(1, "editor", null));
 
         public IReadOnlyList<string> TakeSettings(string? changed)
         {
@@ -62,6 +64,9 @@ public class CommandLineTests : InFolder
             return [];
         }
 
+        public void PasteInTurn(IReadOnlyList<long> ids) => Told.Add("in turn " + string.Join(' ', ids));
+        private FolderSync? _sync;
+        public FolderSync? Sync => IsOpen ? _sync ??= new FolderSync(Kept, Settings) : null;
         public void Show() => Told.Add("show");
         public void ShowSettings(string? page) => Told.Add((page ?? "settings") + " window");
         public void Start() => Told.Add("start");
@@ -435,7 +440,7 @@ public class CommandLineTests : InFolder
             {
                 string line = example[example.LastIndexOf("oddclipboard ", StringComparison.Ordinal)..].Split(" >")[0];
                 var words = Regex.Matches(line, "\"([^\"]*)\"|(\\S+)").Select(word => word.Groups[1].Success ? word.Groups[1].Value : word.Value).Skip(1).ToArray();
-                var (code, _, notes) = Pipe("{}", words);
+                var (code, _, notes) = Pipe(example.Contains("my-password", StringComparison.Ordinal) ? "my-password" : "{}", words);
                 Assert.True(code != ExitCode.NotUnderstood, $"{example}: {notes}");
             }
     }
@@ -467,6 +472,156 @@ public class CommandLineTests : InFolder
     }
 
     // Nothing in the window without a command
+
+    [Fact]
+    public void Snippets_ask_for_what_is_missing_and_have_a_shortcut()
+    {
+        Assert.Equal(ExitCode.Done, Run("snippet", "Reply", "Dear {ask:Name}, {ask:End=bye}", "--keys", "Ctrl+Alt+R").Code);
+        var entry = History.Entries[0];
+        Assert.Equal((3u, (uint)'R'), (entry.KeyModifiers, entry.Key));
+        var (code, _, notes) = Run("copy", "Reply");
+        Assert.Equal(ExitCode.NotUnderstood, code);
+        Assert.Contains("--fill Name=...", notes);
+        Assert.Equal(ExitCode.Done, Run("copy", "Reply", "--fill", "name=Anna").Code);
+        Assert.Equal("Dear Anna, bye", _place.Board.Content!.Text);
+        Assert.Equal(ExitCode.Done, Run("copy", "Reply", "--fill", "Name=A=B", "--fill", "End=so long").Code);
+        Assert.Equal("Dear A=B, so long", _place.Board.Content.Text);
+        Assert.Equal(ExitCode.NotUnderstood, Run("copy", "Reply", "--fill", "Name=A", "--fill", "Nme=B").Code);
+        Assert.Equal(ExitCode.Done, Run("edit", "Reply", "--keys", "none").Code);
+        Assert.Equal(0u, entry.Key);
+        Assert.Equal(ExitCode.NotUnderstood, Run("edit", Add("text").ToString(), "--keys", "Ctrl+Alt+R").Code);
+    }
+
+    [Fact]
+    public void Several_are_joined_or_pasted_in_turn()
+    {
+        long a = Add("a"), b = Add("b");
+        Run("copy", $"{a}", $"{b}", "--join", "comma");
+        Assert.Equal("a, b", _place.Board.Content!.Text);
+        Run("settings", "join-with", "nothing");
+        Run("copy", $"{a}", $"{b}");
+        Assert.Equal("ab", _place.Board.Content.Text);
+        Assert.Equal(ExitCode.NotUnderstood, Run("copy", $"{a}", $"{b}", "--join", "glue").Code);
+        Assert.Equal(ExitCode.Done, Run("paste", $"{b}", $"{a}", "--in-turn").Code);
+        Assert.Contains($"in turn {b} {a}", _place.Told);
+    }
+
+    [Fact]
+    public void Rules_are_added_tried_and_removed()
+    {
+        Assert.Equal(ExitCode.NotUnderstood, Run("rules", "add", "secret").Code);
+        Assert.Equal(ExitCode.NotUnderstood, Run("rules", "add", "(", "--pattern", "--skip").Code);
+        Assert.Equal(ExitCode.Done, Run("rules", "add", @"order (\d+)", "--pattern", "--replace", "#$1").Code);
+        Assert.Equal(ExitCode.Done, Run("rules", "add", "internal", "--app", "word", "--skip").Code);
+        Assert.Equal("#42", Run("rules", "try", "order 42").Output.Trim());
+        Assert.Equal("It isn't kept.", Run("rules", "try", "internal memo", "--app", "WINWORD.EXE").Output.Trim());
+        Assert.Contains("\"does\":\"skip\"", Run("rules", "--json").Output);
+        Run("rules", "off", "1");
+        Assert.Equal("order 42", Run("rules", "try", "order 42").Output.Trim());
+        Assert.Equal(ExitCode.Done, Run("rules", "remove", "1").Code);
+        Assert.Equal(ExitCode.Failed, Run("rules", "remove", "2").Code);
+        Assert.Single(_place.Settings.Current.Rules);
+    }
+
+    [Fact]
+    public void Sharing_is_turned_on_with_a_piped_password()
+    {
+        Assert.Equal(ExitCode.NotUnderstood, Run("sync", "on", "shared folder").Code);
+        Assert.Equal(ExitCode.Failed, Pipe("long enough\r\n", "sync", "on", "shared folder").Code);
+        Directory.CreateDirectory(Path.Combine(Folder, "shared folder"));
+        Assert.Equal(ExitCode.Failed, Pipe("short\n", "sync", "on", "shared folder").Code);
+        Assert.Equal(ExitCode.Done, Pipe("long enough\r\n", "sync", "on", "shared folder").Code);
+        Assert.Contains("shared folder", Run("sync").Output);
+        Assert.Equal(ExitCode.Done, Run("sync", "now").Code);
+        Assert.Equal(ExitCode.Done, Run("sync", "off").Code);
+        Assert.Equal(ExitCode.Failed, Run("sync", "now").Code);
+        _place.Sync!.Dispose();
+    }
+
+    [Fact]
+    public void Regular_expressions_find_copies()
+    {
+        Add("INV-2041 from March");
+        Add("INV-abc");
+        Assert.Contains("2041", Run("search", "--pattern", @"inv-\d+").Output);
+        Assert.DoesNotContain("abc", Run("search", @"/inv-\d+/").Output);
+        Assert.Equal(ExitCode.NotUnderstood, Run("search", "--pattern", "(").Code);
+        Assert.Equal(ExitCode.Failed, Run("search", "inv", "--app", "word").Code);
+    }
+
+    [Fact]
+    public void The_history_goes_into_a_file_and_comes_back()
+    {
+        long pinned = Add("keep me");
+        Add("and me");
+        History.SetPinned(pinned, true);
+        Assert.Equal(ExitCode.NotUnderstood, Run("export", "all.oddclipboard").Code);
+        Assert.Equal(ExitCode.NotUnderstood, Pipe("short\n", "export", "all.oddclipboard").Code);
+        Assert.Equal(ExitCode.Done, Pipe("long enough\n", "export", "all.oddclipboard").Code);
+        Assert.Equal(-1, File.ReadAllBytes(Path.Combine(Folder, "all.oddclipboard")).AsSpan().IndexOf("keep me"u8));
+        Run("clear", "--yes", "--pinned");
+        Assert.Empty(History.Entries);
+        Assert.Equal(ExitCode.Failed, Pipe("wrong password\n", "import", "all.oddclipboard").Code);
+        Assert.Equal(ExitCode.Done, Pipe("long enough\n", "import", "all.oddclipboard").Code);
+        Assert.Equal(ExitCode.Done, Pipe("long enough\n", "import", "all.oddclipboard").Code);
+        Assert.Equal(["and me", "keep me"], History.Entries.Select(entry => entry.Text));
+        Assert.True(History.Entries[1].IsPinned);
+    }
+
+    [Fact]
+    public void A_backup_that_was_cut_off_says_so()
+    {
+        Add("one");
+        Add("two");
+        Pipe("long enough\n", "export", "all.oddclipboard");
+        string path = Path.Combine(Folder, "all.oddclipboard");
+        File.WriteAllBytes(path, File.ReadAllBytes(path)[..^40]);
+        var (code, _, notes) = Pipe("long enough\n", "import", "all.oddclipboard");
+        Assert.Equal(ExitCode.Failed, code);
+        Assert.Contains("damaged", notes);
+        File.WriteAllText(path, "something else");
+        Assert.Contains("no history", Pipe("long enough\n", "import", "all.oddclipboard").Notes);
+    }
+
+    [Fact]
+    public void The_copy_before_the_last_is_pasted_and_then_older_ones()
+    {
+        Add("oldest");
+        Add("middle");
+        Add("newest");
+        foreach (string expected in (string[])["middle", "oldest"])
+        {
+            Assert.Equal(ExitCode.Done, Run("paste-previous").Code);
+            Assert.Equal(expected, _place.Board.Content!.Text);
+        }
+
+        Assert.Equal(ExitCode.Failed, Run("paste-previous").Code);
+    }
+
+    [Fact]
+    public void Pinned_ones_are_moved_and_the_last_minutes_are_deleted()
+    {
+        long a = Add("a"), b = Add("b"), c = Add("c");
+        foreach (long id in (long[])[a, b, c])
+            History.SetPinned(id, true);
+        Assert.Equal([c, b, a], OddClipboard.History.InOrder(History.Entries).Select(entry => entry.Id));
+        Run("pin", $"{a}", "--first");
+        Assert.Equal([a, c, b], OddClipboard.History.InOrder(History.Entries).Select(entry => entry.Id));
+        Add("just now");
+        long old = Add("long ago");
+        History.Find(old)!.Added = DateTime.UtcNow.AddHours(-2);
+        Assert.Equal(ExitCode.Done, Run("clear", "--last", "15", "--yes").Code);
+        Assert.Equal(["a", "b", "c", "long ago"], History.Entries.Select(entry => entry.Text).Order());
+    }
+
+    [Fact]
+    public void A_text_can_be_typed_instead_of_pasted()
+    {
+        long id = Add("Pa55 word");
+        Assert.Equal(ExitCode.Done, Run("paste", $"{id}", "--type").Code);
+        Assert.Equal("Pa55 word", _place.Keys.Typed);
+        Assert.Equal(0, _place.Keys.Pastes);
+    }
 
     private static readonly string Root = FindRoot();
 
@@ -530,8 +685,8 @@ public class CommandLineTests : InFolder
     [Fact]
     public void Every_setting_has_a_name()
     {
-        string[] elsewhere = [nameof(Settings.OpenModifiers), nameof(Settings.PlainModifiers), nameof(Settings.IsSetUp), nameof(Settings.LastVersion), nameof(Settings.PastePermission), nameof(Settings.ToldProblem),
-            nameof(Settings.IsPaused), nameof(Settings.PausedUntil), nameof(Settings.LeftOutApps)];
+        string[] elsewhere = [nameof(Settings.OpenModifiers), nameof(Settings.PlainModifiers), nameof(Settings.PreviousModifiers), nameof(Settings.IsSetUp), nameof(Settings.LastVersion), nameof(Settings.PastePermission), nameof(Settings.ToldProblem),
+            nameof(Settings.IsPaused), nameof(Settings.PausedUntil), nameof(Settings.LeftOutApps), nameof(Settings.Rules), nameof(Settings.SyncFolder)];
         var saved = typeof(Settings).GetProperties().Where(one => one.CanWrite).Select(one => one.Name).Except(elsewhere);
         Assert.Equal(saved.Order(), SettingName.All.Select(one => one.Property).Order());
     }

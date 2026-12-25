@@ -6,6 +6,10 @@ namespace OddClipboard;
 public enum PopupPlace { Text, Mouse, Center }
 public enum EnterDoes { Paste, PastePlain, Copy }
 
+/// <summary>What is between several texts that are pasted together.</summary>
+public enum JoinWith { Line, EmptyLine, Space, Comma, Tab, Nothing }
+public enum SyncWhat { Everything, Kept }
+
 /// <summary>What the user chose. Everything has a default that suits most people.</summary>
 public sealed class Settings
 {
@@ -15,6 +19,8 @@ public sealed class Settings
     public uint OpenKey { get; set; }
     public uint PlainModifiers { get; set; }
     public uint PlainKey { get; set; }
+    public uint PreviousModifiers { get; set; }
+    public uint PreviousKey { get; set; }
     public PopupPlace Place { get; set; } = PopupPlace.Text;
     public bool StartWithSystem { get; set; } = true;
     /// <summary>"oddclipboard" works in a new terminal.</summary>
@@ -28,6 +34,16 @@ public sealed class Settings
     /// <summary>What is pasted is the newest again.</summary>
     public bool MovePastedUp { get; set; } = true;
     public bool CleanLinksAlways { get; set; }
+    public JoinWith JoinWith { get; set; }
+
+    // The window
+    /// <summary>What is pinned is above the rest, in an order of the user's own.</summary>
+    public bool PinnedFirst { get; set; }
+    /// <summary>What is selected is shown large beside the list.</summary>
+    public bool ShowPreview { get; set; }
+    /// <summary>As the user made it, before the scale. 0 is the usual size.</summary>
+    public double WindowWidth { get; set; }
+    public double WindowHeight { get; set; }
 
     // Keeping
     public int KeepItems { get; set; } = 1000;
@@ -50,6 +66,12 @@ public sealed class Settings
     public bool ClearOnExit { get; set; }
     /// <summary>Apps whose copies are never kept, by the names of <see cref="ClipSnapshot.SourceApp"/>.</summary>
     public List<string> LeftOutApps { get; set; } = [];
+    public List<CopyRule> Rules { get; set; } = [];
+
+    // Other computers
+    /// <summary>The folder that all of someone's computers see, or null. Only encrypted files are in it.</summary>
+    public string? SyncFolder { get; set; }
+    public SyncWhat SyncWhat { get; set; }
 
     // The app
     public string Language { get; set; } = "auto";
@@ -78,11 +100,22 @@ public sealed class Settings
         SecretMinutes = Math.Clamp(SecretMinutes, 1, 1440);
         UiScale = double.IsFinite(UiScale) ? Math.Clamp(UiScale, 0.8, 1.4) : 1;
         LeftOutApps ??= [];
+        Rules ??= [];
+        Rules.RemoveAll(rule => rule is null || !Enum.IsDefined(rule.Does));
+        foreach (var rule in Rules)
+            (rule.Find, rule.App, rule.With) = (rule.Find ?? "", rule.App ?? "", rule.With ?? "");
+        (WindowWidth, WindowHeight) = (Within(WindowWidth), Within(WindowHeight));
         Language ??= "auto";
         if (!Enum.IsDefined(Place))
             Place = PopupPlace.Text;
         if (!Enum.IsDefined(Enter))
             Enter = EnterDoes.Paste;
+        if (!Enum.IsDefined(JoinWith))
+            JoinWith = JoinWith.Line;
+        if (!Enum.IsDefined(SyncWhat))
+            SyncWhat = SyncWhat.Everything;
+
+        static double Within(double size) => double.IsFinite(size) && size > 0 ? Math.Clamp(size, 200, 4000) : 0;
     }
 }
 
@@ -177,7 +210,7 @@ public sealed class SettingsFile(string path)
     private static Settings OfThisComputer(Settings chosen, Settings here)
     {
         (chosen.IsSetUp, chosen.LastVersion, chosen.PastePermission, chosen.ToldProblem) = (here.IsSetUp, here.LastVersion, here.PastePermission, here.ToldProblem);
-        (chosen.IsPaused, chosen.PausedUntil) = (here.IsPaused, here.PausedUntil);
+        (chosen.IsPaused, chosen.PausedUntil, chosen.SyncFolder) = (here.IsPaused, here.PausedUntil, here.SyncFolder);
         return chosen;
     }
 
