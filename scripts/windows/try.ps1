@@ -114,13 +114,15 @@ Test-Paste '2-command' { Send-Command open }
 Test-Paste '3-shortcut' {
     foreach ($key in @(0x5B, 0), @(0x56, 0), @(0x56, 2), @(0x5B, 2)) { [Try.Keys]::keybd_event($key[0], 0, $key[1], [UIntPtr]::Zero); Start-Sleep -Milliseconds 30 }
 }
-# The console of a program that runs now and then comes to the front for a moment. The window has to stay.
+# The console of a program that runs now and then comes to the front for a moment. The window has to stay. Once before,
+# out of sight: the first one on a new machine takes seconds.
+Start-Process cmd -ArgumentList '/c', 'ping -n 1 127.0.0.1 >nul' -WindowStyle Hidden -Wait
 Test-Paste '3-flash' {
     Send-Command open
     Start-Sleep 1
-    Start-Process cmd -ArgumentList '/c', 'ping -n 1 127.0.0.1 >nul'
+    Start-Process cmd -ArgumentList '/c', 'ping -n 1 127.0.0.1 >nul' -Wait
 }
-Write-Host "TRY a window flashed up: $((Get-Content "$data\logs\*.log" | Select-String 'Something flashed up').Count) times noticed"
+Write-Host "TRY $(Get-Content "$data\logs\*.log" | Select-String 'Something flashed up')"
 Send-Command open settings
 Start-Sleep 3
 Save-Screen '4-settings'

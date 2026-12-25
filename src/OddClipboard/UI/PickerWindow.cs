@@ -264,7 +264,7 @@ internal sealed partial class PickerWindow : BareWindow
 
     partial void TakeKeyboard();
     partial void WasNotAsked(ref bool wasNotAsked);
-    partial void IsFrontFree(ref bool isFree);
+    partial void IsFrontFree(ref nint other, ref bool isFree);
 
     /// <summary>
     /// Something else has the keyboard, so this closes: at once after a click or a change to another window. But a window can
@@ -276,16 +276,22 @@ internal sealed partial class PickerWindow : BareWindow
         bool wasNotAsked = false;
         WasNotAsked(ref wasNotAsked);
         int version = _opened;
-        for (int i = 0; wasNotAsked && i < 7; i++)
+        nint other = 0;
+        for (int i = 0; wasNotAsked && i < 20; i++)
         {
             await Task.Delay(100);
             if (!IsVisible || version != _opened || _holds > 0)
                 return;
             bool isFree = false;
-            IsFrontFree(ref isFree);
+            IsFrontFree(ref other, ref isFree);
             if (!isFree)
+            {
+                // A click there, or a change to yet another window.
+                WasNotAsked(ref wasNotAsked);
                 continue;
-            Log.Info("window", "Something flashed up, and it stays open");
+            }
+
+            Log.Info("window", $"Something flashed up for {(i + 1) * 100} ms, and it stays open");
             Activate();
             TakeKeyboard();
             _search.Focus();
