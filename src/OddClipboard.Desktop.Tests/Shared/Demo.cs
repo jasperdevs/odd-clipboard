@@ -69,7 +69,7 @@ internal static class Demo
         Add(new ClipContent([new ClipFormat(ClipFormats.Png, Receipt())]), "OddSnap.exe", TimeSpan.FromDays(1), words: "Corner Cafe 2 Coffee 7.00 1 Croissant 2.80 Total 9.80 Thank you");
         Add(ClipContent.FromText("4111 1111 1111 1111"), "firefox.exe", TimeSpan.FromHours(7), secret: true);
         Add(ClipContent.FromText("こんにちは。明日の会議は十時からです。"), "Teams.exe", TimeSpan.FromHours(5));
-        Add(ClipContent.FromText("#0B2FB8"), "Figma.exe", TimeSpan.FromHours(2), group: "Design");
+        Add(ClipContent.FromText("#0A7D45"), "Figma.exe", TimeSpan.FromHours(2), group: "Design");
         Add(ClipContent.FromFiles(["Beach.jpg", "Harbour.jpg", "Market.jpg"]), "explorer.exe", TimeSpan.FromMinutes(48));
         Add(Rich("Meeting on Thursday at 10:00, room 4. Please bring the numbers for the last quarter, and the plan for the next one.", "<b>Meeting on Thursday</b> at 10:00, room 4."), "OUTLOOK.EXE", TimeSpan.FromMinutes(26), pin: true);
         Add(new ClipContent([new ClipFormat(ClipFormats.Png, Landscape())]), "chrome.exe", TimeSpan.FromMinutes(12));

@@ -1,20 +1,23 @@
-"""Draws the logo and everything made from it. One shape in white on the blue tile of the family, in the language of OddSnap's logo:
+"""Draws the logo and everything made from it. One shape in white on a tile in the color of the app, in the language of OddSnap's logo:
 tapered rays with rounded ends around a hole.
 
     python assets/logo/make.py variants <folder>   the shapes that were compared, at 16, 32 and 256 pixels
-    python assets/logo/make.py                     the files of the app and the website
+    python assets/logo/make.py <odd-suite>         the files of the app and the website, with the tools in that repository
 
-Needs shapely and Pillow.
+Needs shapely, Pillow, numpy, fonttools and uharfbuzz.
 """
 import os
 import re
+import shutil
+import subprocess
 import sys
+import tempfile
 from PIL import Image, ImageDraw
 from shapely.affinity import scale, translate
 from shapely.geometry import MultiPolygon, Point, Polygon, box
 from shapely.ops import unary_union
 
-BLUE = (0x0B, 0x2F, 0xB8)  # exactly the blue of OddSnap
+GREEN = (0x0A, 0x7D, 0x45)  # the color of OddClipboard in the family
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 
@@ -92,7 +95,7 @@ def wide_paper():
                          mirrored(ray(150, 268, 52, 20, 268, 22)), ray(256, 390, 52, 256, 486, 22)])
     clip = Polygon([(162, 150), (178, 26), (334, 26), (350, 150)])
     shape = rounded(unary_union([shape, clip]), 12, 17)
-    paper = rounded(box(178, 150, 334, 366).difference(box(214, 130, 298, 196)), 11, 6)
+    paper = rounded(box(178, 150, 334, 366).difference(box(214, 130, 298, 196)), 11, 11)
     return shape.difference(paper)
 
 
@@ -159,7 +162,7 @@ def oddsnap():
 
 
 def variants(folder):
-    shapes = [(oddsnap(), BLUE)] + [(make(), BLUE) for make in VARIANTS]
+    shapes = [(oddsnap(), GREEN)] + [(make(), GREEN) for make in VARIANTS]
     sheet = Image.new("RGB", (len(shapes) * 290 + 20, 420), (128, 128, 128))
     ImageDraw.Draw(sheet).rectangle((0, 0, sheet.width, 300), fill=(245, 245, 245))
     for i, (shape, color) in enumerate(shapes):
@@ -185,41 +188,28 @@ def path(shape):
     return "".join("M" + "L".join(f"{x:.1f} {y:.1f}" for x, y in list(ring.coords)[:-1]) + "Z" for ring in rings)
 
 
-def cropped(shape, height, color):
-    """The shape alone, to the edge of the picture."""
-    x0, y0, x1, y1 = shape.bounds
-    side = max(x1 - x0, y1 - y0)
-    picture = draw(shape, height, color, tile=False, fit=0.999)
-    trim = round(height * (1 - (x1 - x0) / side) / 2)
-    return picture.crop((trim, 0, height - trim, height))
-
-
-def save(picture, *name):
-    file = os.path.join(ROOT, *name)
-    os.makedirs(os.path.dirname(file), exist_ok=True)
-    picture.save(file, optimize=True)
+def icons(suite):
+    """Every icon, and the name with the logo as its O, by the tools of the family."""
+    logo = os.path.join(HERE, "logo.svg")
+    with tempfile.TemporaryDirectory() as made:
+        subprocess.run([sys.executable, os.path.join(suite, "design/logo/logo.py"), "build", logo, made, "--name", "OddClipboard"], check=True)
+        subprocess.run([sys.executable, os.path.join(suite, "font/wordmark.py"), "OddClipboard", logo, os.path.join(HERE, "wordmark.svg")], check=True)
+        app = "src/OddClipboard/Assets"
+        for source, target in {
+            "app/oddclipboard.ico": f"{app}/oddclipboard.ico", "app/oddclipboard_on_dark.png": f"{app}/oddclipboard_on_dark.png", "app/oddclipboard_on_light.png": f"{app}/oddclipboard_on_light.png",
+            "app/linux/512x512/oddclipboard.png": f"{app}/menu-icon.png", "app/oddclipboard.icns": "src/OddClipboard.Desktop/Assets/oddclipboard.icns", "oddclipboard-square.png": "assets/oddclipboard-square.png",
+            **{f"site/{name}": f"site/public/assets/site/{name}" for name in ("favicon.ico", "favicon.svg", "apple-touch-icon.png", "icon-192.png", "icon-512.png", "icon-maskable-512.png")},
+        }.items():
+            shutil.copyfile(os.path.join(made, source), os.path.join(ROOT, target))
 
 
 def files():
     shape = centered(LOGO())
-    app = ("src", "OddClipboard", "Assets")
-    sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256]
-    # Small ones get a little more of the tile, or the rays would be too thin.
-    icons = [draw(shape, size, (255, 255, 255), BLUE, fit=0.86 if size < 40 else 0.8) for size in sizes]
-    icons[-1].save(os.path.join(ROOT, *app, "oddclipboard.ico"), sizes=[(size, size) for size in sizes], append_images=icons[:-1])
-    save(cropped(shape, 192, (255, 255, 255)), *app, "oddclipboard_on_dark.png")
-    save(cropped(shape, 192, (0, 0, 0)), *app, "oddclipboard_on_light.png")
-    save(draw(shape, 128, (0, 0, 0), tile=False, fit=0.94), *app, "oddclipboard_square.png")
-    tile = draw(shape, 512, (255, 255, 255), BLUE, fit=0.8)
-    save(tile, *app, "menu-icon.png")
-    save(draw(shape, 1024, (255, 255, 255), BLUE, fit=0.8), "assets", "oddclipboard-square.png")
-    # The icons of macOS have room around their tile.
-    mac = Image.new("RGBA", (1024, 1024))
-    mac.paste(draw(shape, 824, (255, 255, 255), BLUE, fit=0.8), (100, 100))
-    save(mac, "assets", "logo", "mac-icon.png")
+    # Alone in one color, to be drawn in the color of the taskbar.
+    draw(shape, 128, (0, 0, 0), tile=False, fit=0.94).save(os.path.join(ROOT, "src/OddClipboard/Assets/oddclipboard_square.png"), optimize=True)
     data = path(shape)
     with open(os.path.join(HERE, "logo.svg"), "w", newline="\n") as file:
-        file.write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="116" fill="#{BLUE[0]:02x}{BLUE[1]:02x}{BLUE[2]:02x}"/><path fill="#fff" fill-rule="evenodd" d="{data}"/></svg>\n')
+        file.write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="116" fill="#{GREEN[0]:02x}{GREEN[1]:02x}{GREEN[2]:02x}"/><path fill="#fff" fill-rule="evenodd" d="{data}"/></svg>\n')
     with open(os.path.join(HERE, "logo.path"), "w", newline="\n") as file:
         file.write(data + "\n")
 
@@ -229,3 +219,4 @@ if __name__ == "__main__":
         variants(sys.argv[2])
     else:
         files()
+        icons(sys.argv[1])

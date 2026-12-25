@@ -137,7 +137,7 @@ public class PickerTests
             AppThread.Press(open.Window, PhysicalKey.ArrowRight); // to the colors
         AppThread.Press(open.Window, PhysicalKey.Enter);
         WaitForPaste(open);
-        Assert.Equal("#0B2FB8", open.Clipboard.Content!.Text);
+        Assert.Equal("#0A7D45", open.Clipboard.Content!.Text);
     });
 
     [Fact]
