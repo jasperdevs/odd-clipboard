@@ -51,6 +51,9 @@ function Read-History { dotnet run --no-build --project src/OddClipboard.Cli -- 
 function Test-Paste([string] $Name, [scriptblock] $Open) {
     $file = Join-Path $env:RUNNER_TEMP "$Name.txt"
     Remove-Item $file -ErrorAction SilentlyContinue
+    # The Start menu of a new Windows machine is open by itself, and would get the keys.
+    [Windows.Forms.SendKeys]::SendWait('{ESC}')
+    Start-Sleep 1
     $window = Start-Process python -ArgumentList 'scripts/check/target.py', $file -NoNewWindow -PassThru
     try {
         Wait-For "$Name`: the other window is there" { Test-Path $file }
