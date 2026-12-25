@@ -31,7 +31,7 @@ Word got it in version 2211 on Windows and 16.67 on the Mac. In an older one, pa
 
 - In Ditto, choose a copy and press [[Shift+Enter]].
 - In Maccy, press [[Option+Shift+Enter]].
-- In our own OddClipboard, it's [[Shift+Enter]] too, and you can add a shortcut that pastes your last copy as plain text.{{soon:  It's [coming, but not here yet](/downloads/).}}
+- In our own OddClipboard, it's [[Shift+Enter]] too, and you can add a shortcut that pastes your last copy as plain text.{{soon:  It is in the works.}}
 
 ## Make it the default in Word
 

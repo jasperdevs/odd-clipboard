@@ -1,6 +1,6 @@
 ---
 title: Clipboard managers on Linux, and what Wayland changes
-description: What KDE Plasma, GNOME, Sway, and Hyprland can do, which clipboard app to use on each, and why some stop working on Wayland.
+description: What KDE Plasma, GNOME, Sway, and Hyprland can do. Which clipboard app to use on each, and why some stop working on Wayland.
 date: 2026-12-24
 order: 3
 group: Comparisons
@@ -10,7 +10,7 @@ It depends on your desktop. KDE Plasma has a clipboard history already: press [[
 
 ## Why Wayland matters
 
-On X11, any app can see what is copied. Wayland only gives the clipboard to the window you are using, which is safer but leaves a clipboard app in the background with nothing to see.
+On X11, any app can see what is copied. Wayland only gives the clipboard to the window you are using. That is safer, but a clipboard app in the background sees nothing.
 
 So there is an extra agreement for these apps, called data-control. A desktop has to support it. In December 2026 it looks like this:
 
@@ -47,7 +47,7 @@ There is one more way. GNOME shares what you copy with apps made for the older X
 
 ## Where OddClipboard fits
 
-OddClipboard is our own app, with one window for Windows, Mac, and Linux. {{soon: It's coming, but it's not here yet. }}With Wayland it sees what you copy on KDE Plasma, Sway, and GNOME, there without an extension. We also wrote down [what doesn't work](/features/#systems).
+OddClipboard is our own app, with one window for Windows, Mac, and Linux. {{soon: It is in the works. }}With Wayland it sees what you copy on KDE Plasma, Sway, and GNOME, there without an extension. We also wrote down [what doesn't work](/features/#systems).
 
 ## Pasting is another question
 
