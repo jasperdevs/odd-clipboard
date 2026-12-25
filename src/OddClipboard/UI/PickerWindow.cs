@@ -115,8 +115,11 @@ internal sealed partial class PickerWindow : BareWindow
         PreviewKeyDown += KeyPressed;
         Deactivated += (_, _) =>
         {
-            if (_holds == 0 && !StaysOpen)
-                Dismiss();
+            if (_holds > 0 || StaysOpen)
+                return;
+            if (Running.Measures)
+                Log.Info("window", $"Something else is in front after {_openFor.ElapsedMilliseconds} ms: {_running.Paster.FindTarget()}");
+            Dismiss();
         };
         Closing += (_, e) =>
         {
@@ -249,6 +252,7 @@ internal sealed partial class PickerWindow : BareWindow
         else
             Refresh(selectFirst: true, atOnce: true);
         ShowPause();
+        _openFor.Restart();
         Show();
         Activate();
         TakeKeyboard();
@@ -262,6 +266,7 @@ internal sealed partial class PickerWindow : BareWindow
 
     /// <summary>The list is as it is at the start, laid out, and only has to be shown.</summary>
     private bool _isReady;
+    private readonly System.Diagnostics.Stopwatch _openFor = new();
     private readonly DispatcherTimer _soon = new() { Interval = TimeSpan.FromMilliseconds(400) };
 
     /// <summary>Not at once: after a copy the next one often follows, and after closing the program below comes first.</summary>

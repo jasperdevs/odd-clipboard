@@ -119,7 +119,7 @@ internal sealed partial class Running : IDisposable
     }
 
     /// <summary>Set by scripts/*/try.*, which measure the packages.</summary>
-    private static bool Measures { get; } = Environment.GetEnvironmentVariable("ODDCLIPBOARD_MEASURE") is { Length: > 0 };
+    internal static bool Measures { get; } = Environment.GetEnvironmentVariable("ODDCLIPBOARD_MEASURE") is { Length: > 0 };
 
     partial void AddToMenu();
 
@@ -166,9 +166,11 @@ internal sealed partial class Running : IDisposable
             return;
         }
 
-        picker.Open(Paster.FindTarget());
+        var target = Paster.FindTarget();
+        long found = time.ElapsedMilliseconds;
+        picker.Open(target);
         if (Measures) // after it was drawn
-            _dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, () => Log.Info("window", $"Open after {time.ElapsedMilliseconds} ms"));
+            _dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, () => Log.Info("window", $"Open after {time.ElapsedMilliseconds} ms, {found} of them for the text cursor"));
     }
 
     public void ShowSettings(string? page = null)
