@@ -8,7 +8,7 @@ namespace OddClipboard.Services;
 /// </summary>
 internal sealed partial class PictureReader : IDisposable
 {
-    private readonly Channel<long> _waiting = Channel.CreateBounded<long>(new BoundedChannelOptions(64) { FullMode = BoundedChannelFullMode.DropOldest });
+    private readonly Channel<long> _waiting = Channel.CreateUnbounded<long>();
     private readonly History _history;
     private readonly Func<bool> _wanted;
     private readonly CancellationTokenSource _stop = new();
@@ -43,7 +43,8 @@ internal sealed partial class PictureReader : IDisposable
         {
             if (!_wanted() || _history.Find(id) is not { PictureText: null } entry || entry.Width < 24 || entry.Height < 12 || _history.Load(id)?.Get(ClipFormats.Png) is not { } png)
                 return;
-            if (ReadText(png, entry.Width, entry.Height)?.Trim() is { Length: > 0 } text)
+            // Nothing in it is an answer too, and then it is not read again after a restart. Null means it could not be read.
+            if (ReadText(png, entry.Width, entry.Height)?.Trim() is { } text)
                 _history.SetPictureText(id, text);
         }
         catch (Exception ex)

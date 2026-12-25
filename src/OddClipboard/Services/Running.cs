@@ -105,6 +105,9 @@ internal sealed partial class Running : IDisposable
                 MessageWindow.Show("Your copies are not saved this time", "OddClipboard can't write to its folder. Copies stay until you close it.", "Open the folder", () => AppInfo.Open(AppPaths.Data));
         }
 
+        // Those that OddClipboard was closed too early for.
+        foreach (var entry in History.Entries)
+            Pictures.Add(entry);
         ShowNews();
         Log.Info("start", $"Ready after {(DateTime.Now - System.Diagnostics.Process.GetCurrentProcess().StartTime).TotalMilliseconds:0} ms");
         _ = LookForUpdatesNowAndThen();

@@ -94,6 +94,7 @@ copy 'Zoë ordered three plants'
 sleep 1
 copy 'https://example.com/a?utm_source=x'
 sleep 1
+[ "$(uname)" = Darwin ] && echo "TRY the clipboard has: $(pbpaste | head -c 60)"
 wait_for "the copies are in the history" 20 remembers plants
 paste 2-command tell show
 paste 3-shortcut shortcut
