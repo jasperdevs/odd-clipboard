@@ -14,7 +14,7 @@ internal sealed class SearchKey
     {
         Title = TextRules.Fold(entry.Title ?? "");
         Text = TextRules.Fold(entry.Text);
-        Extra = TextRules.Fold(string.Join(' ', entry.PictureText, entry.SourceApp, entry.Group));
+        Extra = TextRules.Fold(string.Join(' ', entry.PictureText, entry.SourceApp, entry.Group, Searcher.NumbersOf(entry.Text)));
         var words = new HashSet<string>(StringComparer.Ordinal);
         foreach (var part in (string[])[Title, Text, Extra])
         {

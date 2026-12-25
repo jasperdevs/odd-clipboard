@@ -39,6 +39,29 @@ public static partial class SecretFinder
     private static bool IsPassword(string text) => Password().Match(text) is { Success: true } found && found.Groups[1].Value is var word
         && (word.Any(char.IsLetter) ? 1 : 0) + (word.Any(char.IsDigit) ? 1 : 0) + (word.Any(letter => !char.IsLetterOrDigit(letter)) ? 1 : 0) > 1 && word[^1] is not (';' or '{' or ')' or ',');
 
+    /// <summary>
+    /// One word as only a password is written: a capital letter, a small one, a number, and a sign that names, files,
+    /// links, and code don't have in the middle of such a word.
+    /// </summary>
+    private static bool LooksLikePassword(ReadOnlySpan<char> word)
+    {
+        if (word.Length is < 8 or > 40)
+            return false;
+        bool upper = false, lower = false, digit = false, sign = false;
+        foreach (char letter in word)
+        {
+            if (char.IsWhiteSpace(letter) || char.IsControl(letter) || letter > 0x24F || "/\\:()[]{}<>;,\"'`=|€£".Contains(letter))
+                return false;
+            upper |= char.IsUpper(letter);
+            lower |= char.IsLower(letter);
+            digit |= char.IsDigit(letter);
+            sign |= "!?@$%^&*~+".Contains(letter);
+        }
+
+        // An address of a person, and one of a file or website with a sign in it.
+        return upper && lower && digit && sign && !(word.LastIndexOf('.') is var dot && dot > 0 && (word.IndexOf('@') is >= 0 and var at && at < dot || word.Length - dot is >= 3 and <= 5 && !word[(dot + 1)..].ContainsAnyExcept("abcdefghijklmnopqrstuvwxyz")));
+    }
+
     public static SecretKind Find(string? text)
     {
         if (string.IsNullOrEmpty(text))
@@ -46,6 +69,8 @@ public static partial class SecretFinder
         if (text.Length <= 16384 && PrivateKey().IsMatch(text))
             return SecretKind.PrivateKey;
         var trimmed = text.AsSpan().Trim();
+        if (LooksLikePassword(trimmed))
+            return SecretKind.Password;
         if (trimmed.Length is < 12 or > 4096)
             return SecretKind.None;
         if (trimmed.Length <= 23 && IsCardNumber(trimmed))

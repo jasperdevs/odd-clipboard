@@ -36,7 +36,7 @@ public partial class SettingsWindow
         page.Children.Add(Card("\uE7AD", "Disable animations", "Turn off movement and fades.", Switch(all => !all.Animations, (all, on) => all.Animations = !on)));
 
         page.Children.Add(Section("Clipboard window"));
-        page.Children.Add(Card("\uE8A0", "Show the chosen copy large", "Beside the list, to read it before you paste. Space turns it on and off too.", Switch(all => all.ShowPreview, (all, on) => all.ShowPreview = on)));
+        page.Children.Add(Card("\uE8A0", "Preview", "Shows the chosen copy large beside the list, to read it before you paste. Space turns it on and off too.", Switch(all => all.ShowPreview, (all, on) => all.ShowPreview = on)));
         page.Children.Add(Card("\uE718", "Pinned copies on top", "In your own order, above the newest ones.", Switch(all => all.PinnedFirst, (all, on) => all.PinnedFirst = on)));
         page.Children.Add(Card("\uE8B0", "Where it opens", "Not every app tells where you type. Then it opens next to the pointer.",
             Choice(all => all.Place, (all, value) => all.Place = value, (PopupPlace.Text, "Next to the text cursor"), (PopupPlace.Mouse, "Next to the pointer"), (PopupPlace.Center, "In the middle of the screen"))));
@@ -490,7 +490,7 @@ public partial class SettingsWindow
 
         page.Children.Add(Section("Secrets"));
         page.Children.Add(Card("\uEA18", "Passwords from password managers", "They mark what you copy as secret, and OddClipboard never keeps it. This is always on."));
-        page.Children.Add(Card("\uE8D7", "Look for keys and card numbers", "Hides what looks like a card number or a key, and never saves it to the disk.", Switch(all => all.FindSecrets, (all, on) => all.FindSecrets = on)));
+        page.Children.Add(Card("\uE8D7", "Look for passwords and card numbers", "Hides what looks like a password, a card number, or an access key, and never saves it to the disk.", Switch(all => all.FindSecrets, (all, on) => all.FindSecrets = on)));
         page.Children.Add(Card("\uE916", "What to do with them", "Pin one, and it stays like any other copy.", Choice(all => all.SkipSecrets ? 0 : all.SecretMinutes, (all, value) =>
         {
             all.SkipSecrets = value == 0;

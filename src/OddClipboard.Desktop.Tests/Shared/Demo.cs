@@ -113,7 +113,7 @@ internal static class Demo
                 else if (name == "ClipboardLargeMenu")
                 {
                     picker.SelectForPicture(ClipKind.Text, "Meeting");
-                    picker.MenuForPicture("Paste changed");
+                    picker.MenuForPicture("Change and paste");
                 }
                 else if (name["Clipboard".Length..] is "LargePicture" or "LargeColor" or "LargeLink" or "LargeCode" or "LargeFiles")
                     picker.SelectForPicture(name["ClipboardLarge".Length..] switch { "Picture" => ClipKind.Image, "Color" => ClipKind.Color, "Link" => ClipKind.Link, "Files" => ClipKind.Files, _ => ClipKind.Text }, name.EndsWith("Code", StringComparison.Ordinal) ? "def " : "");

@@ -16,6 +16,19 @@ public class TextTests
     public void Tells_what_a_text_is(string text, ClipKind kind) => Assert.Equal(kind, TextRules.KindOf(ClipContent.FromText(text)));
 
     [Theory]
+    [InlineData("Total: € 1.249,00", "1249")]
+    [InlineData("Call +49 170 5551234 after six", "1705551234")]
+    [InlineData("4 020-1234", "0201234")]
+    [InlineData("12.50 and 13.75", "1375")]
+    public void Numbers_are_found_without_what_is_between_their_digits(string text, string typed)
+    {
+        using var history = History.InMemory();
+        history.Add(ClipContent.FromText(text));
+        history.Add(ClipContent.FromText("Nothing with 77 in it"));
+        Assert.Equal(text, Assert.Single(Searcher.Find(history.Entries, typed, history)).Entry.Text);
+    }
+
+    [Theory]
     [InlineData("git push origin main", true)]
     [InlineData("SELECT name FROM people WHERE age > 30", true)]
     [InlineData("{\"name\": \"Ada\", \"age\": 36}", true)]
@@ -101,6 +114,17 @@ public class TextTests
 
     [Theory]
     [InlineData("Password: Tr0ub4dor&3", SecretKind.Password)]
+    [InlineData("Sommer!2026xT9", SecretKind.Password)]
+    [InlineData("Tr0ub4dor&3", SecretKind.Password)]
+    [InlineData("Passw0rd@Home", SecretKind.Password)]
+    [InlineData("Ada.Lovelace1@Example.com", SecretKind.None)]
+    [InlineData("Report2026!final.pdf", SecretKind.None)]
+    [InlineData("https://Example.com/A1?b=2", SecretKind.None)]
+    [InlineData("Invoice-2026_A17", SecretKind.None)]
+    [InlineData("C#2026Course", SecretKind.None)]
+    [InlineData("Hello World 2026!", SecretKind.None)]
+    [InlineData("margin:0!Important1", SecretKind.None)]
+    [InlineData("Really2026", SecretKind.None)]
     [InlineData("pwd=hunter2x", SecretKind.Password)]
     [InlineData("Password: required", SecretKind.None)]
     [InlineData("Password: ask Anna for it", SecretKind.None)]

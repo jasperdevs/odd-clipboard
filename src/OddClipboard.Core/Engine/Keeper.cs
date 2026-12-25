@@ -22,6 +22,7 @@ public sealed class Keeper : IDisposable
         Recorder = new Recorder(history, () => settings.Current);
         clipboard.Wants = Recorder.Wants;
         clipboard.Largest = settings.Current.LargestMegabytes * 1024L * 1024;
+        _limits = settings.Current.Limits;
         settings.Changed += TakeSettings;
         clipboard.Copied += Take;
         _work = Task.Run(WorkAsync);
@@ -49,7 +50,18 @@ public sealed class Keeper : IDisposable
     }
 
     private void Take(ClipSnapshot snapshot) => _waiting.Writer.TryWrite(snapshot);
-    private void TakeSettings() => Clipboard.Largest = _settings.Current.LargestMegabytes * 1024L * 1024;
+    private HistoryLimits? _limits;
+
+    private void TakeSettings()
+    {
+        Clipboard.Largest = _settings.Current.LargestMegabytes * 1024L * 1024;
+        // What a lower limit deletes goes now, as it was said, and not with the next copy.
+        if (_settings.Current.Limits is var limits && limits != _limits)
+        {
+            _limits = limits;
+            Task.Run(Tidy);
+        }
+    }
 
     private async Task WorkAsync()
     {

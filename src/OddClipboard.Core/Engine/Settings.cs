@@ -63,7 +63,7 @@ public sealed class Settings
     public bool IsPaused { get; set; }
     /// <summary>When a pause ends by itself.</summary>
     public DateTime? PausedUntil { get; set; }
-    /// <summary>What looks like a key or a card number is not kept at all, instead of for a few minutes.</summary>
+    /// <summary>What looks like a password, a key, or a card number is not kept at all, instead of for a few minutes.</summary>
     public bool SkipSecrets { get; set; }
     public bool FindSecrets { get; set; } = true;
     public int SecretMinutes { get; set; } = 10;

@@ -26,7 +26,7 @@ Made from the commands themselves. Don't edit it by hand. [FEATURES.md](FEATURES
 | [`open-link`](#open-link) | Opens a link in the browser. |
 | [`open-folder`](#open-folder) | Opens the folder of a file. |
 | [`change`](#change) | Changes a text, and keeps nothing. |
-| [`check`](#check) | Says whether a text looks like a key or a card number. |
+| [`check`](#check) | Says whether a text looks like a password, a key, or a card number. |
 | [`pause`](#pause) | Stops keeping what you copy. |
 | [`resume`](#resume) | Keeps what you copy again. |
 | [`leave-out`](#leave-out) | Never keeps copies from these apps, or lists them. |
@@ -49,7 +49,7 @@ A COPY is a number from the list, `newest`, or the name of a snippet. A text can
 
 Ends with 0 when it is done, 1 when something did not work or was not found, 2 when the command is wrong, 3 when nobody said yes, and 130 when it was stopped.
 
-What looks like a key or a card number is shown as `[hidden]`, and its number starts with a minus. `--secrets` shows the text.
+What looks like a password, a key, or a card number is shown as `[hidden]`, and its number starts with a minus. `--secrets` shows the text.
 
 ## JSON
 
@@ -68,7 +68,7 @@ What looks like a key or a card number is shown as `[hidden]`, and its number st
 | `keys` | The shortcut of a snippet, or null |
 | `copied` | When it was copied, such as `2026-01-31T18:04:05Z` |
 | `pinned`, `snippet`, `formatted` | `true` or `false` |
-| `secret` | `true` when it looks like a key or a card number |
+| `secret` | `true` when it looks like a password, a key, or a card number |
 | `group` | The name of its group, or null |
 | `bytes` | Its size |
 | `width`, `height`, `words` | Only for a picture: its size in pixels, and the words in it |
@@ -90,7 +90,7 @@ oddclipboard list [NUMBER]
 | `--app NAME` | only from this app |
 | `--days NUMBER` | only from the last days, 1 is today |
 | `--limit NUMBER` | at most this many |
-| `--secrets` | also show what looks like a key or a card number |
+| `--secrets` | also show what looks like a password, a key, or a card number |
 | `--json` | write the result as JSON, one object on each line |
 | `--quiet` | no notes, only results and errors |
 | `-h, --help` | show how it works |
@@ -118,7 +118,7 @@ oddclipboard search WORDS...
 | `--days NUMBER` | only from the last days, 1 is today |
 | `--pattern` | the words are a regular expression |
 | `--limit NUMBER` | at most this many |
-| `--secrets` | also show what looks like a key or a card number |
+| `--secrets` | also show what looks like a password, a key, or a card number |
 | `--json` | write the result as JSON, one object on each line |
 | `--quiet` | no notes, only results and errors |
 | `-h, --help` | show how it works |
@@ -144,7 +144,7 @@ oddclipboard get COPY...
 | `--change HOW` | change the text on its way, such as upper |
 | `--words` | the words in a picture |
 | `--html` | the formatted text as HTML |
-| `--secrets` | also show what looks like a key or a card number |
+| `--secrets` | also show what looks like a password, a key, or a card number |
 | `--yes` | don't ask, the answer is yes |
 | `--json` | write the result as JSON, one object on each line |
 | `--quiet` | no notes, only results and errors |
@@ -569,7 +569,7 @@ curl -s example.com/data | oddclipboard change json
 
 ## check
 
-Says whether a text looks like a key or a card number.
+Says whether a text looks like a password, a key, or a card number.
 
 ```
 oddclipboard check [TEXT...]
@@ -768,7 +768,7 @@ oddclipboard settings [NAME] [VALUE]
 | `clean-links` | Clean links when you copy them: on, off |
 | `join-with` | What is between copies that are pasted together: line, empty-line, space, comma, tab, nothing |
 | `pinned-first` | Show pinned copies above the others: on, off |
-| `preview` | Show the chosen copy large beside the list: on, off |
+| `preview` | Preview: show the chosen copy large beside the list: on, off |
 | `window-width` | Width of the window, 0 for the usual one: 0, or 200 to 4000 |
 | `window-height` | Height of the window, 0 for the usual one: 0, or 200 to 4000 |
 | `sync-what` | What the shared folder gets from this computer: everything, pinned |
@@ -779,9 +779,9 @@ oddclipboard settings [NAME] [VALUE]
 | `keep-pictures` | Keep pictures: on, off |
 | `read-pictures` | Find words in pictures: on, off |
 | `keep-files` | Keep files: on, off |
-| `find-secrets` | Look for keys and card numbers, and hide them: on, off |
-| `skip-secrets` | Don't keep keys and card numbers at all: on, off |
-| `secret-minutes` | Minutes until keys and card numbers are forgotten: 1 to 1440 |
+| `find-secrets` | Look for passwords, keys, and card numbers, and hide them: on, off |
+| `skip-secrets` | Don't keep passwords, keys, and card numbers at all: on, off |
+| `secret-minutes` | Minutes until passwords, keys, and card numbers are forgotten: 1 to 1440 |
 | `clear-on-exit` | Delete the history when OddClipboard closes: on, off |
 | `look-for-updates` | Look for updates once a day: on, off |
 | `show-news` | Show what's new after an update: on, off |

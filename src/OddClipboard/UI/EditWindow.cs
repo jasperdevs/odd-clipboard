@@ -197,13 +197,17 @@ internal sealed class EditWindow : Window
     private void OpenBlanks()
     {
         var menu = _menu = Parts.Menu();
-        foreach (var (name, blank) in ((string, string)[])[("Date", "{date}"), ("Time", "{time}"), ("The date in a week", "{date+7}"), ("What is on the clipboard", "{clipboard}"), ("A question", "{ask:" + Parts.T("Name") + "}")])
+        foreach (var (name, blank) in ((string, string)[])[("Date", "{date}"), ("Time", "{time}"), ("The date in a week", "{date+7}"), ("What is on the clipboard", "{clipboard}"), ("Ask me for it", "{ask:" + Parts.T("Name") + "}")])
             menu.Items.Add(Parts.Item(name, () =>
             {
                 int at = _text.SelectionStart;
                 _text.SelectedText = blank;
-                _text.CaretIndex = at + blank.Length;
                 _text.Focus();
+                // What it asks for is chosen, so that the next letters replace it.
+                if (blank.StartsWith("{ask:", StringComparison.Ordinal))
+                    _text.Select(at + 5, blank.Length - 6);
+                else
+                    _text.CaretIndex = at + blank.Length;
             }, blank));
         menu.PlacementTarget = _insert;
         menu.Placement = System.Windows.Controls.Primitives.PlacementMode.Top;

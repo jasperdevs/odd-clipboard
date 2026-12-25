@@ -30,7 +30,7 @@ The first part is what was missing and nobody had planned. The most missed is fi
 | Keep the window open while filling in a form (weekly for some) | Ctrl+Space | "Always on top" | ? | The stack has its own small window | No | Alt+Enter pastes, and the window comes back | Built. Better than a pin, because the pasted copy never lands in our own window |
 | Take the history to a new computer (once, but it decides) | Backup and restore of the database | Export and import, with a password if wanted | No | Through iCloud only | ? | A file with a password, with everything in it | Built |
 | Bring the history from the old app (once) | Asked for, not there | ? | No | No | ? | Ditto and Maccy, with groups and pins | Built. Tested with files made after their source code, not with real ones |
-| Type the text key by key where pasting is blocked (weekly in IT) | Asked for (+7), and asked again twice | An extra command, only for encrypted texts on Linux | No | No | No | "Type it out" in the menu, not on Wayland | Built |
+| Type the text key by key where pasting is blocked (weekly in IT) | Asked for (+7), and asked again twice | An extra command, only for encrypted texts on Linux | No | No | No | "Paste by typing" in the menu, not on Wayland | Built |
 | Paste changed in more ways (weekly) | About 15 ways, also + date, one line, and own scripts | Commands and scripts | Plain only | Plain, and Apple's writing tools | "Paste as..." for each format, and plain | 19 ways | Built. No own scripts, because the terminal commands do that |
 | Delete the last minutes (monthly) | ? | ? | No | ? | Last 5, 15, 30 minutes, 1 or 24 hours | The last 10 minutes, hour, or 24 hours | Built |
 | Use copies in AI tools (new, unclear) | No | No | No | A local server, off switch, list of tools | AI can search, pin, and delete copies | Commands with JSON, no server | Left out. The commands do it without an open port |
@@ -153,7 +153,7 @@ Everything in the first part is missing there too. People who only know Win+V wi
 - Ditto's question about the firewall made one reviewer uninstall it. Never open a port without asking.
 - One Ditto review says that an update deleted all clips. Test updates with a full history.
 
-## Changes worth adding to "Paste changed"
+## Changes worth adding to "Change and paste"
 
 OddClipboard has upper case, lower case, each word, trim, one line, clean links, and JSON.
 Ditto also has these: sentence case, camelCase, slug, inverted case, only ASCII, slashes for paths, and text plus the time.

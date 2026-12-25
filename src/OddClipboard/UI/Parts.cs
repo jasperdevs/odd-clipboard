@@ -74,6 +74,9 @@ internal static class Parts
     {
         var menu = new ContextMenu();
         menu.SetResourceReference(FrameworkElement.StyleProperty, "HistoryActionsMenuStyle");
+        // A menu is a window of its own, so it doesn't get the size of the one below it.
+        if (OddSnap.UI.UiScale.Current is var scale && Math.Abs(scale - 1) > 0.001)
+            menu.LayoutTransform = new System.Windows.Media.ScaleTransform(scale, scale);
         return menu;
     }
 

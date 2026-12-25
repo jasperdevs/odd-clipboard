@@ -258,11 +258,11 @@ internal sealed partial class PickerWindow
         if (_deleted is not [.., var last])
             return;
         _deleted.RemoveAt(_deleted.Count - 1);
-        _sayDeleted = _deleted.Count > 0;
         if (last.Former is { } former)
         {
             _running.History.PutBack(former);
             Refresh(select: former.Id);
+            SayBack();
             return;
         }
 
@@ -274,6 +274,14 @@ internal sealed partial class PickerWindow
             if (_deleted[i].Former is { } older && Array.IndexOf(before, older.Id) is >= 0 and var at)
                 _deleted[i] = (null, older with { Id = deleted.Items[at].Entry.Id });
         Refresh(select: deleted.Items[0].Entry.Id);
+        SayBack();
+    }
+
+    private void SayBack()
+    {
+        _sayDeleted = false;
+        _note = Parts.T("It is back") + (_deleted.Count == 0 ? "" : "  ·  " + Parts.T("{0} brings back more", HotkeyFormatter.Shown("Ctrl+Z")));
+        ShowStatus();
     }
 
     /// <summary>What was deleted should be gone, also from memory.</summary>
@@ -298,6 +306,13 @@ internal sealed partial class PickerWindow
 
     private void EditSelected()
     {
+        if (Selected is { Kind: ClipKind.Image or ClipKind.Files } other)
+        {
+            _note = Parts.T(other.Kind == ClipKind.Image ? "A picture can't be changed here" : "A file can't be changed here");
+            ShowStatus();
+            return;
+        }
+
         if (Selected is { } entry && entry.Kind is not (ClipKind.Image or ClipKind.Files) && _running.History.Load(entry.Id)?.Text is { } text && !IsTooLong(text))
             OpenEditor(new EditWindow(_running, entry, text, _target));
     }
@@ -399,7 +414,7 @@ internal sealed partial class PickerWindow
         if (hasText && !entry.IsSnippet)
             menu.Items.Add(Parts.Item("Save as snippet", SaveAsSnippet, K("Ctrl+S")));
         if (_search.Text.Trim().Length > 0 || _filter != PickerFilter.All || IsFiltered)
-            menu.Items.Add(Parts.Item("Show among the others", ShowAmongOthers, K("Ctrl+G")));
+            menu.Items.Add(Parts.Item("Show in the whole list", ShowAmongOthers, K("Ctrl+G")));
         menu.Items.Add(MoreFor(entry, hasText));
 
         menu.Items.Add(new Separator());
@@ -416,7 +431,7 @@ internal sealed partial class PickerWindow
         if (_running.Paster.CanPaste)
             more.Items.Add(Parts.Item("Paste and stay open", () => PasteSelected(staysOpen: true), HotkeyFormatter.Shown("Alt+Enter")));
         if (hasText && _running.Paster.CanType)
-            more.Items.Add(Parts.Item("Type it out", TypeSelected));
+            more.Items.Add(Parts.Item("Paste by typing", TypeSelected));
         if (entry.Kind != ClipKind.Files)
             more.Items.Add(Parts.Item("Save as a file...", SaveAsFile));
         // A snippet by its name, because that says more than a number.
@@ -445,7 +460,7 @@ internal sealed partial class PickerWindow
         menu.Items.Add(Parts.Item("Paste", () => PasteSelected(), HotkeyFormatter.Shown("Enter")));
         if (entries.All(entry => entry.Kind is not (ClipKind.Image or ClipKind.Files)))
         {
-            var together = Parts.Item("Put together with");
+            var together = Parts.Item("Put between them");
             foreach (var (join, name) in Joins)
             {
                 var item = Parts.Item(name, () => PasteSelected(join: join));
@@ -477,7 +492,7 @@ internal sealed partial class PickerWindow
         var some = Transforms.All.Where(change => change.Changes(text)).ToArray();
         if (some.Length == 0)
             return;
-        var more = Parts.Item("Paste changed");
+        var more = Parts.Item("Change and paste");
         foreach (var change in some)
             more.Items.Add(Parts.Item(change.Name, () => Finish(() => _running.Pasting.PasteText(change.Apply(text) ?? text, _target, entry.IsSensitive))));
         menu.Items.Add(more);

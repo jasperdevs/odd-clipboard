@@ -490,7 +490,7 @@ internal sealed partial class PickerWindow : BareWindow
         bool large = settings.ShowPreview;
         _preview.Visibility = large ? Visibility.Visible : Visibility.Collapsed;
         _previewRoom.Width = large ? new GridLength(PreviewShare, GridUnitType.Star) : new GridLength(0);
-        ((TextBlock)_large.Content!).SetResourceReference(TextBlock.ForegroundProperty, large ? "AccentTextFillColorPrimaryBrush" : "TextFillColorPrimaryBrush");
+        ((TextBlock)_large.Content!).SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorPrimaryBrush"); // the ground says that it is on, because the accent color can be gray
         _large.SetResourceReference(BackgroundProperty, large ? "SubtleFillColorSecondaryBrush" : "SubtleFillColorTransparentBrush");
         AutomationProperties.SetHelpText(_large, large ? Parts.T("Selected") : "");
         MinWidth = (LeastWidth + (large ? PreviewWidth : 0)) * scale;
@@ -840,6 +840,13 @@ internal sealed partial class PickerWindow : BareWindow
 
         _fills = false;
         SelectionMoved();
+        // The rest of the page, as after opening. With only the first rows the scroll bar would be much too long.
+        if (IsVisible && _search.Text.Length == 0 && _version is var filled)
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+            {
+                if (filled == _version && IsVisible)
+                    ShowMore(NextPage);
+            });
         _more.SetResourceReference(Control.ForegroundProperty, IsFiltered ? "AccentTextFillColorPrimaryBrush" : "TextFillColorPrimaryBrush");
         ((TextBlock)_more.Content!).SetResourceReference(TextBlock.ForegroundProperty, IsFiltered ? "AccentTextFillColorPrimaryBrush" : "TextFillColorPrimaryBrush");
         // Also a ground, because the accent color is gray on some computers.

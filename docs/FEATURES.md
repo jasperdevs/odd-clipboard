@@ -8,23 +8,23 @@ Everything in the window works in a terminal too. A test compares this page with
 | Search | `oddclipboard search invoice` |
 | More | Each of what is under it has its own line here |
 | More apps | `oddclipboard list --app chrome` |
-| Show among the others | `oddclipboard list`, which has them in the order you copied them |
+| Show in the whole list | `oddclipboard list`, which has them in the order you copied them |
 | Show only | `oddclipboard search invoice --kind link --app chrome`, `oddclipboard list --days 7` |
 | Search with a regular expression | `oddclipboard search --pattern "INV-\d+"`, or `/INV-\d+/` in the window |
 | Look at a copy | `oddclipboard get 42` |
-| Show the chosen copy large | `oddclipboard settings preview on` |
+| Preview | `oddclipboard settings preview on` |
 | Size of the window | `oddclipboard settings window-width 800`, `oddclipboard settings window-height 540` |
 | Paste | `oddclipboard paste 42` |
 | Paste several in a row | `oddclipboard paste 41 42` |
 | Paste one after the other | `oddclipboard paste 41 42 --in-turn` |
 | Paste and stay open | `oddclipboard paste 42`, as often as you like |
-| Put together with | `oddclipboard paste 41 42 --join comma` |
+| Put between them | `oddclipboard paste 41 42 --join comma` |
 | Several copies together | `oddclipboard settings join-with comma` |
 | Paste the copy before the last | `oddclipboard paste-previous`, `oddclipboard settings previous-shortcut Ctrl+Alt+B` |
-| Type it out | `oddclipboard paste 42 --type` |
+| Paste by typing | `oddclipboard paste 42 --type` |
 | Paste as plain text | `oddclipboard paste-plain`, `oddclipboard paste 42 --plain`, `oddclipboard settings plain-shortcut Ctrl+Alt+P` |
 | Paste the text in it | `oddclipboard get 42 --words` |
-| Paste changed | `oddclipboard paste 42 --change upper`, `oddclipboard change upper hello` |
+| Change and paste | `oddclipboard paste 42 --change upper`, `oddclipboard change upper hello` |
 | Copy | `oddclipboard copy 42` |
 | Copy as a terminal command | In the terminal you have it already |
 | Paste the path | `oddclipboard paste 42 --plain` |
@@ -85,7 +85,7 @@ Everything in the window works in a terminal too. A test compares this page with
 | Files | `oddclipboard settings keep-files on` |
 | On this computer | `oddclipboard status` |
 | Passwords from password managers | Never kept, there is nothing to set |
-| Look for keys and card numbers | `oddclipboard settings find-secrets on`, `oddclipboard check hello` |
+| Look for passwords and card numbers | `oddclipboard settings find-secrets on`, `oddclipboard check hello` |
 | What to do with them | `oddclipboard settings skip-secrets on`, `oddclipboard settings secret-minutes 10` |
 | Delete the history when OddClipboard closes | `oddclipboard settings clear-on-exit on` |
 | Leave out an app | `oddclipboard leave-out keepass.exe` |

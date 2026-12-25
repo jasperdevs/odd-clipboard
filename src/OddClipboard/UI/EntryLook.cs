@@ -34,11 +34,11 @@ internal static class EntryLook
         };
     }
 
-    /// <summary>Only the last letters, as on a receipt: enough to tell two cards apart.</summary>
+    /// <summary>Only the last letters, as on a receipt: enough to tell two cards apart. Nothing of a password.</summary>
     internal static string Hidden(string text)
     {
         var letters = text.Trim();
-        return "••••••••" + (letters.Length >= 12 && !letters.Contains('\n') ? letters[^4..] : "");
+        return "••••••••" + (SecretFinder.Find(letters) is SecretKind.CardNumber or SecretKind.AccessKey ? letters[^4..] : "");
     }
 
     private static string FilesTitle(string text)

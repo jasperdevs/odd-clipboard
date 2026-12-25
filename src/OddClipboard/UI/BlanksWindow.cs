@@ -40,8 +40,22 @@ internal sealed class BlanksWindow : BareWindow
             fields.Children.Add(box);
         }
 
+        var warning = Parts.Line("", Sizes.SmallText, "SystemFillColorCautionBrush", wraps: true);
+        warning.Margin = new Thickness(0, 12, 0, 0);
+        warning.Visibility = Visibility.Collapsed;
+        AutomationProperties.SetLiveSetting(warning, AutomationLiveSetting.Polite);
+        fields.Children.Add(warning);
         var does = WindowParts.Answer("Paste", () =>
         {
+            // An empty one is mostly a slip, and is asked about once.
+            if (warning.Visibility != Visibility.Visible && boxes.FirstOrDefault(box => box.Value.Text.Trim().Length == 0) is { Value: { } empty, Key: { } name })
+            {
+                warning.Text = Parts.T("{0} is empty. Press Paste again to leave it empty.", name);
+                warning.Visibility = Visibility.Visible;
+                empty.Focus();
+                return;
+            }
+
             Close();
             paste(boxes.ToDictionary(box => box.Key, box => box.Value.Text, StringComparer.CurrentCultureIgnoreCase));
         }, does: true);

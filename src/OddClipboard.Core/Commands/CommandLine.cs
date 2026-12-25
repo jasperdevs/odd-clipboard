@@ -221,7 +221,7 @@ public static partial class CommandLine
         text.Append($"\nA COPY is a number from the list, `newest`, or the name of a snippet. A text can come through a pipe, also with `-` in its place.\n\n{Codes}\n");
         text.Append("""
 
-            What looks like a key or a card number is shown as `[hidden]`, and its number starts with a minus. `--secrets` shows the text.
+            What looks like a password, a key, or a card number is shown as `[hidden]`, and its number starts with a minus. `--secrets` shows the text.
 
             ## JSON
 
@@ -240,7 +240,7 @@ public static partial class CommandLine
             | `keys` | The shortcut of a snippet, or null |
             | `copied` | When it was copied, such as `2026-01-31T18:04:05Z` |
             | `pinned`, `snippet`, `formatted` | `true` or `false` |
-            | `secret` | `true` when it looks like a key or a card number |
+            | `secret` | `true` when it looks like a password, a key, or a card number |
             | `group` | The name of its group, or null |
             | `bytes` | Its size |
             | `width`, `height`, `words` | Only for a picture: its size in pixels, and the words in it |
@@ -394,7 +394,7 @@ public static partial class CommandLine
         var history = call.Place.History(false);
         var entries = call.Copies(history);
         if (entries.FirstOrDefault(entry => entry.IsSensitive && !call.Has("secrets")) is { } secret)
-            throw new CommandProblem($"{secret.Id} looks like a key or a card number. Say --secrets to see it.", ExitCode.NeedsYes);
+            throw new CommandProblem($"{secret.Id} looks like a password, a key, or a card number. Say --secrets to see it.", ExitCode.NeedsYes);
         ClipContent Load(ClipEntry entry) => history.Load(entry.Id) ?? throw new CommandProblem($"{entry.Id} can't be read.");
         string? file = call.Option("output") is { } name and not "-" ? name : null;
 
@@ -576,7 +576,7 @@ public static partial class CommandLine
         bool keep = call.Has("pin") || call.Has("group");
         bool secret = !keep && chosen.FindSecrets && content.Text is { } text && SecretFinder.Find(text) != SecretKind.None;
         if (secret && (chosen.SkipSecrets || !call.Place.IsOpen))
-            throw new CommandProblem("This looks like a key or a card number, so it isn't kept. Say --pin to keep it all the same.");
+            throw new CommandProblem("This looks like a password, a key, or a card number, so it isn't kept. Say --pin to keep it all the same.");
 
         var history = call.Place.History(true);
         var entry = history.Add(content, Name, onlyInMemory: secret) ?? throw new CommandProblem("It couldn't be kept.");
@@ -587,7 +587,7 @@ public static partial class CommandLine
             throw new CommandProblem("It's kept, but another app is using the clipboard.");
         history.Trim(chosen.Limits, TimeSpan.FromMinutes(chosen.SecretMinutes));
         if (secret)
-            call.Note($"It looks like a key or a card number. It is hidden, and gone after {chosen.SecretMinutes} minutes.");
+            call.Note($"It looks like a password, a key, or a card number. It is hidden, and gone after {chosen.SecretMinutes} minutes.");
         return call.Made(id);
 
         static string TextOf(byte[] bytes)
@@ -806,7 +806,7 @@ public static partial class CommandLine
 
     private static int Check(Call call)
     {
-        string found = SecretFinder.Find(call.Text().Trim()) switch { SecretKind.CardNumber => "card number", SecretKind.PrivateKey => "private key", SecretKind.AccessKey => "access key", _ => "no" };
+        string found = SecretFinder.Find(call.Text().Trim()) switch { SecretKind.CardNumber => "card number", SecretKind.PrivateKey => "private key", SecretKind.AccessKey => "access key", SecretKind.Password => "password", _ => "no" };
         if (call.IsJson)
             call.Json(json =>
             {

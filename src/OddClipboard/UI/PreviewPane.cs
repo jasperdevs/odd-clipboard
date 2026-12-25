@@ -111,6 +111,14 @@ internal sealed class PreviewPane : Border
             ShowFacts(entry, null, null);
         }
 
+        // The list knows a short text already.
+        bool isThere = entry is { Kind: ClipKind.Text, IsCut: false };
+        if (isThere)
+        {
+            Put(Words(entry.Text, entry.IsSnippet));
+            ShowFacts(entry, entry.Text, null);
+        }
+
         // Loading and reading takes a moment for large ones, and the list must go on moving.
         Task.Run(() =>
         {
@@ -127,7 +135,8 @@ internal sealed class PreviewPane : Border
             {
                 if (version != _version)
                     return;
-                Put(entry.Kind switch
+                if (!isThere || text != entry.Text)
+                    Put(entry.Kind switch
                 {
                     ClipKind.Image when picture is not null => Picture(picture, entry),
                     ClipKind.Files => Files(files, picture),

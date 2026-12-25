@@ -10,7 +10,7 @@ public readonly record struct SearchHit(ClipEntry Entry, int Score);
 /// Finds copies by what was typed, also with typos. The work is done in Rust, in core/engine/src/search.rs, which keeps
 /// what it needs of each copy until <see cref="Rest"/>.
 /// </summary>
-public static class Searcher
+public static partial class Searcher
 {
     private static readonly Lock Gate = new();
     private static Kept? _index;
@@ -40,7 +40,7 @@ public static class Searcher
                 }
 
             var ask = new Ask().Kept(_index).Text(query)
-                .List(unknown, (ask, entry) => ask.Number(entry.Place!.Number).Text(entry.Title ?? "").Text(whole.GetValueOrDefault(entry) ?? entry.Text).Text(string.Join(' ', entry.PictureText, entry.PageTitle, entry.SourceApp, entry.Group)))
+                .List(unknown, (ask, entry) => ask.Number(entry.Place!.Number).Text(entry.Title ?? "").Text(whole.GetValueOrDefault(entry) ?? entry.Text).Text(string.Join(' ', entry.PictureText, entry.PageTitle, entry.SourceApp, entry.Group, NumbersOf(entry.Text))))
                 .List(entries, (ask, entry) => ask.Number(entry.Place?.Number ?? 0));
             try
             {
@@ -59,6 +59,26 @@ public static class Searcher
             }
         }
     }
+
+    /// <summary>The numbers of a text without what stands between their digits, so that 1249 finds 1.249,00 and a phone number is found however it is written.</summary>
+    internal static string NumbersOf(string text)
+    {
+        var found = new System.Text.StringBuilder();
+        foreach (Match match in Spaced().Matches(text))
+        {
+            if (match.Length > 32 || found.Length > 2000)
+                continue;
+            found.Append(' ');
+            foreach (char letter in match.ValueSpan)
+                if (char.IsAsciiDigit(letter))
+                    found.Append(letter);
+        }
+
+        return found.ToString();
+    }
+
+    [GeneratedRegex(@"[0-9]+(?:[ .,\-/()\u00A0\u202F']{1,2}[0-9]+)+", RegexOptions.CultureInvariant)]
+    private static partial Regex Spaced();
 
     /// <summary>All of the texts that the list has only the start of, unless they were searched before.</summary>
     private static Dictionary<ClipEntry, string> ReadLong(IReadOnlyList<ClipEntry> entries, History history)

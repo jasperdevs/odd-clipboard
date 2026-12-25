@@ -132,7 +132,7 @@ public sealed class ClipEntry
     public bool IsPinned { get; internal set; }
     public bool IsSnippet { get; internal set; }
 
-    /// <summary>It looks like a key or a card number: shown hidden, never written to disk, and gone after a few minutes.</summary>
+    /// <summary>It looks like a password, a key, or a card number: shown hidden, never written to disk, and gone after a few minutes.</summary>
     public bool IsSensitive { get; internal set; }
 
     /// <summary>What the list is sorted by: when it was copied, or pasted since then.</summary>

@@ -28,7 +28,7 @@ The clipboard history of Windows, Ditto, CopyQ, and Maccy all skip marked copies
 - An older password manager doesn't add the mark.
 - You copy a card number or an access key from a website.
 
-OddClipboard also looks for the last kind. Card numbers and the keys of well-known services have a shape that can be recognized. It keeps those off the disk and forgets them after 10 minutes. No app can do that for a normal password, because it looks like any other word.
+OddClipboard also looks for the last kind. Card numbers and the keys of well-known services have a shape that can be recognized. It keeps those off the disk and forgets them after 10 minutes. It does the same with one word that has capitals, small letters, numbers, and signs. No app can do that for an easy password, because it looks like any other word.
 
 ## What you can do
 

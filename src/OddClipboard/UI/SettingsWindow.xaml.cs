@@ -407,7 +407,7 @@ public partial class SettingsWindow : Window
         ["Largest copy"] = "limit maximum size",
         ["Several copies together"] = "separator join line break merge",
         ["Disable animations"] = "motion",
-        ["Show the chosen copy large"] = "preview",
+        ["Preview"] = "large side panel show",
         ["Pinned copies on top"] = "favorites",
         ["Where it opens"] = "position window place cursor",
         ["Open clipboard"] = "shortcut hotkey keyboard keys win+v windows",
@@ -423,7 +423,7 @@ public partial class SettingsWindow : Window
         ["Shared through a folder"] = "sync synchronize cloud other computers",
         ["Find words in pictures"] = "ocr screenshot image text",
         ["New rule"] = "filter ignore replace",
-        ["Look for keys and card numbers"] = "password sensitive credit",
+        ["Look for passwords and card numbers"] = "secret sensitive credit keys",
         ["Leave out an app"] = "exclude ignore block blacklist",
         ["Pause"] = "stop private incognito"
     };
