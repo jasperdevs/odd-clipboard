@@ -108,7 +108,9 @@ echo "TRY memory in the background: $(($(ps -o rss= -p "$(pgrep -x OddClipboard 
 if [ "$(uname)" = Darwin ]; then
     footprint "$(pgrep -x OddClipboard | head -1)" 2> /dev/null | sed -n 's/.*\(Footprint: .*\) (.*/TRY \1 (as in Activity Monitor)/p' | head -1
 else
-    awk '/^Private/ {sum += $2} END {print "TRY memory that is only its own:", int(sum / 1024), "MB"}' "/proc/$(pgrep -x OddClipboard | head -1)/smaps_rollup"
+    # Pages of its files are read again when needed, so they do not take memory from others.
+    awk '/^Private_Dirty/ {own = $2} /^Private_Clean/ {files = $2} END {print "TRY memory that is only its own:", int(own / 1024), "MB, and", int(files / 1024), "MB of its files"}' "/proc/$(pgrep -x OddClipboard | head -1)/smaps_rollup"
+    awk '/^[0-9a-f]+-/ {name = $6 == "" ? "(unnamed)" : $6} /^Private_Dirty/ {sum[name] += $2} END {for (name in sum) print sum[name], name}' "/proc/$(pgrep -x OddClipboard | head -1)/smaps" | sort -rn | head -6 | sed 's/^/TRY   KB /'
 fi
 
 tell update

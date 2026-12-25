@@ -17,6 +17,9 @@
     <SharedDesktop>$(OddSnap)OddSnap.Desktop\</SharedDesktop>
     <PublishReadyToRun Condition="'$(Configuration)' == 'Release' And '$(RuntimeIdentifier)' != ''">true</PublishReadyToRun>
     <NoWarn>$(NoWarn);CS0436</NoWarn>
+    <!-- It waits most of the time, so a small memory matters more than the last bit of speed. -->
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>false</TieredPGO>
   </PropertyGroup>
 
   <Import Project="..\Shared.props" />

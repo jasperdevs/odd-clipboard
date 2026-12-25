@@ -22,7 +22,7 @@ case $desktop in
         sway -c "$XDG_RUNTIME_DIR/sway.conf" > "$XDG_RUNTIME_DIR/desktop.log" 2>&1 &
         ;;
     kwin)
-        export XDG_CURRENT_DESKTOP=KDE
+        export XDG_CURRENT_DESKTOP=KDE KWIN_COMPOSE=Q QT_QUICK_BACKEND=software
         kwin_wayland --virtual --width 1600 --height 1000 --xwayland --no-lockscreen > "$XDG_RUNTIME_DIR/desktop.log" 2>&1 &
         ;;
     gnome)
@@ -59,7 +59,7 @@ echo "Desktop: $desktop, Wayland $WAYLAND_DISPLAY, X $DISPLAY"
 kill -0 $session || echo "It is not running anymore."
 "$@" &
 check=$!
-for _ in $(seq 150); do
+for _ in $(seq 110); do
     kill -0 $check 2> /dev/null || break
     sleep 1
 done
