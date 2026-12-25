@@ -111,6 +111,7 @@ internal sealed partial class PickerWindow : BareWindow
         Parts.Read(this);
         OddSnapWindowChrome.Apply(this);
 
+        _soon.Tick += (_, _) => Prepare();
         PreviewKeyDown += KeyPressed;
         Deactivated += (_, _) =>
         {
@@ -130,6 +131,7 @@ internal sealed partial class PickerWindow : BareWindow
         _running.Settings.Changed += SettingsChanged;
         Closed += (_, _) =>
         {
+            _soon.Stop();
             _running.History.Changed -= HistoryChanged;
             _running.Settings.Changed -= SettingsChanged;
         };
@@ -229,34 +231,55 @@ internal sealed partial class PickerWindow : BareWindow
     public void Open(PasteTarget target)
     {
         _target = target;
-        _marked.Clear();
-        _deleted = null;
-        _group = null;
-        SetFilter(PickerFilter.All);
-        if (_search.Text.Length > 0)
-            _search.Text = "";
+        _soon.Stop();
+        bool isReady = _isReady && Volatile.Read(ref _isStale) == 0;
+        _isReady = false;
+        if (!isReady)
+            Reset();
         ApplyScale();
         Place(target);
-        Refresh(selectFirst: true, atOnce: true);
+        if (isReady)
+        {
+            var now = DateTime.Now;
+            foreach (var row in _list.Items.OfType<PickerRow>())
+                row.ShowTime(now);
+        }
+        else
+            Refresh(selectFirst: true, atOnce: true);
         ShowPause();
         Show();
         Activate();
         TakeKeyboard();
         _search.Focus();
+        SelectionMoved();
         // The rest of the rows, once the window is there.
         Dispatcher.BeginInvoke(DispatcherPriority.Background, () => ShowMore(NextPage));
     }
 
     partial void TakeKeyboard();
 
+    /// <summary>The list is as it is at the start, laid out, and only has to be shown.</summary>
+    private bool _isReady;
+    private readonly DispatcherTimer _soon = new() { Interval = TimeSpan.FromMilliseconds(400) };
+
+    /// <summary>Not at once: after a copy the next one often follows, and after closing the program below comes first.</summary>
+    private void PrepareSoon()
+    {
+        _isReady = false;
+        _soon.Stop();
+        _soon.Start();
+    }
+
     /// <summary>
-    /// Does everything that takes long the first time, while nobody waits, and without a window on the screen. The first
-    /// press of the shortcut is then as quick as the others.
+    /// Makes the first rows while nobody waits, and without a window on the screen, after each copy and each closing. Then
+    /// the shortcut only has to show them.
     /// </summary>
     public void Prepare()
     {
+        _soon.Stop();
         if (IsVisible)
             return;
+        Reset();
         ApplyScale();
         WindowPlacement.MoveTo(this, System.Windows.Forms.Screen.FromPoint(System.Windows.Forms.Cursor.Position).WorkingArea);
         Refresh(selectFirst: true, atOnce: true);
@@ -264,9 +287,17 @@ internal sealed partial class PickerWindow : BareWindow
         _content.Measure(size);
         _content.Arrange(new Rect(0, 0, size.Width, size.Height));
         _content.UpdateLayout();
-        _shown = [];
-        _from = 0;
-        _list.Items.Clear();
+        _isReady = _shown.Count > 0;
+    }
+
+    private void Reset()
+    {
+        _marked.Clear();
+        _deleted = null;
+        _group = null;
+        SetFilter(PickerFilter.All);
+        if (_search.Text.Length > 0)
+            _search.Text = "";
     }
 
     // For pictures of it and tests
@@ -287,6 +318,7 @@ internal sealed partial class PickerWindow : BareWindow
         _shown = [];
         _from = 0;
         _list.Items.Clear(); // the pictures in it take the most room
+        PrepareSoon();
         _running.RestSoon();
     }
 
@@ -344,10 +376,17 @@ internal sealed partial class PickerWindow : BareWindow
                 Volatile.Write(ref _isStale, 0);
                 if (IsVisible)
                     Refresh();
+                else
+                    PrepareSoon();
             });
     }
 
-    private void SettingsChanged() => Dispatcher.BeginInvoke(ShowPause);
+    private void SettingsChanged() => Dispatcher.BeginInvoke(() =>
+    {
+        ShowPause();
+        if (!IsVisible)
+            PrepareSoon();
+    });
 
     private void ShowPause()
     {
@@ -612,7 +651,7 @@ internal sealed partial class PickerWindow : BareWindow
 
     private void SelectionMoved()
     {
-        if (Selected is not { } entry)
+        if (!IsVisible || Selected is not { } entry)
             return;
         // The keyboard stays in the search box, so screen readers are told what is selected.
         _spoken.Text = EntryLook.SpokenOf(entry, DateTime.Now);

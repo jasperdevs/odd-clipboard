@@ -26,6 +26,7 @@ internal sealed class PickerRow : ListBoxItem
     private readonly Border _mark;
     private readonly TextBlock _markNumber = new() { FontSize = Sizes.SmallText, FontWeight = FontWeights.SemiBold, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     private readonly Grid _end;
+    private readonly TextBlock _details;
     private readonly PickerWindow _window;
     private Button? _more; // made when the pointer comes, because it takes longer than the rest of the row
 
@@ -61,9 +62,9 @@ internal sealed class PickerRow : ListBoxItem
         title.HorizontalAlignment = HorizontalAlignment.Left;
         if (entry.Kind is ClipKind.Files or ClipKind.Link or ClipKind.Color)
             title.FlowDirection = System.Windows.FlowDirection.LeftToRight;
-        var details = Parts.Line(EntryLook.DetailsOf(entry, now), Sizes.SmallText, "TextFillColorSecondaryBrush");
-        details.Margin = new Thickness(0, 2, 0, 0);
-        var words = new StackPanel { Margin = new Thickness(12, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center, Children = { title, details } };
+        _details = Parts.Line("", Sizes.SmallText, "TextFillColorSecondaryBrush");
+        _details.Margin = new Thickness(0, 2, 0, 0);
+        var words = new StackPanel { Margin = new Thickness(12, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center, Children = { title, _details } };
         Grid.SetColumn(words, 1);
         row.Children.Add(words);
 
@@ -88,7 +89,7 @@ internal sealed class PickerRow : ListBoxItem
         string whole = entry.IsSensitive ? "" : entry.Kind == ClipKind.Image ? entry.PictureText ?? "" : entry.Text;
         if (whole.Length > 40 || whole.Contains('\n') || entry.Kind == ClipKind.Files)
             ToolTip = whole.Length > 800 ? whole[..800] + "…" : whole;
-        AutomationProperties.SetName(this, EntryLook.SpokenOf(entry, now));
+        ShowTime(now);
 
         MouseEnter += (_, _) => ShowMore(true);
         MouseLeave += (_, _) => ShowMore(false);
@@ -135,6 +136,13 @@ internal sealed class PickerRow : ListBoxItem
 
         _more.Visibility = on ? Visibility.Visible : Visibility.Hidden;
         _number.Visibility = on ? Visibility.Hidden : Visibility.Visible;
+    }
+
+    /// <summary>How long ago it was copied, seen from now.</summary>
+    public void ShowTime(DateTime now)
+    {
+        _details.Text = EntryLook.DetailsOf(Entry, now);
+        AutomationProperties.SetName(this, EntryLook.SpokenOf(Entry, now));
     }
 
     /// <summary>The place it has when several are pasted, or -1.</summary>

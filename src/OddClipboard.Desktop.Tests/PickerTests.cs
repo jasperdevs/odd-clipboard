@@ -203,4 +203,38 @@ public class PickerTests
         WaitForPaste(open);
         Assert.StartsWith("copy number 99", open.Clipboard.Content!.Text);
     });
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(600)] // long enough for the list to be made before
+    public void The_newest_copy_is_first_however_soon_it_opens_again(int wait) => With(open =>
+    {
+        void Wait()
+        {
+            for (int i = 0; i < wait / 10; i++)
+            {
+                Thread.Sleep(10);
+                AppThread.Settle();
+            }
+        }
+
+        AppThread.Type(open.Window, "wikipedia");
+        AppThread.Press(open.Window, PhysicalKey.Escape);
+        Wait();
+        open.Running.History.Add(ClipContent.FromText("the newest"));
+        Wait();
+        open.Window.Open(new PasteTarget(1, "editor", null));
+        AppThread.Settle();
+        AppThread.Press(open.Window, PhysicalKey.Enter);
+        WaitForPaste(open);
+        Assert.Equal("the newest", open.Clipboard.Content!.Text);
+        Wait();
+        open.Running.History.Delete([open.Running.History.Newest!.Id]);
+        Wait();
+        open.Window.Open(new PasteTarget(1, "editor", null));
+        AppThread.Settle();
+        AppThread.Press(open.Window, PhysicalKey.Enter);
+        WaitForPaste(open, 2);
+        Assert.NotEqual("the newest", open.Clipboard.Content!.Text);
+    });
 }
